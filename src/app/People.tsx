@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
-import { activeStudents, canTeach, factorCauses, isRegistered, membersOf, openGroups, patternName, roomCostPerMonth, waiting } from '../engine/core';
+import { districtName, activeStudents, canTeach, factorCauses, isRegistered, membersOf, openGroups, patternName, roomCostPerMonth, waiting } from '../engine/core';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, moveStudent, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
+import { Figure, moodTone } from './art';
 import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
 import { Causes, Money, Section, Sheet } from './ui';
@@ -22,13 +23,13 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
   return (
     <main>
       <h1>People</h1>
-      {!groups.length && !list.length && <p className="muted">No students yet. More outreach hours bring more enquiries. Set them in the You tab.</p>}
+      {!groups.length && !list.length && <p className="muted">No students yet. More outreach hours bring more enquiries. Set them in You, or advertise in City.</p>}
       {groups.map((x) => {
         const m = membersOf(w, x.id), income = m.filter((q) => q.status === 'active').reduce((t, q) => t + q.price, 0), left = income - (x.place === 'room' ? roomCostPerMonth(w) : 0);
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
             <p className="muted small">{cap(x.place)} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
-            <ul className="list">{m.map((q) => <li key={q.id}><button className="rowbtn" onClick={() => setSid(q.id)}><span>{q.name} <small>{levelName(q.level)} · {Math.round(q.progress)}% of the way</small></span><span className={q.satisfaction < 55 ? 'bad' : 'muted'}>{q.status === 'paused' ? 'Paused' : mood(q)}</span></button></li>)}</ul>
+            <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelName(q.level)}</small></button>)}</div>
           </Section>
         );
       })}
@@ -38,13 +39,13 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
           <button className="quiet" disabled={!ready} onClick={() => { apply(placeNow(w, q.id)); home(); }}>Place</button></li>)}</ul>
       </Section>}
       {w.contacts.length > 0 && <Section title="Contacts">
-        <ul className="list">{w.contacts.map((x) => <li key={x.id}><button className="rowbtn" onClick={() => setCid(x.id)}><span>{x.name}<small>{CONTACTS[x.kind].role}</small></span><span className={x.dealUntil && x.dealUntil >= w.date ? 'good' : 'muted'}>{x.dealUntil && x.dealUntil >= w.date ? 'Deal' : closeness(x.stance)}</span></button></li>)}</ul>
+        <ul className="list">{w.contacts.map((x) => <li key={x.id}><button className="rowbtn" onClick={() => setCid(x.id)}><span className="with"><Figure id={x.id} size={46} /><span>{x.name}<small>{CONTACTS[x.kind].role}</small></span></span><span className={x.dealUntil && x.dealUntil >= w.date ? 'good' : 'muted'}>{x.dealUntil && x.dealUntil >= w.date ? 'Deal' : closeness(x.stance)}</span></button></li>)}</ul>
       </Section>}
-      {activeStudents(w).length > 0 && <p className="muted small">You see how people seem. What they really think stays with them, until you ask.</p>}
+      {activeStudents(w).length > 0 && <p className="key small muted"><i className="good" />happy <i className="mid" />unsure <i className="bad" />unhappy. The ring fills as they near their goal.</p>}
 
       {s && <Sheet title={s.name} onClose={close}>
-        <h2>{s.name}</h2>
-        <p>{mood(s)}. {s.adult ? 'Adult' : 'School pupil'}, {levelName(s.level)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
+        <header className="card-top"><h2>{s.name}</h2><Figure id={s.id} ring={s.progress} tone={moodTone(s)} size={84} /></header>
+        <p>{mood(s)}. {districtName(s.district)}. {s.adult ? 'Adult' : 'School pupil'}, {levelName(s.level)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
         <p className="muted">{s.mind.known ? `${LEARNED[s.mind.priority].note}.` : `You do not know yet what matters most to ${payerOf(s)}.`}</p>
         <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>Goal</dt><dd className="num">{Math.round(s.progress)}%</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
         {s.status === 'active' && !ask && <div className="actions">

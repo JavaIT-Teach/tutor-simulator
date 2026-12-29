@@ -6,7 +6,7 @@ import {
 } from './core';
 import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
-import { memoryOf, payerLong, payerOf, remember } from './people';
+import { memoryOf, payerOf, remember } from './people';
 import { liftDistrict, placeBlock, setPlace, spread, startCampaign } from './market';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, subjectOf } from './effects';
@@ -25,9 +25,10 @@ function lost(w: World, s: Student, causes: Cause[], detail: string) {
   s.status = 'left';
   log(w, 'students', `${s.name} did not join`, { detail, causes });
 }
-function describe(s: Student) {
-  return `${s.parent ? `${payerLong(s)}, writes to you. ` : ''}${s.name} is ${s.adult ? 'an adult' : 'a school pupil'} at about ${LEVEL[s.level]} level and wants help with ${s.goal}. ${s.part[0]!.toUpperCase() + s.part.slice(1)}s suit them best. Home: ${districtName(s.district)}.`;
-}
+const facts = (w: World, s: Student): [string, string][] => [
+  ['level', LEVEL[s.level]], ['goal', s.goal], ['clock', `${s.part}s`], ['pin', districtName(s.district)], ['people', s.parent ? `${s.parent.relation}: ${s.parent.name}` : 'adult'],
+  ...(s.onlineOk && w.groups.some((g) => !g.closedOn && g.place === 'online') ? [['home', 'online is fine'] as [string, string]] : []),
+];
 function quoteOf(w: World, s: Student) {
   const r = s.budget / num(w, 'price.market');
   const pool = r < 0.92 ? peopleJson.tight : r < 1.22 ? peopleJson.normal : peopleJson.easy;
@@ -68,7 +69,7 @@ const H: Record<string, Handler> = {
       const back = s.source === 'Came back to you';
       return {
         dept: 'students', title: back ? `${s.name} is back` : `${s.name} is asking about lessons`,
-        body: describe(s) + (canTeach(w) ? '' : ' Your contract does not let you teach them yet.'), quote: quoteOf(w, s), choices,
+        body: canTeach(w) ? '' : 'Your contract does not let you teach them yet.', facts: facts(w, s), quote: quoteOf(w, s), choices,
       };
     },
     resolve(w, c, id) {
@@ -139,7 +140,7 @@ const H: Record<string, Handler> = {
       }
       choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: 'You can place them later from People' });
       const busy = partBusy(w, s.part) ? ` Your job fills your ${s.part}s.` : '';
-      return { dept: 'space', title: `Where will ${s.name} study?`, body: `${LEVEL[s.level]} level, from ${districtName(s.district)}, prefers ${s.part}s, pays ${money(s.price)} a month.${busy}`, choices };
+      return { dept: 'space', title: `Where will ${s.name} study?`, body: busy.trim(), facts: [...facts(w, s), ['coin', `${money(s.price)} a month`]], choices };
     },
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;

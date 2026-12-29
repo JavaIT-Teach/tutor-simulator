@@ -3,6 +3,8 @@ import { activeStudents, cash } from '../src/engine/core';
 import { decide, viewCard } from '../src/engine/cards';
 import { findEvent } from '../src/engine/effects';
 import { applyWorldData, parseWorldData } from '../src/engine/worldData';
+import { runToNext } from '../src/engine/sim';
+import { addDays } from '../src/engine/dates';
 import type { World } from '../src/engine/types';
 import { autoplay, world } from './helpers';
 
@@ -27,6 +29,24 @@ export function replay(shard: number) {
       }
     });
   }
+  const variety: Record<string, { possible: number; met: number; dept: Record<string, number> }> = {};
+  if (shard === 0) for (const [name, hasJob, wait] of [['Still employed', true, 0], ['On your own', false, 0], ['With students', false, 300]] as const) {
+    const ids = new Set<string>(); let met = 0;
+    for (let i = 0; i < 24; i++) {
+      let w = applyWorldData(world({ hasJob, savings: 40_000_000, startDate: `2027-${String((i % 12) + 1).padStart(2, '0')}-05` }, i * 17), data);
+      if (wait) w = autoplay(w, wait, i);
+      const from = w.date, end = addDays(from, 120);
+      while (w.date < end) {
+        const c = w.inbox[0];
+        if (!c) { w = runToNext(w); continue; }
+        if (findEvent(w, c.def)) { ids.add(c.def); met++; }
+        const o = viewCard(w, c).choices.filter((x) => !x.locked); w = decide(w, c.id, o[c.id % o.length]!.id).world;
+      }
+    }
+    const w = applyWorldData(world(), data), dept: Record<string, number> = {};
+    for (const id of ids) { const d = findEvent(w, id)!.dept; dept[d] = (dept[d] ?? 0) + 1; }
+    variety[name] = { possible: ids.size, met: met / 24, dept };
+  }
   mkdirSync('node_modules/.review', { recursive: true });
-  writeFileSync(`node_modules/.review/${shard}.json`, JSON.stringify({ rows, events: data.events.map((e) => e.id) }));
+  writeFileSync(`node_modules/.review/${shard}.json`, JSON.stringify({ variety, rows, events: data.events.map((e) => e.id) }));
 }

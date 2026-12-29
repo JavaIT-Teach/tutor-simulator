@@ -5,6 +5,7 @@ import { campaignBlock, campaignFit, channel, channelResults, drawDistrict, expe
 import { decide, launch, movePlace, setAssumption, setThanks, viewCard } from '../src/engine/cards';
 import { addCard, joinGroup, newLead, nextDay, studentLeaves, tick } from '../src/engine/sim';
 import { addDays } from '../src/engine/dates';
+import { EVENTS } from '../src/data/events';
 import { drawEvent } from '../src/engine/effects';
 import { meet } from '../src/engine/people';
 import { autoplay, world } from './helpers';
@@ -116,6 +117,17 @@ it('events about a room, adverts, thank-yous and winter do turn up', () => {
 it('playing on never changes an older copy of the world', () => {
   let w = autoplay(world({ hasJob: false }, 5), 300, 5); const frozen = JSON.stringify(w), old = w;
   w = autoplay(w, 200, 6); expect(JSON.stringify(old)).toBe(frozen); expect(w.date > old.date).toBe(true);
+});
+
+it('a player meets many different situations in the first four months', () => {
+  const ids = new Set<string>(); let least = 99;
+  for (let i = 0; i < 60; i++) {
+    let w = world({}, i * 7); const mine: string[] = [];
+    while (w.date < '2027-05-01') { const c = w.inbox[0]; if (!c) { w = nextDay(w); continue; } if (EVENTS.some((e) => e.id === c.def)) mine.push(c.def); const o = viewCard(w, c).choices.filter((x) => !x.locked); w = decide(w, c.id, o[c.id % o.length]!.id).world; }
+    mine.forEach((m) => ids.add(m)); least = Math.min(least, new Set(mine).size / mine.length);
+  }
+  expect(ids.size).toBeGreaterThan(40); expect(least).toBe(1);
+  expect(EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.when?.some(([m]) => m === 'employed') && !ids.has(e.id)).map((e) => e.id)).toEqual([]);
 });
 
 it('every district is on the map once', () => { expect(DISTRICTS).toHaveLength(12); expect(new Set(DISTRICTS.map((d) => `${d.col},${d.row}`)).size).toBe(12); expect(num(free(), 'dist.mirabad.rent')).toBe(1.2); });

@@ -1,9 +1,10 @@
 import type { Card, World } from '../engine/types';
-import { activeStudents, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
+import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
 import { upcoming } from '../engine/sim';
 import { viewCard } from '../engine/cards';
-import { Money, Section, T } from './ui';
+import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
+import { Money, Short, T, Tags } from './ui';
 
 export function outlook(w: World): { word: string; text: string; tone: 'good' | 'mid' | 'bad' } {
   const end = cashRunsOut(w);
@@ -14,20 +15,24 @@ export function outlook(w: World): { word: string; text: string; tone: 'good' | 
 }
 
 function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: number; onChoose: (id: string) => void }) {
-  const v = viewCard(w, card);
+  const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
+  const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
   return (
     <article className="card" key={card.id}>
-      {count > 1 && <p className="muted small">1 of {count} things</p>}
-      <h2><T>{v.title}</T></h2>
+      <header className="card-top">
+        <div>{count > 1 && <p className="dots" role="img" aria-label={`${count} things are waiting`}>{Array.from({ length: Math.min(count, 6) }, (_, i) => <i key={i} className={i ? '' : 'on'} />)}</p>}<h2><T>{v.title}</T></h2></div>
+        {who ? <Figure id={who} size={76} ring={known ? s!.progress : undefined} tone={known ? moodTone(s!) : undefined} /> : <Thing name={v.dept} />}
+      </header>
       {v.quote && <blockquote><T>{`“${v.quote}”`}</T></blockquote>}
+      {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
       {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
-      <p className={v.lines ? 'muted' : ''}><T>{v.body}</T></p>
+      {v.body && <p className={v.lines ? 'muted' : ''}>{v.lines ? <T>{v.body}</T> : <Short>{v.body}</Short>}</p>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
         {v.choices.map((c) => (
           <button key={c.id} disabled={!!c.locked} onClick={() => onChoose(c.id)}>
             <span><T>{c.label}</T></span>
-            {(c.locked || c.hint) && <small><T>{c.locked ?? c.hint!}</T></small>}
+            {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}
           </button>
         ))}
       </div>
@@ -53,32 +58,40 @@ function Strip({ w }: { w: World }) {
   );
 }
 
+/** Cash at the end of each week so far, and a straight line forward. */
+function curve(w: World) {
+  const net = monthlyPicture(w).net / 30.4, now = cash(w), from = Math.min(120, Math.max(14, daysIn(w)));
+  const past = Array.from({ length: 18 }, (_, i) => { const d = addDays(w.date, -Math.round(from * (1 - i / 17))); return w.ledger.reduce((s, e) => (e.paidOn && !e.void && e.paidOn <= d ? s + e.amount : s), 0); });
+  const first = past.find((v) => v) ?? now;
+  return { past: past.map((v) => v || first), next: Array.from({ length: 12 }, (_, i) => now + net * 15 * (i + 1)) };
+}
+const KIND = { money: 'coin', cost: 'coin', life: 'sun', key: 'goal' } as const;
+
 export function Home({ w, onChoose, go }: { w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void }) {
-  const o = outlook(w), m = monthlyPicture(w), owed = unpaid(w).reduce((s, e) => s + e.amount, 0);
+  const o = outlook(w), m = monthlyPicture(w), owed = unpaid(w).reduce((s, e) => s + e.amount, 0), c = curve(w);
   const card = w.inbox[0];
-  const next = upcoming(w, 45).filter((u, i, all) => u.kind !== 'cost' || all.findIndex((x) => x.kind === 'cost') === i).slice(0, 5);
-  const latest = w.log.slice(-4).reverse();
+  const next = upcoming(w, 45).filter((u, i, all) => u.kind !== 'cost' || all.findIndex((x) => x.kind === 'cost') === i).slice(0, 4);
+  const latest = w.log[w.log.length - 1];
   return (
-    <main>
-      <section className="top">
-        <p className={`status ${o.tone}`}><b>{o.word}.</b> {o.text}</p>
-        <p className="cash"><Money n={cash(w)} glide /></p>
+    <main className="home">
+      {card
+        ? <CardBox w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} />
+        : <div className="stage"><Room w={w} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
+      <section className="panel top">
+        <div className="row"><p className="cash"><Money n={cash(w)} glide /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>
+        <Runway past={c.past} next={c.next} label={o.text} />
+        {o.tone !== 'good' && <p className="ends small muted">{o.text}</p>}
         <dl className="stats">
-          <div><dt>A usual month</dt><dd className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} glide /></dd></div>
+          <div><dt>A month</dt><dd className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} glide /></dd></div>
           <div><dt>Students</dt><dd className="num">{activeStudents(w).length}</dd></div>
           <div><dt>{owed ? 'Owed to you' : 'Energy'}</dt><dd className="num">{owed ? <Money n={owed} /> : Math.round(w.me.energy)}</dd></div>
         </dl>
       </section>
-      <Strip w={w} />
-      {card
-        ? <CardBox w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} />
-        : <p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : 'Nothing needs you right now.'} {hintFor(w, go)}</p>}
-      <Section title="Coming next">
-        <ul className="list">{next.map((u, i) => <li key={i} className="row"><span><em className={`dot ${u.kind}`} /><T>{u.label}</T></span><time>{showDate(u.date)}</time></li>)}</ul>
-      </Section>
-      <Section title="Lately" aside={<button className="link" onClick={() => go('history')}>All history</button>}>
-        <ul className="list">{latest.map((l) => <li key={l.id} className="row"><span><T>{l.title}</T></span><time>{showDate(l.date)}</time></li>)}</ul>
-      </Section>
+      <section className="panel">
+        <Strip w={w} />
+        <ul className="list next">{next.map((u, i) => <li key={i} className="row"><span><i className={`bead ${u.kind}`}><Icon name={KIND[u.kind]} size={17} /></i><T>{u.label}</T></span><time>{showDate(u.date)}</time></li>)}</ul>
+      </section>
+      {latest && <button className="panel latest" onClick={() => go('history')}><span className="muted small">Last thing that happened</span><span><T>{latest.title}</T></span></button>}
     </main>
   );
 }
@@ -88,6 +101,6 @@ function hintFor(w: World, go: (t: string) => void) {
   if (w.job.status === 'employed') return <>When you are ready to leave, {link('you', 'give notice')}.</>;
   if (!w.business.registeredOn && !w.business.registerDoneOn) return <>Before you can take paying students, {link('business', 'register')}.</>;
   if (w.students.some((s) => s.status === 'waiting') && w.business.registeredOn) return <>People are waiting. {link('people', 'Find them a place')}.</>;
-  if (!w.students.some((s) => s.status === 'active') && w.plan.outreach < 6) return <>Few people know about you yet. {link('you', 'Give outreach more hours')}.</>;
+  if (!w.students.some((s) => s.status === 'active')) return <>Few people know you yet. {link('city', 'Advertise in a district')}.</>;
   return null;
 }

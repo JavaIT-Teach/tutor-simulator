@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { World } from '../engine/types';
-import { canTeach, cash, monthlyPicture, num, roomCostPerLesson, roomCostPerMonth, unpaid } from '../engine/core';
+import { canTeach, cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
 import { correctCash, register, repay, setFrugal, setPrice } from '../engine/cards';
 import { showDate } from '../engine/dates';
 import { Money, NumField, Section, Sheet } from './ui';
@@ -9,7 +9,8 @@ export function Business({ w, apply }: { w: World; apply: (w: World) => void }) 
   const m = monthlyPicture(w), b = w.business, owed = unpaid(w);
   const [edit, setEdit] = useState<'price' | 'cash'>(), [n, setN] = useState<number>(), [show, setShow] = useState(30);
   const lines: [string, number][] = ([['Fees from students', m.fees], ['Room hire', -m.room], ['Tax', -m.tax], ['Side work', m.side], ['Salary', m.salary], ['Living costs', -m.living]] as [string, number][]).filter(([, v]) => v);
-  const need = Math.ceil(roomCostPerMonth(w) / Math.max(1, b.price));
+  const most = Math.max(1, ...lines.map(([, v]) => Math.abs(v)));
+  const roomCost = b.lease?.monthly ?? roomCostPerMonth(w), need = Math.max(1, Math.ceil(roomCost / Math.max(1, b.price)));
   const ledger = w.ledger.filter((e) => e.paidOn && !e.void).sort((a, c) => (a.paidOn! < c.paidOn! ? 1 : a.paidOn! > c.paidOn! ? -1 : c.id - a.id));
   const open = (k: 'price' | 'cash') => { setN(k === 'price' ? b.price : Math.max(0, cash(w))); setEdit(k); };
   return (
@@ -24,10 +25,11 @@ export function Business({ w, apply }: { w: World; apply: (w: World) => void }) 
       </Section>
       <Section title="Price" aside={<button className="link" onClick={() => open('price')}>Change</button>}>
         <p><b><Money n={b.price} /></b> a month for one student.</p>
-        <p className="muted small">A room costs about <Money n={roomCostPerLesson(w)} /> a lesson, or <Money n={roomCostPerMonth(w)} /> a month. A room group needs {need} {need === 1 ? 'student' : 'students'} to cover it.</p>
+        <div className="seats" role="img" aria-label={`${need} of ${Math.max(need, num(w, 'group.max'))} seats pay for the room`}>{Array.from({ length: Math.max(need, num(w, 'group.max')) }, (_, i) => <i key={i} className={i < need ? 'pay' : ''} />)}</div>
+        <p className="muted small">{need} {need === 1 ? 'student pays' : 'students pay'} for {b.lease ? 'your room' : 'one group’s room'} (<Money n={roomCost} /> a month). The rest is yours.</p>
       </Section>
       <Section title="A usual month">
-        <ul className="list">{lines.map(([k, v]) => <li key={k} className="row"><span>{k}</span><Money n={v} /></li>)}
+        <ul className="list flow">{lines.map(([k, v]) => <li key={k}><div className="row"><span>{k}</span><Money n={v} /></div><i className={v < 0 ? 'out' : 'in'} style={{ transform: `scaleX(${Math.abs(v) / most})` }} /></li>)}
           <li className="row total"><span>Left over</span><b className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} /></b></li></ul>
         <label className="row check"><span>Live on a fifth less<small>Home life slowly suffers</small></span><input type="checkbox" checked={w.frugal} onChange={(e) => apply(setFrugal(w, e.target.checked))} /></label>
       </Section>

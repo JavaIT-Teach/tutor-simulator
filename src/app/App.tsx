@@ -13,11 +13,13 @@ import { SetupForm } from './SetupForm';
 import { Home } from './Home';
 import { People } from './People';
 import { Business } from './Business';
+import { CityTab } from './CityTab';
+import { Icon, Light } from './art';
 import { You } from './You';
 import { More, type Page } from './More';
 
-type Tab = 'home' | 'people' | 'business' | 'you' | 'more';
-const TABS: [Tab, string][] = [['home', 'Home'], ['people', 'People'], ['business', 'Business'], ['you', 'You'], ['more', 'More']];
+type Tab = 'home' | 'people' | 'city' | 'business' | 'you' | 'more';
+const TABS: [Tab, string][] = [['home', 'Home'], ['people', 'People'], ['city', 'City'], ['business', 'Business'], ['you', 'You']];
 interface Prefs { cur: Currency; seenNews: string }
 
 export function App() {
@@ -55,10 +57,10 @@ export function App() {
   const rate = { uzsPerUsd: data.rate.uzsPerUsd, date: data.rate.date };
   const newest = data.updatedOn;
 
-  if (!w) return <SetupForm onDone={(s: Setup) => {
+  if (!w) return <><Light /><SetupForm onDone={(s: Setup) => {
     void navigator.storage?.persist?.();
     apply(applyWorldData(newWorld(s, crypto.getRandomValues(new Uint32Array(1))[0]!), data)); setTab('home'); setPage('more'); scrollTo(0, 0);
-  }} />;
+  }} /></>;
 
   const go = (t: string) => {
     if (t === 'history') { setTab('more'); setPage('history'); } else setTab(t as Tab);
@@ -88,22 +90,25 @@ export function App() {
   const blocked = w.inbox.length > 0 && !running;
   return (
     <Cur.Provider value={{ cur: prefs.cur, rate }}>
+      <Light />
       <header className="bar">
         <div><b className="num">{showDate(w.date, true)}</b><span>{showWeekday(w.date)}</span></div>
         <button className="cur" onClick={() => savePrefs({ ...prefs, cur: prefs.cur === 'UZS' ? 'USD' : 'UZS' })} aria-label={`Money is shown in ${prefs.cur === 'UZS' ? 'sum' : 'dollars'}. Tap to switch.`}><i aria-hidden className={prefs.cur === 'UZS' ? 'on' : ''}>sum</i><i aria-hidden className={prefs.cur === 'USD' ? 'on' : ''}>$</i></button>
-        <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} sum · Central Bank, {showDate(rate.date, true)}{data.rate.label !== 'verified' && ' (via press)'}</p>
+        <button className="menu" aria-label="More" aria-current={tab === 'more' ? 'page' : undefined} disabled={running} onClick={() => { setPage('more'); go('more'); }}><Icon name="more" />{prefs.seenNews < newest && <i className="pip" />}</button>
+        <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} sum · Central Bank, {showDate(rate.date, true)}{data.rate.label !== 'verified' && ' (press)'}</p>
       </header>
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="view" key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
+        {tab === 'city' && <CityTab w={w} apply={apply} />}
         {tab === 'business' && <Business w={w} apply={apply} />}
         {tab === 'you' && <You w={w} apply={apply} />}
         {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={(x) => { apply(applyWorldData(x, data)); go('home'); setPage('more'); }} restart={() => { void write('previous', w); now.current = undefined; setW(undefined); }} />}
       </div>
       <footer className="dock">
         <button className="primary go" onClick={blocked ? () => { setTab('home'); toCard(); } : run}>{running ? 'Pause' : blocked ? 'Something needs you' : 'Continue'}</button>
-        <nav>{TABS.map(([id, t]) => <button key={id} aria-current={tab === id ? 'page' : undefined} disabled={running} onClick={() => { if (id === 'more') setPage('more'); go(id); }}>{t}{id === 'home' && blocked && <i className="pip" />}{id === 'more' && prefs.seenNews < newest && <i className="pip" />}</button>)}</nav>
+        <nav>{TABS.map(([id, t]) => <button key={id} aria-current={tab === id ? 'page' : undefined} disabled={running} onClick={() => go(id)}><Icon name={id} />{t}{id === 'home' && blocked && <i className="pip" />}</button>)}</nav>
       </footer>
       {result && <Sheet title={result.title} onClose={() => setResult(undefined)}>
         <h2><T>{result.title}</T></h2><p><T>{result.text}</T></p>

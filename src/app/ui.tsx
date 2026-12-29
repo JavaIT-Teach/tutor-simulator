@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fullMoney, shortMoney, showText, type Currency, type Rate } from '../engine/format';
 import type { Cause } from '../engine/types';
+import { Icon } from './art';
 
 export const Cur = createContext<{ cur: Currency; rate: Rate }>({ cur: 'UZS', rate: { uzsPerUsd: 1, date: '' } });
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,24 +37,31 @@ export function T({ children }: { children: string }) {
   const { cur, rate } = useContext(Cur);
   return <>{showText(children, cur, rate)}</>;
 }
-export function Meter({ label, value, word }: { label: string; value: number; word: string }) {
-  return (
-    <div className="meter">
-      <div className="row"><span>{label}</span><b>{word}</b></div>
-      <div className="track" role="img" aria-label={`${label}: ${Math.round(value)} out of 100`}><i className={value < 35 ? 'low' : value < 55 ? 'mid' : ''} style={{ transform: `scaleX(${value / 100})` }} /></div>
-    </div>
-  );
-}
 export const Section = ({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children: ReactNode }) => (
-  <section><header className="row"><h2>{title}</h2>{aside}</header>{children}</section>
+  <section className="panel"><header className="row"><h2>{title}</h2>{aside}</header>{children}</section>
 );
+/** Reasons as bars: right helped, left hurt. */
 export function Causes({ list }: { list: Cause[] }) {
   if (!list.length) return null;
+  const hi = Math.max(1, ...list.map((c) => Math.abs(c.points ?? 0)));
   return (
     <ul className="causes">
-      {list.map((c, i) => <li key={i} className="row"><span><T>{c.label}</T></span>{c.points !== undefined && <b className={c.points < 0 ? 'bad' : 'good'}>{c.points > 0 ? '+' : c.points < 0 ? '−' : ''}{Math.abs(c.points)}</b>}</li>)}
+      {list.map((c, i) => <li key={i} className={c.points === undefined ? 'plain' : ''}><span><T>{c.label}</T></span>
+        {c.points !== undefined && <i role="img" aria-label={`${c.points > 0 ? 'helped' : 'hurt'} by ${Math.abs(c.points)}`}><b className={c.points < 0 ? 'neg' : 'pos'} style={{ width: `${Math.max(3, Math.abs(c.points) / hi * 50)}%`, animationDelay: `${i * 60}ms` }} /></i>}</li>)}
     </ul>
   );
+}
+/** The first sentence, with the rest one tap away. */
+export function Short({ children }: { children: string }) {
+  const [all, setAll] = useState(false);
+  const cut = children.search(/[.!?][”"]?\s+(?=\S)/), end = cut < 0 ? -1 : children.indexOf(' ', cut);
+  if (all || end < 0 || children.length < 90) return <T>{children}</T>;
+  return <><T>{children.slice(0, end)}</T> <button className="link" onClick={() => setAll(true)}>More</button></>;
+}
+/** What a choice costs, as small pictures. */
+export function Tags({ hint }: { hint: string }) {
+  const known: [RegExp, string, string][] = [[/^Costs (.+)$/, 'coin', '$1'], [/^Not certain$/, 'maybe', 'May fail'], [/^They may refuse$/, 'maybe', 'May refuse'], [/^Takes time and energy$/, 'bolt', 'Energy'], [/^(\d+) days off$/, 'moon', '$1 days'], [/^Lessons end$/, 'door', 'Lessons end'], [/^No (extra|room) cost$/, 'coin', 'Free']];
+  return <span className="tags">{hint.replace(/\. Lessons end/, ' · Lessons end').split(' · ').map((h, i) => { const k = known.find(([r]) => r.test(h)); return <small key={i} className={k ? `t-${k[1]}` : ''}>{k && <Icon name={k[1]} size={16} />}<T>{k ? h.replace(k[0], k[2]) : h}</T></small>; })}</span>;
 }
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);

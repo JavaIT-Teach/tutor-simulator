@@ -25,7 +25,7 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       expect(open.length, `dead end in ${c.def}`).toBeGreaterThan(0);
       w = decide(w, c.id, open[Math.floor(rand(r) * open.length)]!.id).world;
     } else {
-      if (w.job.status === 'employed' && rand(r) < 0.05) w = giveNotice(w);
+      if (w.job.status === 'employed' && rand(r) < (seed % 4 ? 0.03 : 0.003)) w = giveNotice(w);
       if (!w.business.registeredOn && rand(r) < 0.1) w = register(w);
       if (rand(r) < 0.05) w = setPlan(w, { prep: Math.floor(rand(r) * 15), outreach: Math.floor(rand(r) * 15), family: Math.floor(rand(r) * 15) });
       if (rand(r) < 0.06) { const ch = CHANNELS[Math.floor(rand(r) * CHANNELS.length)]!, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id, b = ch.tiers[Math.floor(rand(r) * 3)]!; if (!campaignBlock(w, ch, d, b)) w = launch(w, ch.id, d, b); }
@@ -73,7 +73,7 @@ export function longCareers(shard: number) {
     expect(w.log.filter((l) => l.major && l.title.endsWith(' left')).every((l) => l.causes.length > 0)).toBe(true);
   }
   expect(joined).toBeGreaterThan(40);
-  // the usual events must all turn up somewhere in ten careers; rare chains are allowed to miss
-  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.id !== 'burnout' && !(e.when ?? []).some(([m]) => ['ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m)) && !seen.has(e.id)).map((e) => e.id);
+  // the usual events must all turn up somewhere in ten careers; rare chains are allowed to miss, and events at the job have their own check in market.test.ts
+  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.id !== 'burnout' && !(e.when ?? []).some(([m]) => ['employed', 'ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m)) && !seen.has(e.id)).map((e) => e.id);
   expect(missing).toEqual([]);
 }

@@ -3,27 +3,28 @@ import type { World } from '../engine/types';
 import { canAdvertise, cashRunsOut, num, prepNeeded, week } from '../engine/core';
 import { giveNotice, noticeEnd, setPlan } from '../engine/cards';
 import { showDate } from '../engine/dates';
-import { Meter, Section, Stepper } from './ui';
+import { Ring } from './art';
+import { Section, Stepper } from './ui';
 
-const word = (v: number) => (v >= 75 ? 'Good' : v >= 55 ? 'All right' : v >= 35 ? 'Low' : 'Very low');
+const tone = (v: number) => (v >= 55 ? 'good' : v >= 35 ? 'mid' : 'bad');
 
 export function You({ w, apply }: { w: World; apply: (w: World) => void }) {
   const [sure, setSure] = useState(false);
   const k = week(w), all = num(w, 'time.available'), p = w.plan, restNeed = num(w, 'time.restNeed'), prep = prepNeeded(w);
   const room = (v: number) => v + Math.max(0, Math.floor(k.rest));
-  const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Side work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['Rest', Math.max(0, k.rest), 'b7']];
+  const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Extra work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['Rest', Math.max(0, k.rest), 'b7']];
   const now = cashRunsOut(w), end = noticeEnd(w), then = cashRunsOut(w, end);
   return (
     <main>
       <h1>{w.setup.name || 'You'}</h1>
-      <section className="meters"><Meter label="Energy" value={w.me.energy} word={word(w.me.energy)} /><Meter label="Health" value={w.me.health} word={word(w.me.health)} /><Meter label="Home life" value={w.me.family} word={word(w.me.family)} /></section>
+      <section className="gauges"><Ring label="Energy" value={w.me.energy} tone={tone(w.me.energy)} /><Ring label="Health" value={w.me.health} tone={tone(w.me.health)} /><Ring label="Home" value={w.me.family} tone={tone(w.me.family)} /></section>
       <Section title="Your week">
         <div className="weekbar" role="img" aria-label={bars.filter(([, v]) => v > 0).map(([t, v]) => `${t} ${Math.round(v)} hours`).join(', ')}>{bars.map(([t, v, c]) => v > 0 && <i key={t} className={c} style={{ flexGrow: v }} />)}</div>
         <ul className="legend">{bars.filter(([, v]) => v > 0).map(([t, v, c]) => <li key={t}><i className={c} />{t} <b className="num">{Math.round(v * 10) / 10}</b></li>)}</ul>
         <Stepper label="Preparation" value={p.prep} max={room(p.prep)} onChange={(n) => apply(setPlan(w, { ...p, prep: n }))} />
         <Stepper label="Outreach" value={p.outreach} max={room(p.outreach)} onChange={(n) => apply(setPlan(w, { ...p, outreach: n }))} />
         <Stepper label="Family" value={p.family} max={room(p.family)} onChange={(n) => apply(setPlan(w, { ...p, family: n }))} />
-        <p className="muted small">{all} usable hours. {k.rest < restNeed ? `You need about ${restNeed} hours of rest, so your energy will fall.` : 'You have enough rest.'} {prep > 0 ? `Your groups need about ${Math.round(prep * 10) / 10} hours of preparation.` : 'Preparation now builds materials you will use later.'} {!canAdvertise(w) && 'Your contract does not allow advertising, so outreach does nothing yet.'}</p>
+        <p className="muted small">{k.rest < restNeed ? <b className="bad">Less than {restNeed} hours of rest. Your energy will fall.</b> : `${all} usable hours, with enough rest.`} {prep > 0 && `Your groups need ${Math.round(prep * 10) / 10} h of preparation.`} {!canAdvertise(w) && 'Your contract does not allow advertising, so outreach does nothing yet.'}</p>
       </Section>
       <Section title="Your job">
         {w.job.status === 'left' && <p>{w.setup.hasJob ? `You left on ${showDate(w.job.endsOn!, true)}. You work for yourself now.` : 'You work for yourself.'}</p>}

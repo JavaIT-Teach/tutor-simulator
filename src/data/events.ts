@@ -1,4 +1,5 @@
 import { MORE_EVENTS } from './events2';
+import { LIFE_EVENTS } from './events4';
 import { MARKET_EVENTS } from './events3';
 import type { ContactKind, Dept, Priority } from '../engine/types';
 
@@ -160,7 +161,7 @@ const CORE: EventDef[] = [
     ],
   },
   {
-    id: 'burnout', dept: 'life', title: 'You are running on empty', weight: 60, cooldown: 45, major: true,
+    id: 'burnout', dept: 'life', title: 'You are running on empty', weight: 170, cooldown: 45, major: true,
     body: 'You read the same line four times. A small question makes you snap. This has been building for a while.',
     when: [['energy', '<=', 32]], why: 'Your energy fell to {energy} out of 100. Your week leaves too little rest.',
     choices: [
@@ -335,4 +336,4 @@ const CORE: EventDef[] = [
   },
 ];
 
-export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS];
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS];

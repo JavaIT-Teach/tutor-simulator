@@ -4,7 +4,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 
 **Two jobs.**
 1. Keep the game's Tashkent close to the real one. Many weeks, only the exchange rate changes. That is fine.
-2. Be the game's storyteller. Look at the game as it is this week, find choices whose consequences are weak, and make them better.
+2. Be the game's storyteller. **Every week, add new challenges.** The owner's main complaint is that the same few situations come back. Also find choices whose consequences are weak, and make them better.
 
 ## Limits
 
@@ -31,11 +31,16 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 4. **Decide if it matters.** Keep a finding only if it would change a decision in the game: price, demand, costs, rules, competition or timing. If nothing passes, change only the rate and `updatedOn`.
 5. **Turn findings into data** (format below). One finding can become a changed assumption, a new event, or only a changelog entry.
 6. **Review the game.** The game changes between runs, so look at it fresh every time.
-   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/talk.ts` and what `world.json` already holds.
+   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/events4.ts`, `src/data/talk.ts` and what `world.json` already holds.
    - Run `npm run review` (about a minute). It plays simulated careers, then replays the same moment with each choice. It lists what each choice led to, and flags events that never turn up and choices that beat the others at everything.
    - The replays are random play with few samples. Treat small differences as noise.
    - Look for: a choice that is always right; a choice with no lasting effect; a result that does not follow from what the player did; an opportunity that never costs anything; new features no event touches yet.
-   - Pick at most **5** consequences to rewrite and **3** new events. None is fine. A few good ones beat many.
+   - **Top up the challenges: 6 to 8 new events every week**, also in weeks without news. Never more than 12, follow-ups included. Then rewrite up to 5 weak consequences.
+   - First list the title and theme of every event in the game. A new one must not repeat a theme that is there. No more cousins' weddings, parents' check-ups or requests for private lessons.
+   - Use the VARIETY part of the review. Fill the thinnest group first: the stage of the career and the department with the fewest events. At least 2 must be possible before the first student, and at least 2 need several students.
+   - Mix them: some are chances, some are problems, some are only funny or human. At least 2 start a chain, where an event with `followUp` comes weeks or months later because of the choice.
+   - Think of the whole city and the whole life: neighbours, transport, weather, money, health, friends, technology, schools, officials, rivals, holidays, rooms, strangers. Season matters, so use the `month` condition.
+   - Keep the text short. Title up to 6 words, body up to 2 sentences, each result up to 2 sentences. The game shows pictures, not essays.
    - A good consequence follows from the choice, surprises a little, and often arrives weeks later (`later`). Kind acts may pay back and shortcuts may catch up, but not always. Never close off the player's future.
    - Do not make the game easier or harder overall by accident. Run `npm run review` again after your changes and compare.
 7. Set `updatedOn` to today's date in Tashkent. The app ignores a file whose date is not newer than the one it has.
@@ -62,7 +67,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - An event about one person needs `subject` (`any`, `happy`, `unhappy`, `pupil`, `adult`). Then `{student}` is the student and `{payer}` is the parent or the adult student.
 - Use only effects and conditions that already exist. A new kind needs code, so it waits.
 - The news has a source, but the size of the effect on a tutor is nearly always your guess. If so, label the event `guess`.
-- Keep at most 15 events. Remove the oldest when you go over. Saves that still use one keep their own copy.
+- Keep at most 150 events. Over that, remove the oldest ones about news first. Saves that still use one keep their own copy.
 - Do not name real private people or accuse real businesses. “A large center” is enough.
 
 **`rewrites`**: a new consequence for one choice of a built-in event (one that is not in `world.json`). Example:
