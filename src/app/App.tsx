@@ -5,7 +5,7 @@ import { applyWorldData, type WorldData } from '../engine/worldData';
 import { newWorld, nextDay, runToNext } from '../engine/sim';
 import { decide } from '../engine/cards';
 import { showDate, showWeekday } from '../engine/dates';
-import { read, write } from './storage';
+import { read, write, writeSpare } from './storage';
 import { fetchWorld, localWorld } from './worldFeed';
 import { Causes, Cur, Sheet, T, calm } from './ui';
 import { SetupForm } from './SetupForm';
@@ -25,7 +25,7 @@ export function App() {
   const [result, setResult] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState('');
   const now = useRef<World>(undefined), stop = useRef(false);
 
-  const save = useCallback((x: World) => { write('career', x).then(() => setProblem(''), () => setProblem('Your phone did not save the last step. Free some storage, then make any choice to try again.')); }, []);
+  const save = useCallback((x: World) => { write('career', x).then(() => setProblem(''), (e: Error) => setProblem(`This browser refused to save (${e?.name ?? 'unknown reason'}). Keep this page open, then use More, Save file to keep a copy.`)); }, []);
   const show = useCallback((x: World) => { now.current = x; setW(x); }, []);
   const apply = useCallback((x: World) => { show(x); save(x); }, [show, save]);
   const savePrefs = (p: Prefs) => { setPrefs(p); void write('prefs', p).catch(() => {}); };
@@ -44,7 +44,7 @@ export function App() {
       if (fresh) { setData(fresh); if (now.current) apply(applyWorldData(now.current, fresh)); }
     })();
     const online = () => void localWorld().then(async (have) => { const f = await fetchWorld(have); if (f) { setData(f); if (now.current) apply(applyWorldData(now.current, f)); } });
-    const hide = () => { if (document.visibilityState === 'hidden' && now.current) save(now.current); };
+    const hide = () => { if (!now.current) return; if (document.visibilityState === 'hidden') writeSpare('career', now.current); save(now.current); };
     addEventListener('online', online); document.addEventListener('visibilitychange', hide);
     return () => { removeEventListener('online', online); document.removeEventListener('visibilitychange', hide); };
   }, [apply, save, show]);
