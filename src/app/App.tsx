@@ -16,7 +16,7 @@ import { People } from './People';
 import { Business } from './Business';
 import { CityTab } from './CityTab';
 import { TeamTab } from './TeamTab';
-import { Icon } from './art';
+import { Icon, Verdict } from './art';
 import { You } from './You';
 import { More, type Page } from './More';
 
@@ -28,7 +28,7 @@ export function App() {
   const [w, setW] = useState<World>(), [data, setData] = useState<WorldData>(), [prefs, setPrefs] = useState<Prefs>({ cur: 'UZS', seenNews: '' });
   const [tab, setTab] = useState<Tab>('home'), [page, setPage] = useState<Page>('more');
   const [result, setResult] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
-  const now = useRef<World>(undefined), stop = useRef(false);
+  const now = useRef<World>(undefined), stop = useRef(false), [way, setWay] = useState('');
 
   const show = useCallback((x: World) => { now.current = x; setW(x); }, []);
   const save = useCallback((x: World) => {
@@ -75,6 +75,8 @@ export function App() {
   }} /></>;
 
   const go = (t: string) => {
+    const at = (x: string) => TABS.findIndex(([id]) => id === x);
+    setWay(t === tab || at(t) < 0 || at(tab) < 0 ? '' : at(t) > at(tab) ? 'next' : 'back');
     if (t === 'history') { setTab('more'); setPage('history'); } else setTab(t as Tab);
     scrollTo(0, 0);
   };
@@ -108,8 +110,8 @@ export function App() {
         <button className="menu" aria-label="More" aria-current={tab === 'more' ? 'page' : undefined} disabled={running} onClick={() => { setPage('more'); go('more'); }}><Icon name="more" />{prefs.seenNews < newest && <i className="pip" />}</button>
         <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} sum · Central Bank, {showDate(rate.date, true)}{data.rate.label !== 'verified' && ' (press)'}</p>
       </header>
-      <div className="view" key={tab + page}>
-        {tab === 'home' && <Home w={w} onChoose={choose} go={go} />}
+      <div className={`view ${way}`} key={tab + page}>
+        {tab === 'home' && <Home w={w} onChoose={choose} go={go} running={running} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} />}
         {tab === 'city' && <CityTab w={w} apply={apply} />}
@@ -120,10 +122,10 @@ export function App() {
       <footer className="dock">
         {problem && <p className="error" role="alert">{problem}</p>}
         <button className="primary go" onClick={blocked ? () => { setTab('home'); toCard(); } : run}>{running ? 'Pause' : blocked ? 'Something needs you' : 'Continue'}</button>
-        <nav>{TABS.map(([id, t]) => <button key={id} aria-current={tab === id ? 'page' : undefined} disabled={running} onClick={() => go(id)}><Icon name={id} />{t}{id === 'home' && blocked && <i className="pip" />}</button>)}</nav>
+        <nav>{tab !== 'more' && <i className="marker" aria-hidden style={{ transform: `translateX(${TABS.findIndex(([id]) => id === tab) * 100}%)` }}><b /></i>}{TABS.map(([id, t]) => <button key={id} aria-current={tab === id ? 'page' : undefined} disabled={running} onClick={() => go(id)}><Icon name={id} />{t}{id === 'home' && blocked && <i className="pip" />}</button>)}</nav>
       </footer>
       {result && <Sheet title={result.title} onClose={() => setResult(undefined)}>
-        <h2><T>{result.title}</T></h2><p><T>{result.text}</T></p>
+        {result.tone && <Verdict tone={result.tone} />}<h2><T>{result.title}</T></h2><p><T>{result.text}</T></p>
         {result.causes.length > 0 && <><h3>Why</h3><Causes list={result.causes} /></>}
         <form method="dialog" className="actions"><button className="primary">OK</button></form>
       </Sheet>}

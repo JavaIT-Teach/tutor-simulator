@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Student, World } from '../engine/types';
-import { DISTRICTS, activeStudents, openGroups } from '../engine/core';
-import { monthOf } from '../engine/dates';
+import { DISTRICTS, activeStudents, holiday, isOff, lessonDays, openGroups } from '../engine/core';
+import { monthOf, weekday } from '../engine/dates';
 
 /*
  * All pictures are drawn here in code: no image files, so the app stays small and works offline.
@@ -66,15 +66,16 @@ const SEASON = (m: number) => (m === 12 || m <= 2 ? 'winter' : m <= 5 ? 'spring'
 const SKY = { winter: ['#b9cfe4', '#ffffff'], spring: ['#a9dcf5', '#f7b8cd'], summer: ['#5fbcf0', '#ffd35c'], autumn: ['#c9d3dc', '#e0803a'] };
 
 /** Everyone you teach, in the place where you teach them. Weather outside follows the calendar. */
-export function Room({ w }: { w: World }) {
+export function Room({ w, moving }: { w: World; moving?: boolean }) {
   const b = w.business, look = LOOK[b.space], season = SEASON(monthOf(w.date)), [sky, bit] = SKY[season] as [string, string];
   const groups = openGroups(w), online = groups.length > 0 && groups.every((g) => g.place === 'online');
   const people = activeStudents(w).slice(0, 12), seats: [number, number][] = [];
   for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) seats.push([2.5 + r * 2.35, 1.3 + k * 1.85]);
   const bright = w.me.energy >= 55, W = 9, D = 8.6, H = 4.6;
+  const lesson = !isOff(w) && !holiday(w.date) && groups.some((g) => lessonDays(g.pattern, w.setup.lessonsPerWeek).includes(weekday(w.date)));
   const words = `${people.length ? `${activeStudents(w).length} students` : 'An empty room'}, ${season} outside. ${bright ? 'You look rested.' : 'You look tired.'}`;
   return (
-    <svg className="room" viewBox="-8.2 -5.2 16.4 14.6" role="img" aria-label={words}>
+    <svg className={`room${moving && lesson ? ' lesson' : ''}`} viewBox="-8.2 -5.2 16.4 14.6" role="img" aria-label={words}>
       <ellipse cx="0.2" cy="5" rx="7.6" ry="3.7" className="ground" />
       <Box x={0} y={0} z={-0.35} w={W} d={D} h={0.35} c={look.floor} />
       <Flat ps={[[0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]]} fill={look.side} />
@@ -91,7 +92,7 @@ export function Room({ w }: { w: World }) {
       {/* board */}
       <Flat ps={[[0, 1.9, 1.2], [0, 6.9, 1.2], [0, 6.9, 3.9], [0, 1.9, 3.9]]} fill={b.space === 'cowork' ? '#b9c4bb' : '#a8743c'} />
       <Flat ps={[[0, 2.1, 1.4], [0, 6.7, 1.4], [0, 6.7, 3.7], [0, 2.1, 3.7]]} fill={b.space === 'cowork' ? '#ffffff' : '#1b4d3b'} />
-      {[0, 1, 2].map((i) => <polyline key={i} points={pts([[0, 6.1, 3.2 - i * 0.55], [0, 6.1 - [3.1, 2.2, 2.7][i]!, 3.2 - i * 0.55]])} stroke={b.space === 'cowork' ? ['#1b4d3b', '#d3482f', '#3f63a6'][i] : ['#ffffff', '#ffd23f', '#ffffff'][i]} strokeWidth=".11" strokeLinecap="round" fill="none" />)}
+      {[0, 1, 2].map((i) => <polyline key={i} pathLength="1" className="chalk" style={{ animationDelay: `${i * 0.18}s` }} points={pts([[0, 6.1, 3.2 - i * 0.55], [0, 6.1 - [3.1, 2.2, 2.7][i]!, 3.2 - i * 0.55]])} stroke={b.space === 'cowork' ? ['#1b4d3b', '#d3482f', '#3f63a6'][i] : ['#ffffff', '#ffd23f', '#ffffff'][i]} strokeWidth=".11" strokeLinecap="round" fill="none" />)}
       {b.space === 'own' && <><Box x={0.3} y={7.5} w={0.7} d={0.7} h={0.6} c="#d3482f" /><ellipse cx={at([0.65, 7.85, 1.3])[0]} cy={at([0.65, 7.85, 1.3])[1]} rx=".62" ry=".85" fill="#3f9d68" /></>}
       {/* you */}
       <Piece x={at([1.1, 4.3, 0])[0]} y={at([1.1, 4.3, 0])[1]} c={bright ? '#14251e' : '#8b9a92'} s={1.25} />
@@ -102,7 +103,7 @@ export function Room({ w }: { w: World }) {
             <Box x={x} y={y} z={0.55} w={0.75} d={1.15} h={0.1} c={look.desk} />
             <Box x={x + 0.25} y={y + 0.45} w={0.25} d={0.25} h={0.55} c={dim(look.desk, 0.15)} />
             {s && online && <Box x={x + 0.2} y={y + 0.2} z={0.65} w={0.08} d={0.75} h={0.55} c="#3f63a6" />}
-            {s && <Piece x={px} y={py} c={coat(s.id)} s={0.92} />}
+            {s && <g className="hop" style={{ animationDelay: `${-(i * 137) % 500}ms` }}><Piece x={px} y={py} c={coat(s.id)} s={0.92} /></g>}
             {s && s.satisfaction < 55 && <circle cx={px + 0.42} cy={py - 1.5} r=".17" fill="#d3482f" stroke="#fff" strokeWidth=".06" />}
           </g>
         );
@@ -129,11 +130,22 @@ export function Thing({ name, size = 84 }: { name: string; size?: number }) {
 }
 const Coin = ({ x, y }: { x: number; y: number }) => <g><ellipse cx={x} cy={y + 0.3} rx="1" ry=".5" fill="#a57a1c" /><rect x={x - 1} y={y} width="2" height=".3" fill="#a57a1c" /><ellipse cx={x} cy={y} rx="1" ry=".5" fill="#e6bd4f" /><ellipse cx={x} cy={y} rx=".68" ry=".32" fill="none" stroke="#b98a24" strokeWidth=".08" /></g>;
 
+/** Values that move together to where they should be. */
+function useGrow(to: number[]) {
+  const [v, setV] = useState(to), at = useRef(to), key = to.map((n) => n.toFixed(3)).join();
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { at.current = to; setV(to); return; }
+    const from = at.current, t0 = performance.now(); let id = 0;
+    const step = (t: number) => { const k = Math.min(1, Math.max(0, t - t0) / 420), e = 1 - (1 - k) ** 3; at.current = to.map((n, i) => from[i]! + (n - from[i]!) * e); setV(at.current); if (k < 1) id = requestAnimationFrame(step); };
+    id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
+  }, [key]);
+  return v;
+}
 // ---------------- the city ----------------
 export interface Tower { id: string; v: number; pins: number; base: boolean; rival: boolean; live: boolean }
 /** Twelve districts as blocks. Height and depth of colour show the chosen figure. */
-export function City({ towers, sel, onSel, words }: { towers: Tower[]; sel: string; onSel: (id: string) => void; words: (id: string) => string }) {
-  const S = 3.1, G = 2.72;
+export function City({ towers: goal, sel, onSel, words }: { towers: Tower[]; sel: string; onSel: (id: string) => void; words: (id: string) => string }) {
+  const S = 3.1, G = 2.72, high = useGrow(goal.map((t) => t.v)), towers = goal.map((t, i) => ({ ...t, v: high[i]! }));
   return (
     <svg className="city" viewBox="-11.6 -4.1 23.2 17.4" role="group" aria-label="Drawing of Tashkent’s districts, not to scale">
       <ellipse cx="0" cy="6.6" rx="11" ry="5.8" className="ground" />
@@ -160,6 +172,13 @@ export function City({ towers, sel, onSel, words }: { towers: Tower[]; sel: stri
     </svg>
   );
 }
+
+/** The teacher's pen: a green tick or a red underline, drawn as you watch. */
+export const Verdict = ({ tone }: { tone: 'good' | 'bad' }) => (
+  <svg className={`verdict ${tone}`} width="64" height="44" viewBox="0 0 64 44" aria-hidden="true">
+    {tone === 'good' ? <path pathLength="1" d="M5 24 C10 27 15 33 19 39 C27 22 40 10 59 4" /> : <path pathLength="1" d="M4 17 C20 9 42 8 60 11 C44 14 24 19 12 26 C27 23 40 23 52 26" />}
+  </svg>
+);
 
 // ---------------- charts ----------------
 export function Ring({ value, label, tone, children }: { value: number; label: string; tone: string; children?: ReactNode }) {

@@ -1,10 +1,10 @@
 import { expect } from 'vitest';
 import { addDays } from '../src/engine/dates';
-import { DISTRICTS, activeStudents, canTeach, cash, openGroups, rand } from '../src/engine/core';
+import { DISTRICTS, activeStudents, canTeach, cash, freeSpot, isRegistered, openGroups, rand } from '../src/engine/core';
 import { CHANNELS, campaignBlock } from '../src/engine/market';
 import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, raiseGroup, register, setPlan, viewCard } from '../src/engine/cards';
 import { EVENTS } from '../src/data/events';
-import { askMove, placesFor } from '../src/engine/places';
+import { askMove, openGroup, placesFor, starters } from '../src/engine/places';
 import { ACTS, CONDS, TASKS, WAITS, type TaskId } from '../src/data/sops';
 import { pickVersion, saveSop, switchSop } from '../src/engine/sop';
 import { assign, hireBlock, letGo, lookFor, offers, payMore } from '../src/engine/staff';
@@ -51,6 +51,8 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
         else if (x < 0.19) w = raiseGroup(w, s.groupId!, 10);
         else if (x < 0.22) { const p = placesFor(w, s); if (p.length) w = askMove(w, s.id, p[Math.floor(rand(r) * p.length)]!.id, (['plain', 'why', 'gift'] as const)[Math.floor(rand(r) * 3)]!).world; }
       }
+      // open a group on purpose
+      if (canTeach(w) && isRegistered(w) && rand(r) < 0.05) { const part = (['morning', 'afternoon', 'evening'] as const)[Math.floor(rand(r) * 3)]!, place = rand(r) < 0.6 ? 'room' : 'online', spot = freeSpot(w, part, undefined, place); if (spot) { const g = { spot, place } as const; w = openGroup(w, g, starters(w, g).slice(0, 5).map((x) => x.s.id)).world; } }
       const c = w.contacts.find((y) => !meetingBlock(w, y));
       if (c && !w.inbox.length && rand(r) < 0.3) w = meetContact(w, c.id);
       w = runToNext(w);
@@ -82,7 +84,7 @@ export function longCareers(shard: number) {
       if (!Number.isInteger(cash(x))) throw new Error('cash is not whole');
       for (; checked < x.ledger.length; checked++) if (!Number.isInteger(x.ledger[checked]!.amount)) throw new Error('not whole sum');
       if (!canTeach(x) && activeStudents(x).length) throw new Error('taught against the contract');
-      const slots = openGroups(x).filter((g) => g.teacher !== -1).map((g) => `${g.pattern}${g.part}${g.teacher ?? 0}`);
+      const slots = openGroups(x).filter((g) => g.teacher !== -1).map((g) => `${g.pattern}${g.part}${g.slot ?? 0}${g.teacher ?? 0}`);
       if (new Set(slots).size !== slots.length) throw new Error('double booking');
       for (const v of Object.values(x.standing)) if (!(v >= 0 && v <= 100)) throw new Error('standing out of range');
       for (const r of x.rivals) if (!(r.price > 0) || !(r.strength >= 0 && r.strength <= 100)) throw new Error('broken rival');

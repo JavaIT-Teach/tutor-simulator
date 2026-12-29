@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
-import { districtName, activeStudents, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, patternName, roomCostPerMonth, money, waiting } from '../engine/core';
+import { districtName, activeStudents, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupName, roomCostPerMonth, money, waiting } from '../engine/core';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
 import { Figure, Icon, moodTone } from './art';
@@ -9,6 +9,7 @@ import { askMove, giftCost, moveWorries, placesFor, recommended, type Ask, type 
 import { assign, teacherOf } from '../engine/staff';
 import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
+import { NewGroup } from './NewGroup';
 import { Trace } from './Trace';
 import { Causes, Money, Section, Sheet, Tags } from './ui';
 
@@ -25,16 +26,18 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
   const lesson = g?.teacher ? w.runs.find((r) => r.task === 'lesson' && r.gid === g.id) : undefined;
   /** Someone whose level or time does not match the group they are in. */
   const misfit = (q: Student) => { const x = w.groups.find((k) => k.id === q.groupId)!, others = membersOf(w, x.id).filter((m) => m.id !== q.id); return x.part !== q.part || (others.length > 0 && others.every((m) => m.level !== q.level)); };
-  const name = (x: (typeof groups)[number]) => `${patternName(x.pattern, w.setup.lessonsPerWeek)}, ${x.part}`;
+  const name = (x: (typeof groups)[number]) => groupName(w, x);
+  const [fresh, setFresh] = useState(false);
   return (
     <main>
-      <h1>People</h1>
+      <div className="row head"><h1>People</h1><button disabled={!ready} onClick={() => setFresh(true)}><Icon name="plus" size={19} />New group</button></div>
+      {fresh && <NewGroup w={w} onClose={() => setFresh(false)} report={report} />}
       {!groups.length && !list.length && <p className="muted">No students yet. More outreach hours bring more enquiries. Set them in You, or advertise in City.</p>}
       {groups.map((x) => {
         const m = membersOf(w, x.id), income = m.filter((q) => q.status === 'active').reduce((t, q) => t + q.price, 0), left = income - (x.place === 'room' ? roomCostPerMonth(w) : 0);
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
-            <p className="muted small">{cap(x.place)}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'Nobody'} teaches` : ''} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
+            <p className="muted small">{cap(x.part)}, {x.place === 'room' ? 'in a room' : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'Nobody'} teaches` : ''} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
             <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelName(q.level)}</small></button>)}</div>
           </Section>
         );
@@ -63,6 +66,7 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         {ask === 'raise' && <><h3>How much more?</h3><div className="actions">{[10, 20, 30].map((p) => <button key={p} onClick={() => { apply(askRaise(w, s.id, p)); close(); home(); }}>{p}% more</button>)}</div></>}
         {ask === 'move' && !to && <><h3>Which group would suit {s.name}?</h3>
           <div className="choices">{places.slice(0, 8).map((x) => { const worry = moveWorries(w, s, x); return <button key={x.id} className={x === top ? 'best' : ''} onClick={() => setTo(x)}>{x === top && <em className="ribbon"><Icon name="star" size={15} />Best fit{x.why && `: ${x.why}`}</em>}<span>{x.label}</span><Tags hint={x.hint} />{worry.length > 0 && <span className="tags"><small className="t-maybe"><Icon name="swap" size={16} />{cap(worry.join(', '))}</small></span>}</button>; })}</div>
+          <button className="link" disabled={!ready} onClick={() => { close(); setFresh(true); }}>Open a new group at another time</button>
           {!places.length && <p className="muted">No other place is free right now.</p>}</>}
         {ask === 'move' && to && <><h3>Ask {payerOf(s)} first</h3><p>{to.label}. They move only if they say yes.</p>
           <div className="choices">{([['plain', '“Would another group be all right?”', ''], ['why', '“I think you would learn faster there.”', 'Takes time and energy'], ['gift', '“And 10% off next month, for the trouble.”', `Costs ${money(giftCost(s))}`]] as [Ask, string, string][]).map(([k, t, h]) => <button key={k} disabled={k === 'gift' && cash(w) < giftCost(s)} onClick={() => { close(); report(askMove(w, s.id, to.id, k)); }}><span>{t}</span>{h && <Tags hint={h} />}</button>)}</div>

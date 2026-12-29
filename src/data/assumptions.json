@@ -64,6 +64,7 @@
   {"id":"staff.assistantHours","group":"Team","name":"Hours an assistant works for you","value":20,"unit":"hours a week","label":"guess"},
   {"id":"staff.testDay","group":"Team","name":"Paid test day for one person","value":150000,"unit":"sum","label":"guess"},
   {"id":"time.adminPerStudent","group":"Time and energy","name":"Messages and payments, for each student","value":0.25,"unit":"hours a week","label":"guess","note":"Falls when an assistant does the task."},
+  {"id":"time.partHours","group":"Time and energy","name":"Teaching hours in a morning, afternoon or evening","value":4,"unit":"hours","label":"guess","note":"With 90-minute lessons this gives two groups in one evening."},
   {"id":"time.perStaff","group":"Time and energy","name":"Looking after each person on your team","value":1.5,"unit":"hours a week","label":"guess"},
   {"id":"demand.circle","group":"Demand","name":"How many people your happy students know between them","value":40,"unit":"students, before it levels off","label":"guess"},
   {"id":"price.online","group":"Demand","name":"What people think online lessons are worth","value":80,"unit":"% of the usual price","label":"guess"},

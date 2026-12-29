@@ -9,7 +9,7 @@ import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
 import { memoryOf, payerOf, remember } from './people';
 import { liftDistrict, placeBlock, setPlace, spread, startCampaign } from './market';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
-import { openPlace, placeOdds, placesFor, recommended } from './places';
+import { noNewGroup, openPlace, placeOdds, placesFor, recommended } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
 import { runCauses, task } from './sop';
@@ -118,6 +118,8 @@ const H: Record<string, Handler> = {
       const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register as a sole trader first (Money tab)' : undefined;
       const list = placesFor(w, s), top = recommended(list);
       const choices: ChoiceView[] = list.map((p) => ({ id: p.id, label: p.label, hint: p.hint + (p.sure ? '' : ' · They may refuse'), locked: lock, ...(p === top && !lock && { best: p.why }) }));
+      const none = noNewGroup(w, s.part);
+      if (none) choices.push({ id: 'full', label: `Open a new group, ${s.part}s`, locked: none });
       choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: 'You can place them later from People' });
       const busy = partBusy(w, s.part) ? ` Your job fills your ${s.part}s.` : '';
       return { dept: 'space', title: `Where will ${s.name} study?`, body: busy.trim(), facts: [...facts(w, s), ['coin', `${money(s.price)} a month`]], choices };

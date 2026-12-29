@@ -63,11 +63,32 @@ export function Tags({ hint }: { hint: string }) {
   const known: [RegExp, string, string][] = [[/^Costs (.+)$/, 'coin', '$1'], [/^Not certain$/, 'maybe', 'May fail'], [/^They may refuse$/, 'maybe', 'May refuse'], [/^Takes time and energy$/, 'bolt', 'Energy'], [/^(\d+) days off$/, 'moon', '$1 days'], [/^Lessons end$/, 'door', 'Lessons end'], [/^No (extra|room) cost$/, 'coin', 'Free']];
   return <span className="tags">{hint.replace(/\. Lessons end/, ' · Lessons end').split(' · ').map((h, i) => { const k = known.find(([r]) => r.test(h)); return <small key={i} className={k ? `t-${k[1]}` : ''}>{k && <Icon name={k[1]} size={16} />}<T>{k ? h.replace(k[0], k[2]) : h}</T></small>; })}</span>;
 }
+/** Slides up from the thumb. Close it with the handle, a swipe down, a tap outside or Escape. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null), from = useRef<number>(undefined);
   useEffect(() => { ref.current?.showModal(); ref.current?.scrollTo(0, 0); }, []);
+  const leave = () => {
+    const d = ref.current; if (!d || d.classList.contains('out')) return;
+    if (calm()) { d.close(); return; }
+    d.classList.add('out'); setTimeout(() => d.close(), 190);
+  };
+  const drag = (e: React.TouchEvent) => {
+    const d = ref.current!, y = e.touches[0]!.clientY;
+    if (e.type === 'touchstart') { from.current = d.scrollTop <= 0 || (e.target as Element).closest('.grip') ? y : undefined; return; }
+    if (from.current === undefined) return;
+    const by = y - from.current;
+    if (by <= 0 && !d.style.translate) { from.current = undefined; return; }
+    d.style.transition = 'none'; d.style.translate = `0 ${Math.max(0, by)}px`;
+  };
+  const drop = () => {
+    const d = ref.current!, by = parseFloat(d.style.translate.split(' ')[1] ?? '0'); from.current = undefined;
+    if (!d.style.translate) return;
+    d.style.transition = '';
+    if (by > 110) leave(); else d.style.translate = '';
+  };
   return (
-    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); leave(); } }} onClick={(e) => { if (e.target === ref.current) leave(); }} onTouchStart={drag} onTouchMove={drag} onTouchEnd={drop} onTouchCancel={drop}>
+      <button className="grip" aria-label="Close" onClick={leave}><i /></button>
       <div className="sheet-in">{children}</div>
     </dialog>
   );

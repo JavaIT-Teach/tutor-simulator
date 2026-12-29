@@ -1,8 +1,9 @@
 import type { Part, Result, Student, World } from './types';
-import { PARTS, addToFactor, cash, clamp, clone, districtName, freePattern, groupMax, log, membersOf, money, newId, openGroups, patternName, post, roomCostPerMonth, spaceNow, steps, teachers } from './core';
+import { PARTS, addToFactor, canTeach, cash, clamp, clone, districtName, freeSpot, groupMax, groupName, isRegistered, num, prepNeeded, spotTaken, week, type Spot, log, membersOf, money, newId, openGroups, post, roomCostPerMonth, spaceNow, steps, teachers } from './core';
+import { daysBetween } from './dates';
 import { roll } from './effects';
 import { payerOf } from './people';
-import { closeEmpty } from './sim';
+import { closeEmpty, joinGroup } from './sim';
 
 const LEVEL = { 1: 'A2', 2: 'B1', 3: 'B2' } as const;
 export interface Place { id: string; gid?: number; part: Part; place: 'room' | 'online'; teacher?: number; label: string; hint: string; fit: number; why: string; sure: boolean }
@@ -44,15 +45,16 @@ export function placesFor(w: World, s: Student): Place[] {
   for (const g of openGroups(w)) {
     const m = membersOf(w, g.id).filter((x) => x.id !== s.id);
     if (g.id === s.groupId || g.teacher === -1 || m.length >= groupMax(w, g.place)) continue;
-    add({ id: `g:${g.id}`, gid: g.id, part: g.part, place: g.place, teacher: g.teacher, label: `Join the group on ${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${g.part}`, hint: `${g.place === 'room' ? 'In a room' : 'Online'}${names(g.teacher)} · ${m.length} student${m.length === 1 ? '' : 's'} (${m.map((x) => LEVEL[x.level]).join(', ')})` }, m, false);
+    add({ id: `g:${g.id}`, gid: g.id, part: g.part, place: g.place, teacher: g.teacher, label: `Join the group on ${groupName(w, g)}`, hint: `${g.part[0]!.toUpperCase() + g.part.slice(1)} · ${g.place === 'room' ? 'In a room' : 'Online'}${names(g.teacher)} · ${m.length} student${m.length === 1 ? '' : 's'} (${m.map((x) => LEVEL[x.level]).join(', ')})` }, m, false);
   }
-  const free = (p: Part) => [undefined, ...teachers(w).map((t) => t.id)].some((t) => freePattern(w, p, t));
-  for (const part of free(s.part) ? [s.part] : PARTS.filter(free)) for (const place of ['room', 'online'] as const) {
+  // the time they asked for; other times too when there is no room left then
+  const all = [undefined, ...teachers(w).map((t) => t.id)];
+  for (const part of all.some((t) => freeSpot(w, s.part, t, 'room')) ? [s.part] : [s.part, ...PARTS.filter((p) => p !== s.part)]) for (const place of ['room', 'online'] as const) {
     // you first, then the first teacher who is free
-    const who = [undefined, ...teachers(w).map((t) => t.id)].filter((t) => freePattern(w, part, t, place)).slice(0, 2);
+    const who = all.filter((t) => freeSpot(w, part, t, place)).slice(0, 2);
     for (const t of who) {
-      const days = patternName(freePattern(w, part, t, place)!, w.setup.lessonsPerWeek);
-      add({ id: `${place}:${part}${t ? `:${t}` : ''}`, part, place, teacher: t, label: `Open ${place === 'room' ? 'a room' : 'an online'} group, ${part}s${names(t)}`, hint: `${days} · ${place === 'online' ? 'No room cost' : `${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month`}`}` }, [], true);
+      const days = groupName(w, freeSpot(w, part, t, place)!);
+      add({ id: `${place}:${part}${t ? `:${t}` : ''}`, part, place, teacher: t, label: `Open a new ${place === 'room' ? 'room' : 'online'} group, ${part}s${names(t)}`, hint: `${days} · ${place === 'online' ? 'No room cost' : `${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month`}`}` }, [], true);
     }
   }
   return out.sort((a, b) => b.fit - a.fit);
@@ -64,10 +66,12 @@ export const recommended = (list: Place[]) => (list[0] && list[0].fit >= 20 ? li
 export function openPlace(w: World, id: string): number | undefined {
   const [kind, arg, t] = id.split(':') as [string, string, string?];
   if (kind === 'g') return w.groups.find((x) => x.id === Number(arg) && !x.closedOn)?.id;
-  const teacher = t ? Number(t) : undefined, pattern = freePattern(w, arg as Part, teacher, kind as 'room');
-  if (!pattern) return undefined;
+  const teacher = t ? Number(t) : undefined, spot = freeSpot(w, arg as Part, teacher, kind as 'room');
+  return spot && startGroup(w, spot, kind as 'room' | 'online', teacher);
+}
+function startGroup(w: World, { pattern, part, slot }: Spot, place: 'room' | 'online', teacher?: number): number {
   const gid = newId(w);
-  w.groups.push({ id: gid, pattern, part: arg as Part, place: kind as 'room' | 'online', openedOn: w.date, roomOwed: 0, lessons: 0, ...(teacher && { teacher }) });
+  w.groups.push({ id: gid, pattern, part, slot, place, openedOn: w.date, roomOwed: 0, lessons: 0, ...(teacher && { teacher }) });
   return gid;
 }
 
@@ -110,4 +114,55 @@ export function askMove(w0: World, sid: number, id: string, how: Ask): { world: 
   log(w, 'students', `${s.name} changed group`, { detail: 'You asked, and they agreed.', causes: r.causes, tone: 'good' });
   closeEmpty(w);
   return { world: w, result: { title: `${who} says yes`, text: `${s.name} starts in the new group at the next lesson.`, causes: r.causes, tone: 'good' } };
+}
+
+/** Why nobody can open one more group in this part of the day. */
+export function noNewGroup(w: World, part: Part): string | undefined {
+  const all = [undefined, ...teachers(w).map((t) => t.id)];
+  if (all.some((t) => freeSpot(w, part, t))) return undefined;
+  if (spotTaken(w, { pattern: 'A', part, slot: 0 }) === 'job' && all.length === 1) return `Your job fills your ${part}s`;
+  return `Every ${part} hour is taken. ${all.length > 1 ? 'Another' : 'A'} teacher could open one`;
+}
+
+// ---------------- opening a group on purpose ----------------
+export interface NewGroup { spot: Spot; place: 'room' | 'online'; teacher?: number }
+/** People who could start a new group: everybody who waits, and students you have not asked lately. Best match first. */
+export function starters(w: World, g: NewGroup): { s: Student; fit: number; worry: string[] }[] {
+  const { part } = g.spot;
+  return w.students.filter((s) => s.status === 'waiting' || (s.status === 'active' && (!s.movedAsk || daysBetween(s.movedAsk, w.date) >= 14))).map((s) => {
+    const from = w.groups.find((x) => x.id === s.groupId), here = s.status === 'active';
+    const worry = [part !== s.part && (!here || from?.part !== part) && `asked for ${s.part}s`, g.place === 'online' && !s.onlineOk && from?.place !== 'online' && 'wants lessons in person', here && 'has a group now'].filter(Boolean) as string[];
+    return { s, worry, fit: fit(w, s, part, g.place, [], true).n - (here ? 25 : 0) };
+  }).sort((a, b) => b.fit - a.fit);
+}
+/** A sensible first choice: people who wait, want this time and place, and share the most common level. */
+export function suggested(w: World, g: NewGroup): number[] {
+  const ok = starters(w, g).filter((x) => x.s.status === 'waiting' && !x.worry.length).map((x) => x.s), at = ([1, 2, 3] as const).map((l) => ok.filter((s) => s.level === l));
+  return at.reduce((a, b) => (b.length > a.length ? b : a)).slice(0, groupMax(w, g.place)).map((s) => s.id);
+}
+/** Hours one more group takes from your week, and the rest that would be left. */
+export function groupHours(w: World, g: NewGroup) {
+  if (g.teacher) return { hours: 0, rest: week(w).rest };
+  const lessons = w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60;
+  return { hours: lessons, rest: week(w).rest - lessons, prep: prepNeeded(w) };
+}
+/** Ask each person. The group opens if at least one of them says yes. */
+export function openGroup(w0: World, g: NewGroup, sids: number[]): { world: World; result: Result } {
+  const w = clone(w0), gone = { world: w0, result: { title: 'That time is gone', text: 'Choose another time.', causes: [] } };
+  if (spotTaken(w, g.spot, g.teacher, g.place) || !canTeach(w) || !isRegistered(w)) return gone;
+  const gid = startGroup(w, g.spot, g.place, g.teacher), yes: string[] = [], no: string[] = [];
+  for (const sid of sids.slice(0, groupMax(w, g.place))) {
+    const s = w.students.find((x) => x.id === sid); if (!s || (s.status !== 'waiting' && s.status !== 'active')) continue;
+    const here = s.status === 'active', p: Place = { id: '', part: g.spot.part, place: g.place, teacher: g.teacher, label: '', hint: '', fit: 0, why: '', sure: false };
+    const odds = here ? moveMods(w, s, p, 'plain') : placeOdds(w, s, p.part, p.place), r = odds ? roll(w, here ? 0.72 : 0.78, odds) : { ok: true, causes: [] };
+    if (here) s.movedAsk = w.date;
+    if (!r.ok) { no.push(s.name); if (here) addToFactor(s, 'You asked them to change group', -1); else s.trust = clamp(s.trust - 5); log(w, 'students', `${s.name} did not join the new group`, { causes: r.causes }); continue; }
+    yes.push(s.name);
+    if (here) { s.groupId = gid; log(w, 'students', `${s.name} changed group`, { detail: 'You asked, and they agreed.', causes: r.causes, tone: 'good' }); } else joinGroup(w, s, gid, r.causes);
+    w.inbox = w.inbox.filter((c) => !(c.def === 'place' && c.ctx.sid === sid));
+  }
+  if (!yes.length) w.groups = w.groups.filter((x) => x.id !== gid); else log(w, 'space', `You opened a group: ${groupName(w, g.spot)}`, { major: true });
+  closeEmpty(w);
+  const said = no.length ? ` ${no.join(', ')} said no.` : '';
+  return { world: w, result: yes.length ? { title: 'Your new group starts', text: `${yes.join(', ')} ${yes.length === 1 ? 'comes' : 'come'} on ${groupName(w, g.spot)}.${said}`, causes: [], tone: 'good' } : { title: 'Nobody wants this time', text: `The group does not open.${said}`, causes: [], tone: 'bad' } };
 }

@@ -103,6 +103,8 @@ export interface Student {
 export interface Group {
   id: number; pattern: Pattern; part: Part; place: 'room' | 'online';
   openedOn: ISODate; closedOn?: ISODate; roomOwed: number; lessons: number; lastQuality?: number;
+  /** First, second or third lesson in that part of the day. Missing means first. */
+  slot?: number;
   /** Who teaches it: a member of staff, -1 for nobody, or nothing for you. */
   teacher?: number;
 }

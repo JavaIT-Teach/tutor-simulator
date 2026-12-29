@@ -4,7 +4,7 @@ import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import { TASKS, type TaskId } from '../data/sops';
 import { paperCost } from './office';
-import type { Assumption, Cause, Dept, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
+import type { Assumption, Cause, Dept, Group, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
@@ -132,16 +132,31 @@ export const membersOf = (w: World, gid: number) => w.students.filter((s) => s.g
 export const partBusy = (w: World, part: Part) => working(w) && w.setup.busyParts.includes(part);
 export const isOff = (w: World) => !!w.me.offUntil && w.date <= w.me.offUntil;
 
-/** A free slot for you, or for one of your teachers. One room holds one group at a time. */
-export function freePattern(w: World, part: Part, teacher?: number, place?: 'room' | 'online'): Pattern | undefined {
-  if (!teacher && partBusy(w, part)) return undefined;
+/** How many lessons fit into one morning, afternoon or evening. */
+export const slotsIn = (w: World) => Math.max(1, Math.min(3, Math.floor(num(w, 'time.partHours') * 60 / w.setup.lessonMinutes)));
+const STARTS: Record<Part, number> = { morning: 9 * 60, afternoon: 13 * 60, evening: 17 * 60 + 30 };
+export const startTime = (w: World, part: Part, slot = 0) => { const m = STARTS[part] + slot * w.setup.lessonMinutes; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+/** "Mon, Wed, Fri, 19:00" */
+export const groupName = (w: World, g: Pick<Group, 'pattern' | 'part' | 'slot'>) => `${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${startTime(w, g.part, g.slot)}`;
+
+export interface Spot { pattern: Pattern; part: Part; slot: number }
+/** What stops this teacher (you, if none is named) from teaching here at this time. One room holds one group at a time. */
+export function spotTaken(w: World, spot: Spot, teacher?: number, place?: 'room' | 'online'): 'job' | 'teacher' | 'room' | undefined {
+  if (!teacher && partBusy(w, spot.part)) return 'job';
+  const then = openGroups(w).filter((g) => g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot);
+  if (then.some((g) => g.teacher === teacher)) return 'teacher';
   const oneRoom = place === 'room' && (w.business.space === 'own' || w.business.space === 'classroom');
-  return (['A', 'B'] as Pattern[]).find((p) => !openGroups(w).some((g) => g.part === part && g.pattern === p && (g.teacher === teacher || (oneRoom && g.place === 'room'))));
+  return oneRoom && then.some((g) => g.place === 'room') ? 'room' : undefined;
+}
+/** The first free time in one part of the day. */
+export function freeSpot(w: World, part: Part, teacher?: number, place?: 'room' | 'online'): Spot | undefined {
+  for (let slot = 0; slot < slotsIn(w); slot++) for (const pattern of ['A', 'B'] as Pattern[]) if (!spotTaken(w, { pattern, part, slot }, teacher, place)) return { pattern, part, slot };
+  return undefined;
 }
 /** Could this person take this group as well? */
 export const canTakeGroup = (w: World, gid: number, teacher?: number) => {
   const g = w.groups.find((x) => x.id === gid)!;
-  return (!!teacher || !partBusy(w, g.part)) && !openGroups(w).some((x) => x.id !== gid && x.part === g.part && x.pattern === g.pattern && x.teacher === teacher);
+  return (!!teacher || !partBusy(w, g.part)) && !openGroups(w).some((x) => x.id !== gid && x.part === g.part && x.pattern === g.pattern && (x.slot ?? 0) === (g.slot ?? 0) && x.teacher === teacher);
 };
 export const teachers = (w: World) => w.staff.filter((s) => s.role === 'teacher');
 export const myGroups = (w: World) => openGroups(w).filter((g) => !g.teacher);

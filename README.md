@@ -26,4 +26,4 @@ This repository is public. Never commit personal figures or exported careers (`*
 3. Marketing, space, districts, seasons, rivals **(done)**
 4. Hiring, a team, step-by-step instructions (SOPs), best-fit groups, asking people to move **(done)**
 5. Taxes, legal, supplies, money trouble, exercise-book look **(done)**
-6. Animation and polish
+6. Animation and polish, opening groups on purpose **(done)**

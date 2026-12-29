@@ -20,7 +20,7 @@ function History({ w, go }: { w: World; go: (p: Page) => void }) {
   return (
     <main><Back go={go} /><h1>History</h1>
       <div className="picks"><button aria-pressed={major} onClick={() => setMajor(true)}>Turning points</button><button aria-pressed={!major} onClick={() => setMajor(false)}>Everything</button></div>
-      <ul className="list timeline">{all.slice(0, show).map((l) => <li key={l.id}><button className="rowbtn" onClick={() => setSel(l)}><span><T>{l.title}</T><small>{showDate(l.date, true)}</small></span><span className={l.tone ?? 'muted'}>{l.causes.length ? 'Why' : ''}</span></button></li>)}</ul>
+      <ul className="timeline">{all.slice(0, show).map((l, i, x) => <li key={l.id} className={`${l.tone ?? ''}${l.major ? ' major' : ''}`}>{x[i - 1]?.date.slice(0, 4) !== l.date.slice(0, 4) && <h2>{l.date.slice(0, 4)}</h2>}<button className="rowbtn" onClick={() => setSel(l)}><span><T>{l.title}</T><small>{showDate(l.date)}</small></span><span className="muted small">{l.causes.length ? 'Why' : ''}</span></button></li>)}</ul>
       {all.length > show && <button className="quiet" onClick={() => setShow(show + 100)}>Show more</button>}
       {sel && <Sheet title={sel.title} onClose={() => setSel(undefined)} key={sel.id}>
         <p className="muted small">{showDate(sel.date, true)}</p><h2><T>{sel.title}</T></h2>{sel.detail && <p><T>{sel.detail}</T></p>}

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { Card, World } from '../engine/types';
 import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
@@ -5,7 +6,7 @@ import { upcoming } from '../engine/sim';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
 import { Trace } from './Trace';
-import { Money, Short, T, Tags } from './ui';
+import { Money, Short, T, Tags, calm } from './ui';
 
 export function outlook(w: World): { word: string; text: string; tone: 'good' | 'mid' | 'bad' } {
   const end = cashRunsOut(w);
@@ -18,8 +19,11 @@ export function outlook(w: World): { word: string; text: string; tone: 'good' | 
 function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count: number; onChoose: (id: string) => void; go: (t: string) => void }) {
   const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
   const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? card.ctx.wid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
+  // the answer is marked, then the card leaves; a second tap cannot answer the next card by mistake
+  const [picked, setPicked] = useState<string>(), done = useRef(false);
+  const answer = (id: string) => { if (done.current) return; done.current = true; if (calm()) { onChoose(id); return; } setPicked(id); setTimeout(() => onChoose(id), 260); };
   return (
-    <article className="card" key={card.id}>
+    <article className={`card${picked ? ' leaving' : ''}`}>
       <header className="card-top">
         <div>{count > 1 && <p className="dots" role="img" aria-label={`${count} things are waiting`}>{Array.from({ length: Math.min(count, 6) }, (_, i) => <i key={i} className={i ? '' : 'on'} />)}</p>}<h2><T>{v.title}</T></h2></div>
         {who ? <Figure id={who} size={76} ring={known ? s!.progress : undefined} tone={known ? moodTone(s!) : undefined} /> : <Thing name={v.dept} />}
@@ -32,7 +36,7 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
         {v.choices.map((c) => (
-          <button key={c.id} disabled={!!c.locked} className={c.best !== undefined ? 'best' : ''} onClick={() => onChoose(c.id)}>
+          <button key={c.id} disabled={!!c.locked} className={`${c.best !== undefined ? 'best' : ''}${picked === c.id ? ' picked' : ''}`} onClick={() => answer(c.id)}>
             {c.best !== undefined && <em className="ribbon"><Icon name="star" size={15} />Best fit{c.best && `: ${c.best}`}</em>}
             <span><T>{c.label}</T></span>
             {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}
@@ -68,9 +72,21 @@ function curve(w: World) {
   const first = past.find((v) => v) ?? now;
   return { past: past.map((v) => v || first), next: Array.from({ length: 12 }, (_, i) => now + net * 15 * (i + 1)) };
 }
+/** What came in and went out since the last look, rising from the balance. */
+function Change({ w }: { w: World }) {
+  const now = cash(w), was = useRef(now), [list, setList] = useState<{ id: number; n: number }[]>([]), next = useRef(0);
+  useEffect(() => {
+    const n = now - was.current; was.current = now;
+    if (!n || calm()) return;
+    const id = next.current++; setList((l) => [...l.slice(-2), { id, n }]);
+    const t = setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 1100);
+    return () => clearTimeout(t);
+  }, [now]);
+  return <span className="floats" aria-hidden="true">{list.map((x) => <i key={x.id} className={x.n > 0 ? 'good' : 'bad'}>{x.n > 0 ? '+' : ''}<Money n={x.n} /></i>)}</span>;
+}
 const KIND = { money: 'coin', cost: 'coin', life: 'sun', key: 'goal' } as const;
 
-export function Home({ w, onChoose, go }: { w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void }) {
+export function Home({ w, onChoose, go, running }: { w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void; running: boolean }) {
   const o = outlook(w), m = monthlyPicture(w), owed = unpaid(w).reduce((s, e) => s + e.amount, 0), c = curve(w);
   const card = w.inbox[0];
   const next = upcoming(w, 45).filter((u, i, all) => u.kind !== 'cost' || all.findIndex((x) => x.kind === 'cost') === i).slice(0, 4);
@@ -78,10 +94,10 @@ export function Home({ w, onChoose, go }: { w: World; onChoose: (card: number, i
   return (
     <main className="home">
       {card
-        ? <CardBox w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} go={go} />
-        : <div className="stage"><Room w={w} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
+        ? <CardBox key={card.id} w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} go={go} />
+        : <div className="stage"><Strip w={w} /><Room w={w} moving={running} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
       <section className="panel top">
-        <div className="row"><p className="cash"><Money n={cash(w)} glide /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>
+        <div className="row"><p className="cash"><Money n={cash(w)} glide /><Change w={w} /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>
         <Runway past={c.past} next={c.next} label={o.text} />
         {o.tone !== 'good' && <p className="ends small muted">{o.text}</p>}
         <dl className="stats">
@@ -91,7 +107,7 @@ export function Home({ w, onChoose, go }: { w: World; onChoose: (card: number, i
         </dl>
       </section>
       <section className="panel">
-        <Strip w={w} />
+        <h2>Coming up</h2>
         <ul className="list next">{next.map((u, i) => <li key={i} className="row"><span><i className={`bead ${u.kind}`}><Icon name={KIND[u.kind]} size={17} /></i><T>{u.label}</T></span><time>{showDate(u.date)}</time></li>)}</ul>
       </section>
       {latest && <button className="panel latest" onClick={() => go('history')}><span className="muted small">Last thing that happened</span><span><T>{latest.title}</T></span></button>}

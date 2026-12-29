@@ -1,7 +1,7 @@
 import peopleJson from '../data/people.json';
 import type { Role } from '../data/sops';
 import type { Cause, Group, Staff, World } from './types';
-import { canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, patternName, pick, post, rand, randInt, addToFactor } from './core';
+import { canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { partingCost } from './office';
 import { addCard, later } from './sim';
@@ -48,7 +48,7 @@ export function goodbye(w: World, s: Staff, title: string, causes: Cause[] = [],
   const mine = openGroups(w).filter((g) => g.teacher === s.id), left: string[] = [];
   for (const g of mine) {
     const next = w.staff.find((x) => x.role === 'teacher' && canTakeGroup(w, g.id, x.id));
-    if (next) g.teacher = next.id; else if (canTakeGroup(w, g.id)) delete g.teacher; else { g.teacher = -1; left.push(`${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${g.part}`); }
+    if (next) g.teacher = next.id; else if (canTakeGroup(w, g.id)) delete g.teacher; else { g.teacher = -1; left.push(groupName(w, g)); }
     for (const x of membersOf(w, g.id)) addToFactor(x, 'Their teacher left', -4);
   }
   log(w, 'team', title, { detail: `${mine.length ? `${mine.length} ${mine.length === 1 ? 'group has' : 'groups have'} a new teacher.` : ''}${left.length ? ` Nobody can teach: ${left.join('; ')}.` : ''}`.trim(), causes, major: true, tone: 'bad' });

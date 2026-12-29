@@ -4,11 +4,11 @@ import type { Staff, Step, Student, World } from '../src/engine/types';
 import { ACTS, CONDS, TASKS, type TaskId } from '../src/data/sops';
 import { TEAM_EVENTS } from '../src/data/events5';
 import people from '../src/data/people.json';
-import { activeStudents, addToFactor, cash, openGroups, week } from '../src/engine/core';
+import { activeStudents, addToFactor, cash, openGroups, slotsIn, week } from '../src/engine/core';
 import { addCard, joinGroup, newLead, nextDay, runToNext, tick } from '../src/engine/sim';
 import { compile, current, draft, is, numbers, pickVersion, saveSop, start, switchSop } from '../src/engine/sop';
 import { applicants, assign, letGo, lookFor, offers } from '../src/engine/staff';
-import { askMove, placesFor, recommended } from '../src/engine/places';
+import { askMove, openGroup, placesFor, recommended, suggested } from '../src/engine/places';
 import { importSave } from '../src/engine/save';
 import { decide, viewCard } from '../src/engine/cards';
 import { world } from './helpers';
@@ -181,4 +181,32 @@ it('a Stage 3 career opens and plays on', () => {
   expect(w.schema).toBe(5); expect(cash(w)).toBe(cash(old)); expect(activeStudents(w).map((s) => s.name)).toEqual(activeStudents(old).map((s: Student) => s.name)); expect([w.staff, w.runs, w.sops]).toEqual([[], [], {}]);
   let x = w; for (let i = 0; i < 120; i++) { if (x.inbox.length) { const c = x.inbox[0]!; x = decide(x, c.id, viewCard(x, c).choices.find((k) => !k.locked)!.id).world; } else x = nextDay(x); }
   addToFactor(x.students[0]!, 'x', 1); expect(x.date > w.date).toBe(true);
+});
+
+describe('opening groups', () => {
+  const full = (n: number) => { const w = free(); let id = 900; for (let slot = 0; slot < n; slot++) for (const p of ['A', 'B'] as const) { seat(w, id, { level: 3 }, p); w.groups.at(-1)!.slot = slot; w.groups.at(-1)!.part = 'evening'; id++; } return w; };
+  it('an evening holds as many lessons as fit into it', () => { const w = free(); expect(slotsIn(w)).toBe(2); w.setup.lessonMinutes = 60; expect(slotsIn(w)).toBe(3); w.setup.lessonMinutes = 180; expect(slotsIn(w)).toBe(1); });
+  it('one group on each day still leaves a new group to open at the time they asked for', () => {
+    const w = full(1), s = person(w, { level: 1, part: 'evening' }); s.status = 'waiting';
+    expect(placesFor(w, s).some((p) => !p.gid && p.part === 'evening' && p.place === 'room')).toBe(true);
+  });
+  it('when every hour is taken the card says why instead of hiding it', () => {
+    const w = full(2), s = person(w, { level: 1, part: 'evening' }); s.status = 'waiting'; const v = viewCard(w, addCard(w, 'place', { sid: s.id }));
+    expect(v.choices.find((c) => c.id === 'full')!.locked).toContain('Every evening hour is taken'); expect(v.choices.some((c) => c.id.startsWith('room:') && !c.locked)).toBe(true);
+  });
+  it('opens with everyone who agrees, and not at all when nobody does', () => {
+    let opened = 0, not = 0;
+    for (let i = 0; i < 40; i++) {
+      const w = full(1); w.rng = i + 1; const s = person(w, { level: 1, part: 'morning', onlineOk: false, trust: 40 }), t = person(w, { level: 1, part: 'morning', onlineOk: false, trust: 40 }); s.status = t.status = 'waiting'; addCard(w, 'place', { sid: s.id });
+      const g = { spot: { pattern: 'A', part: 'evening', slot: 1 }, place: 'online' } as const, n = openGroups(w).length, r = openGroup(w, g, [s.id, t.id]).world, in2 = r.students.filter((x) => [s.id, t.id].includes(x.id) && x.status === 'active').length;
+      expect(openGroups(r).length).toBe(n + (in2 ? 1 : 0)); if (in2) opened++; else not++;
+      if (r.students.find((x) => x.id === s.id)!.status === 'active') expect(r.inbox.some((c) => c.def === 'place')).toBe(false);
+      expect(openGroup(r, { ...g, spot: { pattern: 'A', part: 'evening', slot: 0 } }, [t.id]).world).toBe(r);
+    }
+    expect(opened).toBeGreaterThan(0); expect(not).toBeGreaterThan(0);
+  });
+  it('suggests people who wait, want that time and share a level', () => {
+    const w = free(), a = [1, 1, 2].map((l) => { const s = person(w, { level: l as 1, part: 'evening' }); s.status = 'waiting'; return s.id; });
+    expect(suggested(w, { spot: { pattern: 'A', part: 'evening', slot: 0 }, place: 'room' }).sort()).toEqual(a.slice(0, 2).sort());
+  });
 });
