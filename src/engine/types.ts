@@ -1,4 +1,4 @@
-import type { EventDef } from '../data/events';
+import type { EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
 export type Label = 'verified' | 'estimate' | 'guess';
@@ -104,7 +104,7 @@ export interface World {
   /** The player's own figures. World updates never touch these. */
   overrides: Record<string, number>;
   /** Figures and events from the weekly world update, copied in so the save works offline. */
-  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[] };
+  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[] };
   me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
   plan: { prep: number; outreach: number; family: number };
   job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };

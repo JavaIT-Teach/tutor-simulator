@@ -11,7 +11,7 @@ import { Causes, Money, Section, Sheet, T } from './ui';
 export type Page = 'more' | 'history' | 'news' | 'assumptions' | 'setup' | 'saves';
 const host = (u: string) => new URL(u).hostname.replace(/^www\./, '');
 const Back = ({ go }: { go: (p: Page) => void }) => <button className="link back" onClick={() => go('more')}>‹ More</button>;
-const Src = ({ url }: { url: string }) => <a href={url} target="_blank" rel="noreferrer">{host(url)}</a>;
+const Src = ({ url }: { url: string }) => !url.startsWith('https://') ? <>Written by the weekly AI review, not real news</> : <a href={url} target="_blank" rel="noreferrer">{host(url)}</a>;
 
 function History({ w, go }: { w: World; go: (p: Page) => void }) {
   const [major, setMajor] = useState(true), [show, setShow] = useState(60), [sel, setSel] = useState<LogEntry>();
@@ -35,7 +35,7 @@ const marked = (t: string) => t.replace(/\{m:(\d+)\}/g, '⟦$1⟧');
 function News({ data, go }: { data: WorldData; go: (p: Page) => void }) {
   return (
     <main><Back go={go} /><h1>What’s new in Tashkent</h1>
-      <p className="muted">Real news that changed the game. Last checked {showDate(data.updatedOn, true)}.</p>
+      <p className="muted">Real news that changed the game, and new story from the weekly AI review. Last checked {showDate(data.updatedOn, true)}.</p>
       {[...data.changelog].sort((a, b) => (a.date < b.date ? 1 : -1)).map((c, i) => (
         <Section key={i} title={<T>{marked(c.title)}</T>}>
           <p><T>{marked(c.body)}</T></p><p><b>In the game:</b> <T>{marked(c.effect)}</T></p>

@@ -31,6 +31,14 @@ const e = events(now), f = events(old);
 for (const id of new Set([...e.keys(), ...f.keys()])) {
   if (!same(e.get(id), f.get(id)) && [e.get(id), f.get(id)].some((x) => x?.dept === 'legal')) why.push(`Event ${id} is about law.`);
 }
+const fresh = [...e.keys()].filter((id) => !f.has(id));
+if (fresh.length > 3) why.push(`${fresh.length} new events. The most in one week is 3.`);
+const legal = new Set(['src/data/events.ts', 'src/data/events2.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
+const outcomes = (d) => new Map((d.rewrites ?? []).map((r) => [`${r.event} / ${r.choice}`, r]));
+const g = outcomes(now), h = outcomes(old);
+const moved = [...new Set([...g.keys(), ...h.keys()])].filter((k) => !same(g.get(k), h.get(k)));
+if (moved.length > 5) why.push(`${moved.length} consequences changed. The most in one week is 5.`);
+for (const k of moved) if (legal.has(k.split(' / ')[0])) why.push(`${k} is about law.`);
 if (Math.abs(now.rate.uzsPerUsd / old.rate.uzsPerUsd - 1) > 0.15) why.push(`The rate moved from ${old.rate.uzsPerUsd} to ${now.rate.uzsPerUsd}. Check it.`);
 if (now.updatedOn < old.updatedOn) why.push('updatedOn went backwards.');
 if (/[\w.+-]+@[\w-]+\.\w+|\+998[\d\s-]{7,}/.test(raw)) why.push('The file holds an email address or phone number.');

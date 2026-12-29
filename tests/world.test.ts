@@ -5,6 +5,8 @@ import { cash, num } from '../src/engine/core';
 import { decide, setAssumption, viewCard } from '../src/engine/cards';
 import { addCard } from '../src/engine/sim';
 import { fullMoney, shortMoney, showText } from '../src/engine/format';
+import { findEvent } from '../src/engine/effects';
+import { EVENTS } from '../src/data/events';
 import { exportSave, importSave } from '../src/engine/save';
 import { world } from './helpers';
 
@@ -72,5 +74,27 @@ describe('currency', () => {
   it('switches amounts inside saved text', () => {
     expect(showText('Pays ⟦700000⟧ a month', 'UZS', rate)).toBe('Pays 700k sum a month');
     expect(showText('Pays ⟦700000⟧ a month', 'USD', rate)).toBe('Pays $56 a month');
+  });
+});
+
+describe('consequences rewritten by the weekly review', () => {
+  const ai = { source: 'AI review', date: '2027-01-04', label: 'guess' as const, reason: 'It had no lasting effect.' };
+  const change = { ...ai, event: 'staff_room_gossip', choice: 'quiet', ok: { text: 'New result.', fx: [{ op: 'goodwill' as const, by: -7 }, { op: 'later' as const, event: 'w_next', min: 5, max: 9 }] } };
+  const withIt = (r: object = {}): WorldData => ({ ...sample(), rewrites: [{ ...change, ...r }] });
+  it('replace the result, and leave the other choices and the original alone', () => {
+    const w = applyWorldData(world(), parseWorldData(withIt())), c = addCard(w, 'staff_room_gossip');
+    const r = decide(w, c.id, 'quiet');
+    expect(r.result.text).toBe('New result.'); expect(r.world.job.goodwill).toBe(w.job.goodwill - 7); expect(r.world.scheduled.some((x) => x.def === 'w_next')).toBe(true);
+    const def = EVENTS.find((e) => e.id === 'staff_room_gossip')!;
+    expect(def.choices.find((x) => x.id === 'quiet')!.ok.text).not.toBe('New result.');
+    expect(findEvent(w, def.id)!.choices.filter((x) => x.id !== 'quiet')).toEqual(def.choices.filter((x) => x.id !== 'quiet'));
+    expect(findEvent(applyWorldData(w, sample()), def.id)).toEqual(def);
+    expect(importSave(exportSave(r.world))).toEqual(r.world);
+  });
+  it('are refused when they could break the game or pretend to be fact', () => {
+    for (const bad of [{ event: 'nope' }, { choice: 'nope' }, { base: 0.5 }, { ok: undefined }, { label: 'verified' }, { source: 'somewhere' }, { ok: { text: 'x', fx: [{ op: 'win' }] } }, { ok: { text: 'x', fx: [{ op: 'goodwill', by: 500 }] } }, { ok: { text: 'x', fx: [{ op: 'later', event: 'gone', min: 1, max: 2 }] } }])
+      expect(() => parseWorldData(withIt(bad)), JSON.stringify(bad)).toThrow('World data');
+    expect(() => parseWorldData({ ...sample(), rate: { ...sample().rate, source: 'AI review', label: 'guess' } })).toThrow('source');
+    expect(() => parseWorldData({ ...sample(), assumptions: [{ ...ai, id: 'price.market', value: 1 }] })).toThrow('World data');
   });
 });

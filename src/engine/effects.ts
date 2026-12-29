@@ -1,11 +1,21 @@
-import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric } from '../data/events';
+import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric, type Rewrite } from '../data/events';
 import { meet, memoryOf, payerOf, remember } from './people';
 import type { Card, Cause, Result, Student, World } from './types';
 import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 
 const builtIn = new Map(EVENTS.map((e) => [e.id, e]));
-export const findEvent = (w: World, id: string): EventDef | undefined => builtIn.get(id) ?? w.feed.events.find((e) => e.id === id);
+/** The same event with newer consequences. The original is not touched. */
+export function rewritten(def: EventDef, list: Rewrite[] = []): EventDef {
+  const mine = list.filter((r) => r.event === def.id);
+  if (!mine.length) return def;
+  return { ...def, choices: def.choices.map((c) => {
+    const r = mine.find((x) => x.choice === c.id);
+    return r ? { ...c, ok: r.ok ?? c.ok, ...(r.fail && { fail: r.fail }), ...(r.base !== undefined && c.chance && { chance: { ...c.chance, base: r.base } }) } : c;
+  }) };
+}
+const original = (id: string) => builtIn.get(id);
+export const findEvent = (w: World, id: string): EventDef | undefined => (original(id) ? rewritten(original(id)!, w.feed.rewrites) : undefined) ?? w.feed.events.find((e) => e.id === id);
 export const subjectOf = (w: World, c: Card): Student | undefined => w.students.find((s) => s.id === c.ctx.sid);
 
 export function metric(w: World, m: Metric, s?: Student): number {

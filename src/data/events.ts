@@ -39,6 +39,8 @@ export interface EventChoice {
   chance?: { base: number; mods: Mod[] };
   ok: Outcome; fail?: Outcome;
 }
+/** A new consequence for one choice of a built-in event. Written by the weekly review, stored in world.json. */
+export interface Rewrite { event: string; choice: string; ok?: EventDef['choices'][number]['ok']; fail?: EventDef['choices'][number]['fail']; base?: number }
 export interface EventDef {
   id: string; dept: Dept; title: string; body: string; quote?: string;
   weight: number; cooldown?: number; once?: boolean; followUp?: boolean;

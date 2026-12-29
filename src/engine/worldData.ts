@@ -1,8 +1,9 @@
-import type { EventDef, Fx } from '../data/events';
+import type { EventDef, Fx, Rewrite } from '../data/events';
 import { EVENTS } from '../data/events';
 import type { ISODate, Label, World } from './types';
 import { ASSUMPTIONS } from './core';
 import { validDate } from './dates';
+import { rewritten } from './effects';
 
 /** public/world/world.json: the only file the weekly update may edit. */
 export interface Sourced { source: string; date: ISODate; label: Label }
@@ -12,6 +13,8 @@ export interface WorldData {
   rate: Sourced & { uzsPerUsd: number; note?: string };
   assumptions: (Sourced & { id: string; value: number; note?: string })[];
   events: (EventDef & Sourced)[];
+  /** New consequences for choices in built-in events. Written by the weekly review. */
+  rewrites?: (Rewrite & Sourced & { reason: string })[];
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
@@ -24,8 +27,11 @@ const need = (ok: unknown, what: string) => { if (!ok) throw new Bad(`World data
 const text = (v: unknown, what: string, max = 400) => need(typeof v === 'string' && v.trim() && v.length <= max, `${what} must be text up to ${max} characters`);
 const within = (v: unknown, lo: number, hi: number, what: string) => need(typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi, `${what} must be a number from ${lo} to ${hi}`);
 const whole = (v: unknown, lo: number, hi: number, what: string) => { within(v, lo, hi, what); need(Number.isInteger(v), `${what} must be a whole number`); };
-function sourced(o: Sourced, what: string) {
-  need(typeof o.source === 'string' && /^https:\/\/[^\s]+$/.test(o.source), `${what} needs an https source`);
+/** Marks something the weekly AI review made up, so it is never mistaken for a fact. */
+export const AI = 'AI review';
+function sourced(o: Sourced, what: string, fiction = false) {
+  if (fiction && o.source === AI) need(o.label === 'guess', `${what} was written by the AI review, so its label must be guess`);
+  else need(typeof o.source === 'string' && /^https:\/\/[^\s]+$/.test(o.source), `${what} needs an https source`);
   need(typeof o.date === 'string' && validDate(o.date), `${what} needs a date like 2027-01-31`);
   need(['verified', 'estimate', 'guess'].includes(o.label), `${what} needs a label: verified, estimate or guess`);
 }
@@ -59,7 +65,12 @@ function checkEvent(e: EventDef & Sourced, ids: Set<string>) {
   const at = `event ${e.id}`;
   need(typeof e.id === 'string' && /^w_[a-z0-9_]{3,40}$/.test(e.id), `event ids must start with w_ (got ${e.id})`);
   need(!builtIn.has(e.id), `${at} already exists in the game`);
-  sourced(e, at);
+  sourced(e, at, true);
+  checkStory(e, ids);
+}
+
+function checkStory(e: EventDef, ids: Set<string>) {
+  const at = `event ${e.id}`;
   need(DEPTS.includes(e.dept), `${at} has an unknown department`);
   text(e.title, `${at} title`, 60); text(e.body, `${at} body`); text(e.why, `${at} why`);
   if (e.quote !== undefined) text(e.quote, `${at} quote`, 120);
@@ -113,7 +124,18 @@ export function parseWorldData(raw: unknown): WorldData {
   const ids = new Set([...builtIn, ...d.events.map((e) => e.id)]);
   need(new Set(d.events.map((e) => e.id)).size === d.events.length, 'an event id appears twice');
   for (const e of d.events) checkEvent(e, ids);
-  for (const c of d.changelog) { sourced(c, `changelog "${c.title}"`); text(c.title, 'changelog title', 90); text(c.body, 'changelog body', 500); text(c.effect, 'changelog effect', 200); }
+  need(d.rewrites === undefined || Array.isArray(d.rewrites), 'rewrites must be a list');
+  const pairs = new Set<string>();
+  for (const r of d.rewrites ?? []) {
+    const at = `rewrite of ${r.event}, choice ${r.choice}`, def = EVENTS.find((e) => e.id === r.event), c = def?.choices.find((x) => x.id === r.choice);
+    need(def && c, `${at}: the game has no such built-in event and choice`);
+    need(!pairs.has(at), `${at} appears twice`); pairs.add(at);
+    need(r.ok || r.fail || r.base !== undefined, `${at} changes nothing`);
+    need(c!.chance || (!r.fail && r.base === undefined), `${at}: this choice has no chance of failing`);
+    sourced(r, at, true); text(r.reason, `${at} reason`, 300);
+    checkStory(rewritten(def!, [r]), ids);
+  }
+  for (const c of d.changelog) { sourced(c, `changelog "${c.title}"`, true); text(c.title, 'changelog title', 90); text(c.body, 'changelog body', 500); text(c.effect, 'changelog effect', 200); }
   return d;
 }
 
@@ -132,5 +154,5 @@ export function applyWorldData(w: World, d: WorldData): World {
   }
   const fresh = new Set(d.events.map((e) => e.id));
   const kept = w.feed.events.filter((e) => used.has(e.id) && !fresh.has(e.id)).map((e) => ({ ...e, followUp: true }));
-  return { ...w, feed: { updatedOn: d.updatedOn, values: Object.fromEntries(d.assumptions.map((a) => [a.id, a.value])), events: structuredClone([...d.events, ...kept]) } };
+  return { ...w, feed: { updatedOn: d.updatedOn, values: Object.fromEntries(d.assumptions.map((a) => [a.id, a.value])), events: structuredClone([...d.events, ...kept]), rewrites: structuredClone(d.rewrites ?? []) } };
 }
