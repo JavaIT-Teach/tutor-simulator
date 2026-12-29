@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { Part, PrivateWork, Setup, StudentsRule } from '../engine/types';
+import type { World, Part, PrivateWork, Setup, StudentsRule } from '../engine/types';
 import { ASSUMPTIONS } from '../engine/core';
 import { validDate } from '../engine/dates';
+import { Place, Recover } from './Rescue';
 import { NumField, Pick } from './ui';
 
 type Draft = Partial<Setup>;
@@ -13,7 +14,7 @@ const blank = (): Draft => ({
 /** Round, invented figures for people who want to look around first. */
 const EXAMPLE: Draft = { monthlyExpenses: 5_000_000, savings: 12_000_000, salary: 7_000_000, privateWork: 'noPaidWork', employerStudents: 'banned' };
 
-export function SetupForm({ start, onDone, onCancel }: { start?: Setup; onDone: (s: Setup) => void; onCancel?: () => void }) {
+export function SetupForm({ start, load, onDone, onCancel }: { start?: Setup; load?: (w: World) => void; onDone: (s: Setup) => void; onCancel?: () => void }) {
   const [d, setD] = useState<Draft>(() => start ?? blank());
   const [tried, setTried] = useState(false);
   const set = (x: Draft) => setD((o) => ({ ...o, ...x }));
@@ -41,6 +42,8 @@ export function SetupForm({ start, onDone, onCancel }: { start?: Setup; onDone: 
       <h1>{start ? 'Your setup' : 'Run your own tutoring practice'}</h1>
       <p className="muted">{start ? 'Change anything that was wrong or is new. Your career carries on.' : 'You teach English in Tashkent. Decide when to leave your job, who to teach and what to charge.'}</p>
       <p className="note">What you type stays on this phone. The game does not send it anywhere.</p>
+      {!start && <Place />}
+      {load && <details className="panel fold"><summary>Continue an earlier career</summary><Recover load={load} /></details>}
       {!start && <button className="quiet" onClick={() => set(EXAMPLE)}>Fill in example figures</button>}
 
       <h2>You</h2>

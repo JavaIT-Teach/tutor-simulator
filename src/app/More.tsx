@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { LogEntry, World } from '../engine/types';
 import { ASSUMPTIONS } from '../engine/core';
 import { setAssumption, updateSetup } from '../engine/cards';
-import { exportSave, importSave } from '../engine/save';
+import { Place, Recover, saveFile } from './Rescue';
+import { savedAt } from './storage';
 import type { WorldData } from '../engine/worldData';
 import { showDate } from '../engine/dates';
 import { SetupForm } from './SetupForm';
@@ -76,23 +77,19 @@ function Assumptions({ w, data, apply, go }: { w: World; data: WorldData; apply:
 }
 
 function Saves({ w, load, restart, go }: { w: World; load: (w: World) => void; restart: () => void; go: (p: Page) => void }) {
-  const file = useRef<HTMLInputElement>(null), [msg, setMsg] = useState(''), [sure, setSure] = useState(false), [next, setNext] = useState<World>();
-  const save = async () => {
-    const f = new File([exportSave(w)], `career-${w.date}.tutorsave.json`, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  };
+  const [sure, setSure] = useState(false);
   return (
     <main><Back go={go} /><h1>Save file</h1>
-      <p>Your career saves itself after every decision. Keep a copy too, because clearing browser data deletes it.</p>
-      <p className="note">The file holds the figures you typed in setup. Share it only with people you trust.</p>
-      <div className="actions"><button className="primary" onClick={save}>Save a copy</button><button onClick={() => file.current?.click()}>Load a copy</button></div>
-      <input ref={file} type="file" accept=".json,application/json" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { setNext(importSave(await f.text())); setMsg(''); } catch (x) { setNext(undefined); setMsg((x as Error).message); } }} />
-      {next && <div className="note"><p>This replaces your current career with the one from {showDate(next.date, true)}.</p><div className="actions"><button className="primary" onClick={() => load(next)}>Load it</button><button className="quiet" onClick={() => setNext(undefined)}>Cancel</button></div></div>}
-      {msg && <p className="error" role="alert">{msg}</p>}
+      <p>{savedAt ? <>Saved on this phone at <b>{new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</b>, after your last decision.</> : 'Not saved on this phone yet.'}</p>
+      <Place />
+      <Section title="A copy outside this phone">
+        <p>If the phone or browser clears its data, only this file can bring your career back. It holds the figures you typed in setup.</p>
+        <div className="actions"><button className="primary" onClick={() => void saveFile(w)}>Save a file</button></div>
+      </Section>
+      <Section title="Go back"><p className="muted">Copies the game made on this phone.</p><Recover load={load} replaces /></Section>
       <Section title="New career">
-        <p className="muted">This replaces your current career. Save a copy first if you want it back.</p>
-        {sure ? <div className="actions"><button className="danger" onClick={restart}>Replace it and start fresh</button><button className="quiet" onClick={() => setSure(false)}>Cancel</button></div> : <button className="quiet" onClick={() => setSure(true)}>Start a new career</button>}
+        <p className="muted">Your career so far is kept as a copy on this phone.</p>
+        {sure ? <div className="actions"><button className="danger" onClick={restart}>Start fresh</button><button className="quiet" onClick={() => setSure(false)}>Cancel</button></div> : <button className="quiet" onClick={() => setSure(true)}>Start a new career</button>}
       </Section>
       <p className="muted small">Career seed: {w.seed}. Mention it if you report a bug.</p>
     </main>

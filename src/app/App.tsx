@@ -6,7 +6,8 @@ import { newWorld, nextDay, runToNext } from '../engine/sim';
 import { decide } from '../engine/cards';
 import { showDate, showWeekday } from '../engine/dates';
 import { migrate } from '../engine/save';
-import { read, write, writeSpare } from './storage';
+import { keepNow, loadCareer, newerElsewhere, read, saveCareer, saveQuick, write } from './storage';
+import { Failed } from './Rescue';
 import { fetchWorld, localWorld } from './worldFeed';
 import { Causes, Cur, Sheet, T, calm } from './ui';
 import { SetupForm } from './SetupForm';
@@ -26,39 +27,49 @@ interface Prefs { cur: Currency; seenNews: string }
 export function App() {
   const [w, setW] = useState<World>(), [data, setData] = useState<WorldData>(), [prefs, setPrefs] = useState<Prefs>({ cur: 'UZS', seenNews: '' });
   const [tab, setTab] = useState<Tab>('home'), [page, setPage] = useState<Page>('more');
-  const [result, setResult] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState('');
+  const [result, setResult] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
   const now = useRef<World>(undefined), stop = useRef(false);
 
-  const save = useCallback((x: World) => { write('career', x).then(() => setProblem(''), (e: Error) => setProblem(`This browser refused to save (${e?.name ?? 'unknown reason'}). Keep this page open, then use More, Save file to keep a copy.`)); }, []);
   const show = useCallback((x: World) => { now.current = x; setW(x); }, []);
+  const save = useCallback((x: World) => {
+    saveCareer(x).then((newer) => { setProblem(''); if (newer) { show(migrate(newer)); setResult({ title: 'You played on in another window', text: 'This is the newest version of your career. What was open here is kept as a copy.', causes: [] }); } },
+      (e: Error) => setProblem(`Not saved (${e?.name ?? 'unknown reason'}). Keep this page open and save a file: More, Save file.`));
+  }, [show]);
   const apply = useCallback((x: World) => { show(x); save(x); }, [show, save]);
   const savePrefs = (p: Prefs) => { setPrefs(p); void write('prefs', p).catch(() => {}); };
 
+  const start = useCallback(async () => {
+    setLost(undefined);
+    const local = await localWorld();
+    void read<Prefs>('prefs').then((p) => p && setPrefs(p), () => {});
+    let got = await loadCareer();
+    if (got.state === 'failed') { await new Promise((ok) => setTimeout(ok, 700)); got = await loadCareer(); }
+    if (got.state === 'found') {
+      const old = got.world;
+      try { if (old.schema !== 4) await write('before-upgrade', old).catch(() => {}); void keepNow(old).catch(() => {}); apply(applyWorldData(migrate(old), local)); }
+      catch (e) { setLost(`The career could not be read: ${(e as Error).message}`); }
+    } else if (got.state === 'failed') setLost(got.why);
+    setData(local);
+    const fresh = await fetchWorld(local);
+    if (fresh) { setData(fresh); if (now.current) apply(applyWorldData(now.current, fresh)); }
+  }, [apply]);
+
   useEffect(() => {
-    void (async () => {
-      const local = await localWorld();
-      let career: World | undefined;
-      try {
-        const p = await read<Prefs>('prefs'); if (p) setPrefs(p);
-        career = await read<World>('career');
-        if (career && career.schema !== 4) { const old = career; career = migrate(old); void write('before-upgrade', old).catch(() => {}); }
-      } catch { setProblem('This browser is blocking storage, so your career will not be saved. Private tabs often do this.'); }
-      if (career) apply(applyWorldData(career, local));
-      setData(local);
-      const fresh = await fetchWorld(local);
-      if (fresh) { setData(fresh); if (now.current) apply(applyWorldData(now.current, fresh)); }
-    })();
+    void start();
     const online = () => void localWorld().then(async (have) => { const f = await fetchWorld(have); if (f) { setData(f); if (now.current) apply(applyWorldData(now.current, f)); } });
-    const hide = () => { if (!now.current) return; if (document.visibilityState === 'hidden') writeSpare('career', now.current); save(now.current); };
-    addEventListener('online', online); document.addEventListener('visibilitychange', hide);
-    return () => { removeEventListener('online', online); document.removeEventListener('visibilitychange', hide); };
-  }, [apply, save, show]);
+    const away = () => { if (now.current) { saveQuick(now.current); save(now.current); } };
+    const turn = () => { if (document.visibilityState === 'hidden') away(); else if (now.current) void newerElsewhere().then((x) => x && show(migrate(x))); };
+    addEventListener('online', online); addEventListener('pagehide', away); document.addEventListener('visibilitychange', turn);
+    return () => { removeEventListener('online', online); removeEventListener('pagehide', away); document.removeEventListener('visibilitychange', turn); };
+  }, [apply, save, show, start]);
 
   if (!data) return null;
   const rate = { uzsPerUsd: data.rate.uzsPerUsd, date: data.rate.date };
   const newest = data.updatedOn;
 
-  if (!w) return <><Light /><SetupForm onDone={(s: Setup) => {
+  const open = (x: World) => { setLost(undefined); apply(applyWorldData(x, data)); setTab('home'); setPage('more'); scrollTo(0, 0); };
+  if (!w && lost !== undefined) return <><Light /><Failed why={lost} retry={() => void start()} load={open} fresh={() => setLost(undefined)} /></>;
+  if (!w) return <><Light /><SetupForm load={open} onDone={(s: Setup) => {
     void navigator.storage?.persist?.();
     apply(applyWorldData(newWorld(s, crypto.getRandomValues(new Uint32Array(1))[0]!), data)); setTab('home'); setPage('more'); scrollTo(0, 0);
   }} /></>;
@@ -80,7 +91,7 @@ export function App() {
     if (calm()) { apply(runToNext(w)); toCard(); return; }
     stop.current = false; setRunning(true);
     for (let i = 0; i < 62 && !stop.current; i++) {
-      const x = nextDay(now.current!); show(x);
+      const x = nextDay(now.current!); show(x); if (i % 7 === 6) save(x);
       if (x.inbox.length) break;
       await new Promise((ok) => setTimeout(ok, 110));
     }
@@ -98,7 +109,6 @@ export function App() {
         <button className="menu" aria-label="More" aria-current={tab === 'more' ? 'page' : undefined} disabled={running} onClick={() => { setPage('more'); go('more'); }}><Icon name="more" />{prefs.seenNews < newest && <i className="pip" />}</button>
         <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} sum · Central Bank, {showDate(rate.date, true)}{data.rate.label !== 'verified' && ' (press)'}</p>
       </header>
-      {problem && <p className="error" role="alert">{problem}</p>}
       <div className="view" key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
@@ -106,9 +116,10 @@ export function App() {
         {tab === 'city' && <CityTab w={w} apply={apply} />}
         {tab === 'business' && <Business w={w} apply={apply} />}
         {tab === 'you' && <You w={w} apply={apply} />}
-        {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={(x) => { apply(applyWorldData(x, data)); go('home'); setPage('more'); }} restart={() => { void write('previous', w); now.current = undefined; setW(undefined); }} />}
+        {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={async (x) => { await keepNow(w).catch(() => {}); open(x); }} restart={async () => { await keepNow(w).catch(() => {}); now.current = undefined; setW(undefined); }} />}
       </div>
       <footer className="dock">
+        {problem && <p className="error" role="alert">{problem}</p>}
         <button className="primary go" onClick={blocked ? () => { setTab('home'); toCard(); } : run}>{running ? 'Pause' : blocked ? 'Something needs you' : 'Continue'}</button>
         <nav>{TABS.map(([id, t]) => <button key={id} aria-current={tab === id ? 'page' : undefined} disabled={running} onClick={() => go(id)}><Icon name={id} />{t}{id === 'home' && blocked && <i className="pip" />}</button>)}</nav>
       </footer>
