@@ -43,7 +43,7 @@ export interface LogEntry {
 }
 
 export type MoneyCategory =
-  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'marketing' | 'wages' | 'event' | 'loan' | 'correction';
+  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'marketing' | 'wages' | 'event' | 'loan' | 'supplies' | 'office' | 'debt' | 'correction';
 
 export interface LedgerEntry {
   id: number; date: ISODate; category: MoneyCategory; amount: number; // whole sum; minus = money out
@@ -71,6 +71,15 @@ export interface Talk {
   lines: { me: boolean; text: string; note?: boolean }[]; points: Cause[]; causes: Cause[];
   counter?: number; prepay?: number; halfFirst?: boolean; delay?: boolean; why?: string;
 }
+
+/** Papers and rules. Missing papers cost nothing until somebody looks. */
+export interface Law {
+  files: 'me' | 'accountant'; receipts?: ISODate; notice?: ISODate; agreement: 'none' | 'short' | 'strict';
+  /** Income is over the limit for the simple tax. */
+  big?: ISODate; checkedOn?: ISODate;
+}
+export interface Kit { id: number; kind: string; grade: string; on: ISODate; wear: number }
+export interface Debt { id: number; kind: 'bank' | 'tax' | 'room' | 'staff'; name: string; left: number; monthly: number; rate: number; missed: number }
 
 export interface Student {
   id: number; name: string; adult: boolean; goal: string; level: 1 | 2 | 3;
@@ -106,6 +115,8 @@ export interface Staff {
   id: number; name: string; role: Role; from: ISODate;
   /** Sum a month for an assistant, sum a lesson for a teacher. */
   wage: number; owed: number;
+  /** What they signed. Missing means a normal contract. */
+  papers?: 'trial' | 'full' | 'none';
   // hidden until you see them work
   skill: number; warm: number; loyal: number; mood: number;
   seen?: boolean; minutes: number; offUntil?: ISODate; about: string;
@@ -131,7 +142,7 @@ export interface Result { title: string; text: string; causes: Cause[]; tone?: '
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
 
 export interface World {
-  schema: 4;
+  schema: 5;
   seed: number; rng: number; nextId: number;
   date: ISODate;
   setup: Setup;
@@ -154,6 +165,9 @@ export interface World {
   };
   frugal: boolean;
   loan: number;
+  law: Law; kit: Kit[]; debts: Debt[]; paper: 0 | 1 | 2;
+  /** How many times you have sold belongings. There is less to sell each time. */
+  sold: number;
   students: Student[];
   groups: Group[];
   contacts: Contact[];

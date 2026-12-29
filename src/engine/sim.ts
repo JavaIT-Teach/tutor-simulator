@@ -10,19 +10,20 @@ import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonth
 import { drawEvent } from './effects';
 import { adultShare, channel, drawDistrict, newRivals, pull, rivalsMove, running, spread, standing, summer, viaOf } from './market';
 import { delegate, monthlyReports, runLesson, start, workDay } from './sop';
+import { crisisCard, DEBT_DAY, inspect, kitParts, leavingFee, officeDay, signed, taxDay } from './office';
 import { applicants, teamMonth } from './staff';
 import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf, remember } from './people';
 
 // ---------------- a new career ----------------
 export function newWorld(setup: Setup, seed: number): World {
   const w: World = {
-    schema: 4, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
+    schema: 5, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
     me: { energy: 74, health: 75, family: 62, skill: 50 + Math.min(setup.yearsTeaching, 10) * 2 },
     plan: { prep: 2, outreach: 2, family: 10 },
     job: { status: setup.hasJob ? 'employed' : 'left', salary: setup.hasJob ? setup.salary : 0, goodwill: 55 },
     business: { price: setup.price, reputation: 50, audience: 0, curriculum: 10, base: 'mirzo', space: 'cowork', thanks: 0 },
     campaigns: [], rivals: [], standing: {},
-    frugal: false, loan: 0,
+    frugal: false, loan: 0, sold: 0, debts: [], paper: 1, law: { files: 'me', agreement: 'none' }, kit: [{ id: 0, kind: 'laptop', grade: 'used', on: setup.startDate, wear: 35 }],
     staff: [], candidates: [], sops: {}, runs: [],
     students: [], groups: [], contacts: [], talks: [], commitments: [], ledger: [], inbox: [], scheduled: [], seen: {}, log: [],
   };
@@ -63,14 +64,15 @@ export function newLead(w: World, source: string, trust = 0, o: { via?: string; 
 }
 
 export function joinGroup(w: World, s: Student, groupId: number, causes: Cause[] = []) {
-  s.status = 'active'; s.groupId = groupId; s.joinedOn = w.date; s.feeCount = 0; delete s.waitingSince;
+  s.status = 'active'; s.groupId = groupId; s.joinedOn = w.date;
+  if (w.law.agreement !== 'none') s.trust = clamp(s.trust + (w.law.agreement === 'short' ? 2 : -5)); s.feeCount = 0; delete s.waitingSince;
   log(w, 'students', `${s.name} joined`, { detail: `${money(s.price)} a month. Came from: ${s.source}.`, causes, major: true, tone: 'good' });
   if (s.via === 'friends' && w.business.thanks && w.business.thanks <= cash(w)) post(w, 'marketing', -w.business.thanks, `Thank-you for bringing ${s.name}`);
   chargeFee(w, s);
 }
 
 export function chargeFee(w: World, s: Student) {
-  const late = rand(w) > s.reliability;
+  const late = rand(w) > Math.min(0.99, s.reliability + signed(w));
   const months = s.prepaid ?? 1; delete s.prepaid;
   const e = owe(w, 'fees', s.price * months, `${s.name}, ${months > 1 ? `months ${s.feeCount + 1} to ${s.feeCount + months}` : `month ${s.feeCount + 1}`}`, { studentId: s.id });
   s.feeCount += months;
@@ -81,6 +83,7 @@ export function chargeFee(w: World, s: Student) {
 }
 
 export function studentLeaves(w: World, s: Student, causes: Cause[], detail: string) {
+  if (s.status === 'active') leavingFee(w, s);
   s.status = 'left';
   const good = s.satisfaction >= 65;
   w.business.reputation = clamp(w.business.reputation + (s.satisfaction - 60) / 12);
@@ -115,6 +118,7 @@ export function lessonParts(w: World, groupId: number): Cause[] {
   if (spread) parts.push({ label: 'Mixed levels in one group', points: -6 * spread });
   if (members.length > 6) parts.push({ label: 'A crowded group', points: -3 * (members.length - 6) });
   if (group?.place === 'room' && spaceNow(w).points) parts.push({ label: spaceNow(w).why, points: spaceNow(w).points });
+  if (group) parts.push(...kitParts(w, group.place));
   if (group?.place === 'online') parts.push({ label: 'Lessons are online', points: -4 });
   return parts;
 }
@@ -193,6 +197,8 @@ function fire(w: World, d: Scheduled) {
   }
   if (d.def === 'sys:nudge') { if (s?.status === 'active') addCard(w, 'missing', { sid: s.id }, d.causes); return; }
   if (d.def === 'applicants') { applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage)); addCard(w, 'applicants', d.ctx, d.causes); return; }
+  if (d.def === 'sys:inspect') { inspect(w, d.causes); return; }
+  if (d.def === 'collector' && !w.debts.some((x) => x.id === d.ctx.did && x.missed)) return;
   if (d.def === 'sys:price') {
     if (s && (s.status === 'active' || s.status === 'paused')) { s.price = Number(d.ctx.price); log(w, 'money', `${payerOf(s)}’s new price has started`, { detail: `${money(s.price)} a month.` }); }
     return;
@@ -264,12 +270,7 @@ function monthlyMoney(w: World) {
     const pay = salaryFor(w, prev);
     if (pay) post(w, 'salary', pay, `Salary for ${showMonth(prev)}`);
   }
-  if (w.business.registeredOn && w.business.registeredOn <= prevEnd && onDay(w, num(w, 'tax.dueDay'))) {
-    const turnover = totals(w, prev, prevEnd).by.fees ?? 0;
-    const t = Math.round((turnover * num(w, 'tax.turnover')) / 100);
-    if (t) post(w, 'tax', -t, `Turnover tax for ${showMonth(prev)}`);
-    post(w, 'tax', -Math.round(num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')), `Social tax for ${showMonth(prev)}`);
-  }
+  if (w.business.registeredOn && w.business.registeredOn <= prevEnd && onDay(w, num(w, 'tax.dueDay'))) taxDay(w, prev, prevEnd, showMonth(prev));
 }
 
 export function leaveRisk(w: World, s: Student) {
@@ -353,7 +354,7 @@ export function tick(w: World) {
   if (w.business.registerDoneOn && w.date >= w.business.registerDoneOn) {
     delete w.business.registerDoneOn; w.business.registeredOn = w.date;
     log(w, 'legal', 'You are registered as a sole trader', { major: true, tone: 'good' });
-    addCard(w, 'registered');
+    addCard(w, 'registered'); addCard(w, 'receipts');
   }
   w.commitments = w.commitments.filter((c) => c.until >= w.date);
   runScheduled(w);
@@ -362,6 +363,7 @@ export function tick(w: World) {
   teach(w);
   if (weekday(w.date) === 0) weekly(w);
   monthlyMoney(w);
+  officeDay(w);
   fees(w);
   wellbeing(w);
   if (!w.inbox.length) contacts(w);
@@ -380,15 +382,16 @@ export function tick(w: World) {
     const c = drawEvent(w);
     if (c) { w.inbox.push(c); w.seen[c.def] = w.date; }
   }
-  if (cash(w) < 0 && !w.inbox.some((c) => c.def === 'crisis') && (!w.seen.crisis || daysBetween(w.seen.crisis, w.date) >= 10)) {
-    addCard(w, 'crisis', {}, crisisCauses(w));
+  if (cash(w) < 0 && !w.inbox.some((c) => c.def === 'crisis' || c.def === 'bottom') && (!w.seen.crisis || daysBetween(w.seen.crisis, w.date) >= 10)) {
+    const k = crisisCard(w); w.seen.crisis = w.date;
+    addCard(w, k, {}, crisisCauses(w));
   }
 }
 
 function crisisCauses(w: World): Cause[] {
   const { by } = totals(w, addDays(w.date, -60), w.date);
   return Object.entries(by).filter(([, v]) => v! < 0).sort((a, b) => a[1]! - b[1]!).slice(0, 3)
-    .map(([k, v]) => ({ label: `${{ living: 'Living costs', room: 'Room hire', marketing: 'Marketing', wages: 'Pay for your team', tax: 'Tax', event: 'One-off costs', setup: 'Set-up costs', loan: 'Paying back family' }[k] ?? k} in the last 60 days: ${money(-v!)}` }));
+    .map(([k, v]) => ({ label: `${{ living: 'Living costs', room: 'Room hire', marketing: 'Marketing', wages: 'Pay for your team', tax: 'Tax', event: 'One-off costs', setup: 'Set-up costs', loan: 'Paying back family', supplies: 'Supplies', office: 'Accountant', debt: 'Debts' }[k] ?? k} in the last 60 days: ${money(-v!)}` }));
 }
 
 /** Clone, move one day, return the new world. */
@@ -426,6 +429,7 @@ export function upcoming(w: World, days = 45): Upcoming[] {
     const day = dayOf(d), last = daysInMonth(yearOf(d), monthOf(d));
     const living = livingCharge(Math.round(w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1)), day);
     if (day === 1 && w.staff.length) add(d, 'Pay your team', 'cost');
+    if (day === DEBT_DAY && w.debts.length) add(d, `Debts ${money(w.debts.reduce((n, x) => n + Math.min(x.left, x.monthly), 0))}`, 'cost');
     if (day === 1 && w.business.lease) add(d, `Rent for your room ${money(w.business.lease.monthly)}`, 'cost');
     if (living) add(d, `Living costs ${money(living)}`, 'cost');
     if (day === Math.min(num(w, 'job.payDay'), last)) { const p = salaryFor(w, prevMonthStart(d)); if (p) add(d, `Salary ${money(p)}`, 'money'); }

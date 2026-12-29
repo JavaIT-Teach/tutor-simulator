@@ -11,49 +11,35 @@ const mix = (a: string, b: string, t: number) => {
   const h = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
   return `#${[1, 3, 5].map((i) => Math.round(h(a, i) + (h(b, i) - h(a, i)) * t).toString(16).padStart(2, '0')).join('')}`;
 };
-const lit = (c: string, t: number) => mix(c, '#ffffff', t), dim = (c: string, t: number) => mix(c, '#0a2540', t);
+const lit = (c: string, t: number) => mix(c, '#ffffff', t), dim = (c: string, t: number) => mix(c, '#0f241b', t);
 const X = 0.866, Y = 0.5;
 type P = [number, number, number];
 const at = ([x, y, z]: P): [number, number] => [(x - y) * X, (x + y) * Y - z];
 const pts = (ps: P[]) => ps.map((p) => at(p).map((n) => n.toFixed(2)).join(',')).join(' ');
 
 /** One lit box. x runs down-right, y runs down-left, z runs up. */
-export function Box({ x, y, z = 0, w, d, h, c, glass }: { x: number; y: number; z?: number; w: number; d: number; h: number; c: string; glass?: boolean }) {
-  const o = glass ? 0.62 : 1, t = z + h;
+export function Box({ x, y, z = 0, w, d, h, c }: { x: number; y: number; z?: number; w: number; d: number; h: number; c: string }) {
+  const t = z + h;
   return (
     <g>
-      <polygon fill={dim(c, 0.12)} fillOpacity={o} points={pts([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, t], [x, y + d, t]])} />
-      <polygon fill={dim(c, 0.3)} fillOpacity={o} points={pts([[x + w, y, z], [x + w, y + d, z], [x + w, y + d, t], [x + w, y, t]])} />
-      <polygon fill={lit(c, 0.28)} fillOpacity={glass ? 0.8 : 1} points={pts([[x, y, t], [x + w, y, t], [x + w, y + d, t], [x, y + d, t]])} />
-      <polygon fill="url(#shine)" points={pts([[x, y, t], [x + w, y, t], [x + w, y + d, t], [x, y + d, t]])} />
-      <polyline fill="none" stroke="#fff" strokeOpacity={0.55} strokeWidth={0.05} points={pts([[x, y + d, t], [x + w, y + d, t], [x + w, y, t]])} />
+      <polygon fill={dim(c, 0.1)} points={pts([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, t], [x, y + d, t]])} />
+      <polygon fill={dim(c, 0.26)} points={pts([[x + w, y, z], [x + w, y + d, z], [x + w, y + d, t], [x + w, y, t]])} />
+      <polygon fill={lit(c, 0.16)} points={pts([[x, y, t], [x + w, y, t], [x + w, y + d, t], [x, y + d, t]])} />
     </g>
   );
 }
 const Flat = ({ ps, fill, o = 1 }: { ps: P[]; fill: string; o?: number }) => <polygon points={pts(ps)} fill={fill} fillOpacity={o} />;
 
-/** Shared light. Rendered once, used by every picture. */
-export const Light = () => (
-  <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><defs>
-    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset=".5" stopColor="#fff" stopOpacity="0" /></linearGradient>
-    <radialGradient id="ball" cx=".34" cy=".28" r=".8"><stop offset="0" stopColor="#fff" stopOpacity=".85" /><stop offset=".35" stopColor="#fff" stopOpacity=".12" /><stop offset="1" stopColor="#06203c" stopOpacity=".38" /></radialGradient>
-    <linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff" stopOpacity=".38" /><stop offset=".45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#06203c" stopOpacity=".34" /></linearGradient>
-    <radialGradient id="shade"><stop offset="0" stopColor="#06203c" stopOpacity=".34" /><stop offset="1" stopColor="#06203c" stopOpacity="0" /></radialGradient>
-    <linearGradient id="cashUp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#12b0a6" stopOpacity=".42" /><stop offset="1" stopColor="#12b0a6" stopOpacity="0" /></linearGradient>
-    <linearGradient id="cashDown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e0694f" stopOpacity=".4" /><stop offset="1" stopColor="#e0694f" stopOpacity="0" /></linearGradient>
-    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f7ed6" stopOpacity=".6" /><stop offset="1" stopColor="#12b0a6" stopOpacity=".08" /></linearGradient>
-  </defs></svg>
-);
 
 // ---------------- people ----------------
-const COATS = ['#1f7ed6', '#12a39a', '#d9763f', '#7a63c9', '#c9a13b', '#3f8f5b', '#c65b7c', '#4a6b8a'];
+const COATS = ['#2f8a5b', '#e0a81f', '#d3482f', '#3f63a6', '#8a4f7d', '#e07f3a', '#2b8a8f', '#7a5a3c'];
 export const coat = (id: number) => COATS[id % COATS.length]!;
-/** A glossy game piece. x, y is where it stands. */
+/** A wooden game piece. x, y is where it stands. */
 const Piece = ({ x, y, c, s = 1 }: { x: number; y: number; c: string; s?: number }) => (
   <g transform={`translate(${x} ${y}) scale(${s})`}>
-    <ellipse cx="0" cy=".04" rx=".62" ry=".3" fill="url(#shade)" />
-    <path d="M-.44 0 C-.44 -.62 -.24 -.86 0 -.86 C.24 -.86 .44 -.62 .44 0 C.44 .22 -.44 .22 -.44 0Z" fill={c} /><path d="M-.44 0 C-.44 -.62 -.24 -.86 0 -.86 C.24 -.86 .44 -.62 .44 0 C.44 .22 -.44 .22 -.44 0Z" fill="url(#body)" />
-    <circle cx="0" cy="-1.08" r=".34" fill={lit(c, 0.3)} /><circle cx="0" cy="-1.08" r=".34" fill="url(#ball)" />
+    <ellipse cx="0" cy=".06" rx=".56" ry=".24" className="ground" />
+    <path d="M-.44 0 C-.44 -.62 -.24 -.86 0 -.86 C.24 -.86 .44 -.62 .44 0 C.44 .22 -.44 .22 -.44 0Z" fill={c} /><path d="M.08 -.86 C.28 -.82 .44 -.6 .44 0 C.44 .13 .2 .17 .08 .165Z" fill={dim(c, 0.22)} />
+    <circle cx="0" cy="-1.08" r=".34" fill={lit(c, 0.42)} />
   </g>
 );
 export const moodTone = (s: Pick<Student, 'satisfaction'>) => (s.satisfaction >= 65 ? 'good' : s.satisfaction >= 55 ? 'mid' : 'bad');
@@ -62,7 +48,7 @@ export function Figure({ id, ring, tone, size = 56, off }: { id: number; ring?: 
   const len = 2 * Math.PI * 46;
   return (
     <svg className={`figure ${tone ?? ''}`} width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true" style={off ? { opacity: 0.45 } : undefined}>
-      <circle r="42" className="halo" /><circle r="42" fill="url(#ball)" opacity=".35" />
+      <circle r="42" className="halo" />
       <g transform="translate(0 26) scale(34)"><Piece x={0} y={0} c={coat(id)} /></g>
       {ring !== undefined && <><circle r="46" className="ring-bg" /><circle r="46" className="ring" strokeDasharray={`${len * ring / 100} ${len}`} transform="rotate(-90)" /></>}
     </svg>
@@ -71,10 +57,10 @@ export function Figure({ id, ring, tone, size = 56, off }: { id: number; ring?: 
 
 // ---------------- the room ----------------
 const LOOK = {
-  cowork: { floor: '#c9d6e2', wall: '#e6eef6', side: '#d5e1ec', desk: '#f4f7fa' },
-  cafe: { floor: '#c79b74', wall: '#f1dcc4', side: '#e4c7a7', desk: '#9b6a45' },
-  classroom: { floor: '#d9bf8f', wall: '#eaf0dd', side: '#d8e2c6', desk: '#c99a5b' },
-  own: { floor: '#d8b893', wall: '#dcebf0', side: '#c5dce4', desk: '#fbfaf7' },
+  cowork: { floor: '#d9dfd6', wall: '#f3f5f0', side: '#e3e9e0', desk: '#ffffff' },
+  cafe: { floor: '#b98a5e', wall: '#f4ead9', side: '#e8dac3', desk: '#8a5a36' },
+  classroom: { floor: '#dcc08b', wall: '#f2f3e6', side: '#e2e6d0', desk: '#cf9c56' },
+  own: { floor: '#d9bb8e', wall: '#fff3c9', side: '#fbe49c', desk: '#ffffff' },
 } as const;
 const SEASON = (m: number) => (m === 12 || m <= 2 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn');
 const SKY = { winter: ['#b9cfe4', '#ffffff'], spring: ['#a9dcf5', '#f7b8cd'], summer: ['#5fbcf0', '#ffd35c'], autumn: ['#c9d3dc', '#e0803a'] };
@@ -89,37 +75,35 @@ export function Room({ w }: { w: World }) {
   const words = `${people.length ? `${activeStudents(w).length} students` : 'An empty room'}, ${season} outside. ${bright ? 'You look rested.' : 'You look tired.'}`;
   return (
     <svg className="room" viewBox="-8.2 -5.2 16.4 14.6" role="img" aria-label={words}>
-      <ellipse cx="0.2" cy="5" rx="8" ry="4" fill="url(#shade)" opacity=".6" />
+      <ellipse cx="0.2" cy="5" rx="7.6" ry="3.7" className="ground" />
       <Box x={0} y={0} z={-0.35} w={W} d={D} h={0.35} c={look.floor} />
       <Flat ps={[[0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]]} fill={look.side} />
       <Flat ps={[[0, 0, 0], [W, 0, 0], [W, 0, H], [0, 0, H]]} fill={look.wall} />
-      <Flat ps={[[0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]]} fill="url(#shine)" o={0.7} />
       {/* window with weather */}
       <Flat ps={[[2.6, 0, 1.2], [7.6, 0, 1.2], [7.6, 0, 3.9], [2.6, 0, 3.9]]} fill="#fff" />
       <Flat ps={[[2.8, 0, 1.4], [7.4, 0, 1.4], [7.4, 0, 3.7], [2.8, 0, 3.7]]} fill={sky} />
       <g className={`weather ${season}`} fill={bit}>
         {season === 'summer' ? <circle cx={at([6.3, 0, 3])[0]} cy={at([6.3, 0, 3])[1]} r=".45" /> : [0, 1, 2, 3, 4, 5].map((i) => { const [x, y] = at([3.2 + i * 0.75, 0, 3.4 - (i % 3) * 0.6]); return <circle key={i} cx={x} cy={y} r={season === 'winter' ? 0.09 : 0.11} style={{ animationDelay: `${-i * 0.7}s` }} />; })}
       </g>
-      <Flat ps={[[2.8, 0, 1.4], [7.4, 0, 1.4], [7.4, 0, 3.7], [2.8, 0, 3.7]]} fill="url(#shine)" />
       <Flat ps={[[5.04, 0, 1.4], [5.16, 0, 1.4], [5.16, 0, 3.7], [5.04, 0, 3.7]]} fill="#fff" />
       {/* sunlight on the floor */}
       <Flat ps={[[3.4, 0.4, 0.01], [7.8, 0.4, 0.01], [8.8, 4.6, 0.01], [4.4, 4.6, 0.01]]} fill="#fff" o={season === 'winter' ? 0.14 : 0.26} />
       {/* board */}
-      <Flat ps={[[0, 1.9, 1.2], [0, 6.9, 1.2], [0, 6.9, 3.9], [0, 1.9, 3.9]]} fill={b.space === 'cafe' ? '#6d4a30' : '#ffffff'} />
-      <Flat ps={[[0, 2.1, 1.4], [0, 6.7, 1.4], [0, 6.7, 3.7], [0, 2.1, 3.7]]} fill={b.space === 'classroom' ? '#2f6b57' : b.space === 'cafe' ? '#2d3b3a' : '#f3f8fc'} />
-      {[0, 1, 2].map((i) => <polyline key={i} points={pts([[0, 6.1, 3.2 - i * 0.55], [0, 6.1 - [3.1, 2.2, 2.7][i]!, 3.2 - i * 0.55]])} stroke={b.space === 'classroom' || b.space === 'cafe' ? '#dfeee6' : ['#0b57a4', '#12a39a', '#d9763f'][i]} strokeWidth=".11" strokeLinecap="round" fill="none" />)}
-      {b.space === 'own' && <><Box x={0.3} y={7.5} w={0.7} d={0.7} h={0.6} c="#d9763f" /><ellipse cx={at([0.65, 7.85, 1.3])[0]} cy={at([0.65, 7.85, 1.3])[1]} rx=".62" ry=".85" fill="#3f9d68" /><ellipse cx={at([0.65, 7.85, 1.3])[0]} cy={at([0.65, 7.85, 1.3])[1]} rx=".62" ry=".85" fill="url(#ball)" opacity=".7" /></>}
+      <Flat ps={[[0, 1.9, 1.2], [0, 6.9, 1.2], [0, 6.9, 3.9], [0, 1.9, 3.9]]} fill={b.space === 'cowork' ? '#b9c4bb' : '#a8743c'} />
+      <Flat ps={[[0, 2.1, 1.4], [0, 6.7, 1.4], [0, 6.7, 3.7], [0, 2.1, 3.7]]} fill={b.space === 'cowork' ? '#ffffff' : '#1b4d3b'} />
+      {[0, 1, 2].map((i) => <polyline key={i} points={pts([[0, 6.1, 3.2 - i * 0.55], [0, 6.1 - [3.1, 2.2, 2.7][i]!, 3.2 - i * 0.55]])} stroke={b.space === 'cowork' ? ['#1b4d3b', '#d3482f', '#3f63a6'][i] : ['#ffffff', '#ffd23f', '#ffffff'][i]} strokeWidth=".11" strokeLinecap="round" fill="none" />)}
+      {b.space === 'own' && <><Box x={0.3} y={7.5} w={0.7} d={0.7} h={0.6} c="#d3482f" /><ellipse cx={at([0.65, 7.85, 1.3])[0]} cy={at([0.65, 7.85, 1.3])[1]} rx=".62" ry=".85" fill="#3f9d68" /></>}
       {/* you */}
-      <Piece x={at([1.1, 4.3, 0])[0]} y={at([1.1, 4.3, 0])[1]} c={bright ? '#0b57a4' : '#7f93a6'} s={1.25} />
+      <Piece x={at([1.1, 4.3, 0])[0]} y={at([1.1, 4.3, 0])[1]} c={bright ? '#14251e' : '#8b9a92'} s={1.25} />
       {seats.map(([x, y], i) => {
         const s = people[i], [px, py] = at([x + 0.95, y + 0.55, 0]);
         return (
           <g key={i} className={s ? 'seat' : ''} style={{ animationDelay: `${i * 40}ms` }}>
             <Box x={x} y={y} z={0.55} w={0.75} d={1.15} h={0.1} c={look.desk} />
             <Box x={x + 0.25} y={y + 0.45} w={0.25} d={0.25} h={0.55} c={dim(look.desk, 0.15)} />
-            {s && online && <Box x={x + 0.2} y={y + 0.2} z={0.65} w={0.08} d={0.75} h={0.55} c="#3d8fe0" glass />}
+            {s && online && <Box x={x + 0.2} y={y + 0.2} z={0.65} w={0.08} d={0.75} h={0.55} c="#3f63a6" />}
             {s && <Piece x={px} y={py} c={coat(s.id)} s={0.92} />}
-            {s && s.satisfaction < 55 && <circle cx={px + 0.42} cy={py - 1.5} r=".17" fill="#d64a30" stroke="#fff" strokeWidth=".06" />}
+            {s && s.satisfaction < 55 && <circle cx={px + 0.42} cy={py - 1.5} r=".17" fill="#d3482f" stroke="#fff" strokeWidth=".06" />}
           </g>
         );
       })}
@@ -133,37 +117,37 @@ export function Thing({ name, size = 84 }: { name: string; size?: number }) {
   const art: Record<string, ReactNode> = {
     job: <><Box x={0} y={0} w={3} d={1.3} h={2} c="#8a5a35" /><Box x={1.1} y={0.4} z={2} w={0.8} d={0.4} h={0.35} c="#5b3b22" /><Box x={1.3} y={1.3} z={0.9} w={0.4} d={0.08} h={0.35} c="#e2b84c" /></>,
     money: <>{[0, 1, 2, 3].map((i) => <Coin key={i} x={0} y={1.5 - i * 0.34} />)}{[0, 1].map((i) => <Coin key={i} x={1.5} y={2.1 - i * 0.34} />)}</>,
-    life: <><Box x={0} y={0} w={2.4} d={2.4} h={1.5} c="#f2e6d6" /><polygon points={pts([[-0.2, 2.6, 1.5], [2.6, 2.6, 1.5], [1.2, 1.2, 3]])} fill="#d9763f" /><polygon points={pts([[2.6, -0.2, 1.5], [2.6, 2.6, 1.5], [1.2, 1.2, 3]])} fill="#a84f27" /><Flat ps={[[0.8, 2.4, 0], [1.5, 2.4, 0], [1.5, 2.4, 1], [0.8, 2.4, 1]]} fill="#0b57a4" /></>,
-    market: <><Box x={0} y={0} w={0.7} d={0.7} h={1} c="#5b6f82" /><Box x={-0.6} y={0.1} z={1} w={2.6} d={0.5} h={1.7} c="#1f7ed6" />{[0, 1, 2].map((i) => <Flat key={i} ps={[[-0.3, 0.61, 2.3 - i * 0.4], [1.6 - i * 0.4, 0.61, 2.3 - i * 0.4], [1.6 - i * 0.4, 0.61, 2.48 - i * 0.4], [-0.3, 0.61, 2.48 - i * 0.4]]} fill="#fff" />)}</>,
-    legal: <><Box x={0} y={0} w={2.2} d={1.6} h={0.4} c="#8a5a35" /><Box x={0.6} y={0.4} z={0.4} w={0.9} d={0.8} h={1.2} c="#b98247" /><Box x={0.35} y={0.2} z={1.6} w={1.4} d={1.2} h={0.5} c="#c9a13b" /></>,
-    teaching: <>{['#d9763f', '#12a39a', '#1f7ed6'].map((c, i) => <g key={c}><Box x={i * 0.15} y={i * 0.1} z={i * 0.62} w={2.6} d={1.9} h={0.55} c={c} /><Flat ps={[[i * 0.15 + 2.6, i * 0.1 + 0.1, i * 0.62 + 0.1], [i * 0.15 + 2.6, i * 0.1 + 1.8, i * 0.62 + 0.1], [i * 0.15 + 2.6, i * 0.1 + 1.8, i * 0.62 + 0.45], [i * 0.15 + 2.6, i * 0.1 + 0.1, i * 0.62 + 0.45]]} fill="#fff" o={0.85} /></g>)}</>,
-    space: <><Box x={0} y={0} w={1.5} d={1.5} h={3} c="#4b9be0" glass /><Box x={1.7} y={0.4} w={1.2} d={1.2} h={1.8} c="#12a39a" glass />{[0.6, 1.3, 2].map((z) => <Flat key={z} ps={[[0.25, 1.5, z], [1.25, 1.5, z], [1.25, 1.5, z + 0.35], [0.25, 1.5, z + 0.35]]} fill="#fff" o={0.8} />)}</>,
-    team: <><Piece x={-1} y={1.2} c="#7a63c9" s={1.5} /><Piece x={0.3} y={1.9} c="#1f7ed6" s={1.7} /><Piece x={1.6} y={1.2} c="#c9a13b" s={1.5} /></>,
-    students: <><Piece x={-0.6} y={1.3} c="#12a39a" s={1.7} /><Piece x={0.8} y={2} c="#d9763f" s={1.7} /></>,
+    life: <><Box x={0} y={0} w={2.4} d={2.4} h={1.5} c="#f2e6d6" /><polygon points={pts([[-0.2, 2.6, 1.5], [2.6, 2.6, 1.5], [1.2, 1.2, 3]])} fill="#d3482f" /><polygon points={pts([[2.6, -0.2, 1.5], [2.6, 2.6, 1.5], [1.2, 1.2, 3]])} fill="#a5331f" /><Flat ps={[[0.8, 2.4, 0], [1.5, 2.4, 0], [1.5, 2.4, 1], [0.8, 2.4, 1]]} fill="#1b4d3b" /></>,
+    market: <><Box x={0} y={0} w={0.7} d={0.7} h={1} c="#7a5a3c" /><Box x={-0.6} y={0.1} z={1} w={2.6} d={0.5} h={1.7} c="#ffd23f" />{[0, 1, 2].map((i) => <Flat key={i} ps={[[-0.3, 0.61, 2.3 - i * 0.4], [1.6 - i * 0.4, 0.61, 2.3 - i * 0.4], [1.6 - i * 0.4, 0.61, 2.48 - i * 0.4], [-0.3, 0.61, 2.48 - i * 0.4]]} fill="#14251e" />)}</>,
+    legal: <><Box x={0} y={0} w={2.2} d={1.6} h={0.4} c="#8a5a35" /><Box x={0.6} y={0.4} z={0.4} w={0.9} d={0.8} h={1.2} c="#b98247" /><Box x={0.35} y={0.2} z={1.6} w={1.4} d={1.2} h={0.5} c="#e0a81f" /></>,
+    teaching: <>{['#d3482f', '#2f8a5b', '#1b4d3b'].map((c, i) => <g key={c}><Box x={i * 0.15} y={i * 0.1} z={i * 0.62} w={2.6} d={1.9} h={0.55} c={c} /><Flat ps={[[i * 0.15 + 2.6, i * 0.1 + 0.1, i * 0.62 + 0.1], [i * 0.15 + 2.6, i * 0.1 + 1.8, i * 0.62 + 0.1], [i * 0.15 + 2.6, i * 0.1 + 1.8, i * 0.62 + 0.45], [i * 0.15 + 2.6, i * 0.1 + 0.1, i * 0.62 + 0.45]]} fill="#fff" o={0.85} /></g>)}</>,
+    space: <><Box x={0} y={0} w={1.5} d={1.5} h={3} c="#2f8a5b" /><Box x={1.7} y={0.4} w={1.2} d={1.2} h={1.8} c="#2f8a5b" />{[0.6, 1.3, 2].map((z) => <Flat key={z} ps={[[0.25, 1.5, z], [1.25, 1.5, z], [1.25, 1.5, z + 0.35], [0.25, 1.5, z + 0.35]]} fill="#fff" o={0.8} />)}</>,
+    team: <><Piece x={-1} y={1.2} c="#3f63a6" s={1.5} /><Piece x={0.3} y={1.9} c="#1b4d3b" s={1.7} /><Piece x={1.6} y={1.2} c="#e0a81f" s={1.5} /></>,
+    students: <><Piece x={-0.6} y={1.3} c="#2f8a5b" s={1.7} /><Piece x={0.8} y={2} c="#d3482f" s={1.7} /></>,
   };
-  return <svg className="thing" width={size} height={size} viewBox="-3 -2.9 6.4 6.4" aria-hidden="true"><ellipse cx=".3" cy="2.1" rx="2.8" ry="1.1" fill="url(#shade)" />{art[name] ?? art.life}</svg>;
+  return <svg className="thing" width={size} height={size} viewBox="-3 -2.9 6.4 6.4" aria-hidden="true"><ellipse cx=".3" cy="2.1" rx="2.6" ry="1" className="ground" />{art[name] ?? art.life}</svg>;
 }
-const Coin = ({ x, y }: { x: number; y: number }) => <g><ellipse cx={x} cy={y + 0.3} rx="1" ry=".5" fill="#a57a1c" /><rect x={x - 1} y={y} width="2" height=".3" fill="#a57a1c" /><ellipse cx={x} cy={y} rx="1" ry=".5" fill="#e6bd4f" /><ellipse cx={x} cy={y} rx=".68" ry=".32" fill="none" stroke="#b98a24" strokeWidth=".08" /><ellipse cx={x} cy={y} rx="1" ry=".5" fill="url(#shine)" /></g>;
+const Coin = ({ x, y }: { x: number; y: number }) => <g><ellipse cx={x} cy={y + 0.3} rx="1" ry=".5" fill="#a57a1c" /><rect x={x - 1} y={y} width="2" height=".3" fill="#a57a1c" /><ellipse cx={x} cy={y} rx="1" ry=".5" fill="#e6bd4f" /><ellipse cx={x} cy={y} rx=".68" ry=".32" fill="none" stroke="#b98a24" strokeWidth=".08" /></g>;
 
 // ---------------- the city ----------------
 export interface Tower { id: string; v: number; pins: number; base: boolean; rival: boolean; live: boolean }
-/** Twelve districts as glass blocks. Height and depth of colour show the chosen figure. */
+/** Twelve districts as blocks. Height and depth of colour show the chosen figure. */
 export function City({ towers, sel, onSel, words }: { towers: Tower[]; sel: string; onSel: (id: string) => void; words: (id: string) => string }) {
   const S = 3.1, G = 2.72;
   return (
     <svg className="city" viewBox="-11.6 -4.1 23.2 17.4" role="group" aria-label="Drawing of Tashkent’s districts, not to scale">
-      <ellipse cx="0" cy="6.6" rx="11.4" ry="6" fill="url(#shade)" opacity=".5" />
+      <ellipse cx="0" cy="6.6" rx="11" ry="5.8" className="ground" />
       <Flat ps={[[-0.3, -0.3, -0.25], [12.4, -0.3, -0.25], [12.4, 12.4, -0.25], [-0.3, 12.4, -0.25]]} fill="var(--ground)" />
-      <polyline points={pts([[12.3, 1.2, -0.2], [9.1, 2.9, -0.2], [6.05, 6, -0.2], [2.9, 8.9, -0.2], [2.6, 12.3, -0.2]])} fill="none" stroke="#46b6e6" strokeOpacity=".75" strokeWidth=".34" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={pts([[12.3, 1.2, -0.2], [9.1, 2.9, -0.2], [6.05, 6, -0.2], [2.9, 8.9, -0.2], [2.6, 12.3, -0.2]])} fill="none" stroke="#7fb7cc" strokeOpacity=".75" strokeWidth=".34" strokeLinejoin="round" strokeLinecap="round" />
       {[...DISTRICTS].sort((a, b) => a.col + a.row - b.col - b.row).map((d) => {
         const t = towers.find((x) => x.id === d.id)!, x = d.col * S, y = d.row * S, h = 0.35 + t.v * 1.9, on = sel === d.id;
-        const c = mix('#a9cdea', '#0a5fb4', t.v), [cx, cy] = at([x + G / 2, y + G / 2, h]);
+        const c = mix('#d3e2cf', '#2a7551', t.v), [cx, cy] = at([x + G / 2, y + G / 2, h]);
         return (
           <g key={d.id} className={`tower${on ? ' on' : ''}`} role="button" tabIndex={0} aria-pressed={on} aria-label={words(d.id)} onClick={() => onSel(d.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSel(d.id); } }}>
-            <Box x={x} y={y} w={G} d={G} h={h} c={on ? '#0fa79d' : c} glass={h > 0.9} />
-            {t.rival && <Box x={x + 0.2} y={y + 0.2} z={h} w={0.5} d={0.5} h={0.9} c="#d2583f" />}
+            <Box x={x} y={y} w={G} d={G} h={h} c={on ? '#ffd23f' : c} />
+            {t.rival && <Box x={x + 0.2} y={y + 0.2} z={h} w={0.5} d={0.5} h={0.9} c="#d3482f" />}
             {Array.from({ length: Math.min(t.pins, 5) }, (_, i) => <Piece key={i} x={cx + (i - (Math.min(t.pins, 5) - 1) / 2) * 0.62} y={cy - 0.1 + (i % 2) * 0.16} c={COATS[i]!} s={0.62} />)}
-            {t.base && <g transform={`translate(${cx + 1.5} ${cy - 0.1})`}><line y2="-2" stroke="#fff" strokeWidth=".16" /><path className="flag" d="M0 -2 L1.5 -1.6 L0 -1.1Z" fill="#f0a92e" /></g>}
+            {t.base && <g transform={`translate(${cx + 1.5} ${cy - 0.1})`}><line y2="-2" stroke="#14251e" strokeWidth=".16" /><path className="flag" d="M0 -2 L1.5 -1.6 L0 -1.1Z" fill="#d3482f" /></g>}
             {t.live && <circle className="ping" cx={cx} cy={cy} r=".5" />}
           </g>
         );
@@ -182,7 +166,7 @@ export function Ring({ value, label, tone, children }: { value: number; label: s
   const r = 42, len = 2 * Math.PI * r;
   return (
     <figure className={`gauge ${tone}`} role="img" aria-label={`${label}: ${Math.round(value)} out of 100`}>
-      <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r={r} className="ring-bg wide" /><circle r={r} className="ring wide" strokeDasharray={`${len * value / 100} ${len}`} transform="rotate(-90)" /><circle r="35" className="halo" /><circle r="35" fill="url(#ball)" opacity=".22" /><text textAnchor="middle" dy="9" className="gauge-n">{Math.round(value)}</text></svg>
+      <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r={r} className="ring-bg wide" /><circle r={r} className="ring wide" strokeDasharray={`${len * value / 100} ${len}`} transform="rotate(-90)" /><text textAnchor="middle" dy="9" className="gauge-n">{Math.round(value)}</text></svg>
       <figcaption>{label}{children}</figcaption>
     </figure>
   );
@@ -195,7 +179,7 @@ export function Runway({ past, next, label }: { past: number[]; next: number[]; 
   const line = all.map(p);
   return (
     <svg className="runway" viewBox="0 0 320 84" preserveAspectRatio="none" role="img" aria-label={label}>
-      <polygon points={`0,${zero} ${line.join(' ')} 320,${zero}`} fill={`url(#${falls ? 'cashDown' : 'cashUp'})`} />
+      <polygon points={`0,${zero} ${line.join(' ')} 320,${zero}`} className={`fill ${falls ? 'bad' : 'good'}`} />
       <polyline points={line.slice(0, cut + 1).join(' ')} className="was" /><polyline points={line.slice(cut).join(' ')} className={falls ? 'will bad' : 'will good'} />
       <line x1="0" x2="320" y1={zero} y2={zero} className="zero" />
     </svg>
@@ -208,7 +192,7 @@ export function Year({ values, month }: { values: number[]; month: number }) {
   const best = values.indexOf(hi);
   return (
     <svg className="year" viewBox="0 0 320 96" role="img" aria-label={`Demand is highest in month ${best + 1} and now stands at ${Math.round(values[month - 1]! / hi * 100)}% of that`}>
-      <path d={`${curve} L${x(11)},78 L${x(0)},78Z`} fill="url(#wave)" /><path d={curve} className="was" />
+      <path d={`${curve} L${x(11)},78 L${x(0)},78Z`} className="fill wave" /><path d={curve} className="was" />
       <line x1={x(month - 1)} x2={x(month - 1)} y1={y(values[month - 1]!)} y2="78" className="zero" /><circle cx={x(month - 1)} cy={y(values[month - 1]!)} r="6" className="nowdot" />
       {'JFMAMJJASOND'.split('').map((m, i) => <text key={i} x={x(i)} y="93" textAnchor="middle" className={i === month - 1 ? 'on' : ''}>{m}</text>)}
     </svg>

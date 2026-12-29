@@ -13,7 +13,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - Never write personal details in the repo: no names, emails, phone numbers, workplaces, savings or plans. This covers commit messages too. The repo is public.
 - Never invent a source, a number or a date. If you did not read it, do not cite it.
 - The player's own figures and saves live on their phone. You cannot see them, and world data never replaces them. Do not try to work around that.
-- These wait for the owner's approval: anything needing a code change, any `tax.*` or `reg.*` value, any event with `"dept": "legal"`, and anything `check-update` refuses.
+- These wait for the owner's approval: anything needing a code change, any `tax.*`, `reg.*` or `law.*` value, any event with `"dept": "legal"`, and anything `check-update` refuses.
 - Anything you make up yourself has `"source": "AI review"` and `"label": "guess"`. Never give invented story a real link.
 - Never force-push. Never skip, weaken or edit a test or the check script.
 
@@ -31,7 +31,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 4. **Decide if it matters.** Keep a finding only if it would change a decision in the game: price, demand, costs, rules, competition or timing. If nothing passes, change only the rate and `updatedOn`.
 5. **Turn findings into data** (format below). One finding can become a changed assumption, a new event, or only a changelog entry.
 6. **Review the game.** The game changes between runs, so look at it fresh every time.
-   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/events4.ts`, `src/data/events5.ts`, `src/data/talk.ts` and what `world.json` already holds.
+   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/events4.ts`, `src/data/events5.ts`, `src/data/events6.ts`, `src/data/talk.ts` and what `world.json` already holds.
    - Run `npm run review` (about a minute). It plays simulated careers, then replays the same moment with each choice. It lists what each choice led to, and flags events that never turn up and choices that beat the others at everything.
    - The replays are random play with few samples. Treat small differences as noise.
    - Look for: a choice that is always right; a choice with no lasting effect; a result that does not follow from what the player did; an opportunity that never costs anything; new features no event touches yet.

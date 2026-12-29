@@ -1,5 +1,6 @@
 import { MORE_EVENTS } from './events2';
 import { LIFE_EVENTS } from './events4';
+import { OFFICE_EVENTS } from './events6';
 import { TEAM_EVENTS } from './events5';
 import { MARKET_EVENTS } from './events3';
 import type { ContactKind, Dept, Priority } from '../engine/types';
@@ -11,7 +12,7 @@ import type { ContactKind, Dept, Priority } from '../engine/types';
 export type Metric =
   | 'energy' | 'health' | 'family' | 'skill' | 'goodwill' | 'reputation' | 'trust' | 'satisfaction'
   | 'students' | 'waiting' | 'roomGroups' | 'onlineGroups' | 'month' | 'daysIn' | 'canTeach' | 'canAdvertise'
-  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants';
+  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants' | 'receipts' | 'debts' | 'copied' | 'registered';
 
 export type Fx =
   | { op: 'cash'; amount: number; note: string }
@@ -34,6 +35,7 @@ export type Fx =
   | { op: 'progress'; by: number }
   | { op: 'standing'; by: number }
   | { op: 'rentTimes'; times: number }
+  | { op: 'law'; receipts?: boolean; inspect?: number }
   | { op: 'staff'; mood?: number; skill?: number; off?: number; leaves?: boolean }
   | { op: 'contact'; kind: ContactKind; stance: number };
 
@@ -340,4 +342,4 @@ const CORE: EventDef[] = [
   },
 ];
 
-export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS];
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS];

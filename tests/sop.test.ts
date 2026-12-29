@@ -81,7 +81,7 @@ describe('an assistant', () => {
   });
   it('gives you hours back', () => {
     let w = free(); for (let i = 0; i < 8; i++) seat(w, 900); const before = week(w).admin; staff(w, 'assistant');
-    for (const t of ['late', 'absent', 'progress', 'leaving'] as const) w = use(w, t, draft(t)); expect(before).toBe(2); expect(week(w).admin).toBe(1.5);
+    for (const t of ['late', 'absent', 'progress', 'leaving'] as const) w = use(w, t, draft(t)); expect(before).toBe(3); expect(week(w).admin).toBe(2.5);
   });
 });
 
@@ -178,7 +178,7 @@ describe('names', () => {
 
 it('a Stage 3 career opens and plays on', () => {
   const text = readFileSync(new URL('./fixtures/v3-career.json', import.meta.url), 'utf8'), old = JSON.parse(text).world, w = importSave(text);
-  expect(w.schema).toBe(4); expect(cash(w)).toBe(cash(old)); expect(activeStudents(w).map((s) => s.name)).toEqual(activeStudents(old).map((s: Student) => s.name)); expect([w.staff, w.runs, w.sops]).toEqual([[], [], {}]);
+  expect(w.schema).toBe(5); expect(cash(w)).toBe(cash(old)); expect(activeStudents(w).map((s) => s.name)).toEqual(activeStudents(old).map((s: Student) => s.name)); expect([w.staff, w.runs, w.sops]).toEqual([[], [], {}]);
   let x = w; for (let i = 0; i < 120; i++) { if (x.inbox.length) { const c = x.inbox[0]!; x = decide(x, c.id, viewCard(x, c).choices.find((k) => !k.locked)!.id).world; } else x = nextDay(x); }
   addToFactor(x.students[0]!, 'x', 1); expect(x.date > w.date).toBe(true);
 });

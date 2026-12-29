@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import type { Result, World } from '../engine/types';
+import { cash, num, totals } from '../engine/core';
+import { DEBT_DAY, KINDS, PAPER, aheadBlock, bankBlock, bankSum, buyKit, findMoney, findings, gradeOf, have, kindOf, kitValue, paperCost, payOff, priceOf, sendNotice, setAgreement, setFiles, setPaper, setReceipts, taxBill } from '../engine/office';
+import { register } from '../engine/cards';
+import { showDate } from '../engine/dates';
+import { Icon } from './art';
+import { Causes, Money, Section, Sheet, T } from './ui';
+
+type Props = { w: World; apply: (w: World) => void };
+const Line = ({ ok, children }: { ok: boolean; children: React.ReactNode }) => <li><span className={ok ? 'good' : 'bad'}><Icon name={ok ? 'do' : 'warn'} size={22} /></span><div>{children}</div></li>;
+
+/** Registration, taxes, receipts, notice and agreements, as a checklist. */
+export function Papers({ w, apply }: Props) {
+  const b = w.business, l = w.law;
+  if (!b.registeredOn) return (
+    <Section title="Registration">
+      {b.registerDoneOn ? <p>In progress. Ready on {showDate(b.registerDoneOn)}.</p>
+        : <><p>You need this before anyone can pay you for lessons. It costs <Money n={num(w, 'reg.fee')} /> and takes about {num(w, 'reg.days')} days. After that, social tax of <Money n={num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')} /> is due every month, even with no students.</p>
+          <button onClick={() => apply(register(w))}>Register as a sole trader</button></>}
+    </Section>
+  );
+  const start = `${w.date.slice(0, 8)}01`, next = taxBill(w, totals(w, start, w.date).by.fees ?? 0, 0), bare = w.staff.filter((s) => s.papers === 'none').length;
+  return (
+    <Section title="Papers" aside={<i className={`tag ${findings(w).length ? '' : 'verified'}`}>{findings(w).length ? `${findings(w).length} not in order` : 'in order'}</i>}>
+      <ul className="list papers">
+        <Line ok>Sole trader since {showDate(b.registeredOn, true)}<small>{l.big ? `About ${num(w, 'tax.big')}% of fees, because you are over the limit` : `${num(w, 'tax.turnover')}% of fees, and a fixed social tax`}</small></Line>
+        <Line ok={!!l.receipts}>{l.receipts ? 'Every payment has a receipt' : <>Payments have no receipts<small>The fine is <Money n={num(w, 'tax.receiptFine')} /></small><button className="link" onClick={() => apply(setReceipts(w))}>Set up a payment code</button></>}</Line>
+        <Line ok={!!l.notice}>{l.notice ? 'The ministry knows about your courses' : <>The ministry does not know about your courses<small>Language courses must send a free notice. Whether one tutor working alone must do it is not clear in the law.</small><button className="link" onClick={() => apply(sendNotice(w))}>Send the notice</button></>}</Line>
+        {w.staff.length > 0 && <Line ok={!bare}>{bare ? `${bare} of your team ${bare === 1 ? 'works' : 'work'} without papers` : 'Your team has contracts'}</Line>}
+      </ul>
+      <h3>Tax reports</h3>
+      <p className="small muted">Due on day {num(w, 'tax.dueDay')}. For this month so far: <Money n={next.turnover + next.social} />.</p>
+      <div className="picks">
+        <button aria-pressed={l.files === 'me'} disabled={!!l.big} onClick={() => apply(setFiles(w, 'me'))}>Do them myself, {num(w, 'time.papers')} h a week</button>
+        <button aria-pressed={l.files === 'accountant'} onClick={() => apply(setFiles(w, 'accountant'))}>Accountant, <Money n={num(w, 'office.accountant')} /> a month</button>
+      </div>
+      <h3>New students sign</h3>
+      <div className="picks">{([['none', 'Nothing'], ['short', 'One page'], ['strict', 'Full contract']] as const).map(([id, t]) => <button key={id} aria-pressed={l.agreement === id} onClick={() => apply(setAgreement(w, id))}>{t}</button>)}</div>
+      <p className="small muted">{{ none: 'Easy to start, and easy to pay late.', short: 'Fewer late payments. Most people like it.', strict: 'Fewest late payments. Some people trust you less.' }[l.agreement]}</p>
+    </Section>
+  );
+}
+
+/** Things you teach with. */
+export function Things({ w, apply }: Props) {
+  const [open, setOpen] = useState<string>(), kind = open ? kindOf(open) : undefined, mine = open ? have(w, open) : undefined;
+  return (
+    <Section title="Things you teach with">
+      <div className="kit">{KINDS.map((k) => { const h = have(w, k.id), left = h ? Math.max(0, 100 - h.wear) : 0; return (
+        <button key={k.id} className={h ? '' : 'none'} onClick={() => setOpen(k.id)}><b>{k.name}</b><small>{h ? gradeOf(h).name : 'You have none'}</small>
+          {h && <span className="track" role="img" aria-label={`${Math.round(left)}% of its life left`}><i className={left < 15 ? 'low' : left < 40 ? 'mid' : ''} style={{ transform: `scaleX(${left / 100})` }} /></span>}</button>); })}</div>
+      <h3>Printing for each lesson in a room</h3>
+      <div className="picks">{PAPER.map((p) => <button key={p.id} aria-pressed={w.paper === p.id} onClick={() => apply(setPaper(w, p.id as 0 | 1 | 2))}>{p.name}</button>)}</div>
+      <p className="small muted">{paperCost(w) ? <>About <Money n={paperCost(w)} /> a month.</> : 'No cost now.'}</p>
+      {kind && <Sheet title={kind.name} onClose={() => setOpen(undefined)}>
+        <h2>{kind.name}</h2>
+        <p className="muted">{{ online: 'Helps lessons online.', room: 'Helps lessons in a room.', both: 'Helps every lesson.' }[kind.for]} {mine ? `You have: ${gradeOf(mine).name.toLowerCase()}. The seller takes it for a part of the price.` : ''}</p>
+        <div className="grades">{kind.grades.map((g) => { const p = priceOf(w, g); return (
+          <button key={g.id} disabled={cash(w) < p} onClick={() => { apply(buyKit(w, kind.id, g.id)); setOpen(undefined); }}><span><b>{g.name}</b><small>Lasts about {g.life < 24 ? `${g.life} months` : `${Math.round(g.life / 12)} years`}{g.id === 'used' && kind.id === 'books' ? '. Copying books is against the law' : ''}</small></span><b><Money n={p} /></b></button>); })}</div>
+      </Sheet>}
+    </Section>
+  );
+}
+
+/** Debts with a payment plan, and ways to find money before it runs out. */
+export function Debts({ w, apply }: Props) {
+  const [sure, setSure] = useState<'bank' | 'ahead' | 'sellKit'>(), [done, setDone] = useState<Result>();
+  const ways: { id: 'bank' | 'ahead' | 'sellKit'; name: string; note: React.ReactNode; block?: string }[] = [
+    { id: 'ahead', name: 'Ask students to pay three months now', note: '10% off for them. No fees from them until then', block: aheadBlock(w) },
+    { id: 'bank', name: 'Bank loan', note: <>Up to <Money n={bankSum(w)} />, about {num(w, 'loan.rate')}% a year</>, block: bankBlock(w) },
+    { id: 'sellKit', name: 'Sell your teaching things', note: <>About <Money n={kitValue(w)} /></>, block: kitValue(w) < 50_000 ? 'Nothing worth selling' : undefined },
+  ];
+  return (
+    <>
+      {w.debts.length > 0 && <Section title="Debts">
+        <ul className="list">{w.debts.map((d) => <li key={d.id} className="row"><span>{d.name}<small><Money n={Math.min(d.left, d.monthly)} /> on day {DEBT_DAY} of each month{d.missed > 0 && <b className="bad">, {d.missed} missed</b>}</small><button className="link" disabled={cash(w) < d.left} onClick={() => apply(payOff(w, d.id))}>Pay it all</button></span><Money n={d.left} /></li>)}</ul>
+      </Section>}
+      <Section title="Ways to find money">
+        <ul className="list spaces">{ways.map((x) => <li key={x.id}><div><b>{x.name}</b><small>{x.block ?? x.note}</small></div>
+          {!x.block && (sure === x.id
+            ? <div className="actions" style={{ marginTop: 0 }}><button className="primary" onClick={() => { const r = findMoney(w, x.id); apply(r.world); setDone(r.result); setSure(undefined); }}>Yes, do it</button><button className="quiet" onClick={() => setSure(undefined)}>Cancel</button></div>
+            : <button className="quiet" onClick={() => setSure(x.id)}>{x.id === 'bank' ? 'Ask the bank' : x.id === 'ahead' ? 'Ask everyone' : 'Sell'}</button>)}</li>)}</ul>
+      </Section>
+      {done && <Sheet title={done.title} onClose={() => setDone(undefined)}><h2><T>{done.title}</T></h2><p><T>{done.text}</T></p><Causes list={done.causes} /><div className="actions"><button className="primary" onClick={() => setDone(undefined)}>Continue</button></div></Sheet>}
+    </>
+  );
+}

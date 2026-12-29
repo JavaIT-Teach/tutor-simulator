@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import type { World } from '../engine/types';
-import { canTeach, cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
-import { correctCash, register, repay, setFrugal, setPrice } from '../engine/cards';
+import { cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
+import { correctCash, repay, setFrugal, setPrice } from '../engine/cards';
 import { showDate } from '../engine/dates';
+import { Debts, Papers, Things } from './Office';
 import { Money, NumField, Section, Sheet } from './ui';
 
 export function Business({ w, apply }: { w: World; apply: (w: World) => void }) {
   const m = monthlyPicture(w), b = w.business, owed = unpaid(w);
   const [edit, setEdit] = useState<'price' | 'cash'>(), [n, setN] = useState<number>(), [show, setShow] = useState(30);
-  const lines: [string, number][] = ([['Fees from students', m.fees], ['Room hire', -m.room], ['Your team', -m.wages], ['Tax', -m.tax], ['Side work', m.side], ['Salary', m.salary], ['Living costs', -m.living]] as [string, number][]).filter(([, v]) => v);
+  const lines: [string, number][] = ([['Fees from students', m.fees], ['Room hire', -m.room], ['Your team', -m.wages], ['Tax', -m.tax], ['Accountant and printing', -m.office], ['Debts', -m.debts], ['Side work', m.side], ['Salary', m.salary], ['Living costs', -m.living]] as [string, number][]).filter(([, v]) => v);
   const most = Math.max(1, ...lines.map(([, v]) => Math.abs(v)));
   const roomCost = b.lease?.monthly ?? roomCostPerMonth(w), need = Math.max(1, Math.ceil(roomCost / Math.max(1, b.price)));
   const ledger = w.ledger.filter((e) => e.paidOn && !e.void).sort((a, c) => (a.paidOn! < c.paidOn! ? 1 : a.paidOn! > c.paidOn! ? -1 : c.id - a.id));
@@ -16,13 +17,7 @@ export function Business({ w, apply }: { w: World; apply: (w: World) => void }) 
   return (
     <main>
       <h1>Money</h1>
-      <Section title="Registration">
-        {b.registeredOn ? <p>Sole trader since {showDate(b.registeredOn, true)}. Taxes go out on day {num(w, 'tax.dueDay')} of each month.</p>
-          : b.registerDoneOn ? <p>In progress. Ready on {showDate(b.registerDoneOn)}.</p>
-            : <><p>You need this before anyone can pay you for lessons. It costs <Money n={num(w, 'reg.fee')} /> and takes about {num(w, 'reg.days')} days. After that, social tax of <Money n={num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')} /> is due every month, even with no students.</p>
-              {!canTeach(w) && <p className="muted small">Your contract does not let you teach privately yet, so there may be no hurry.</p>}
-              <button onClick={() => apply(register(w))}>Register as a sole trader</button></>}
-      </Section>
+      <Papers w={w} apply={apply} />
       <Section title="Price" aside={<button className="link" onClick={() => open('price')}>Change</button>}>
         <p><b><Money n={b.price} /></b> a month for one student.</p>
         <div className="seats" role="img" aria-label={`${need} of ${Math.max(need, num(w, 'group.max'))} seats pay for the room`}>{Array.from({ length: Math.max(need, num(w, 'group.max')) }, (_, i) => <i key={i} className={i < need ? 'pay' : ''} />)}</div>
@@ -33,6 +28,8 @@ export function Business({ w, apply }: { w: World; apply: (w: World) => void }) 
           <li className="row total"><span>Left over</span><b className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} /></b></li></ul>
         <label className="row check"><span>Live on a fifth less<small>Home life slowly suffers</small></span><input type="checkbox" checked={w.frugal} onChange={(e) => apply(setFrugal(w, e.target.checked))} /></label>
       </Section>
+      <Things w={w} apply={apply} />
+      <Debts w={w} apply={apply} />
       {w.loan > 0 && <Section title="Owed to family">
         <p><Money n={w.loan} /></p>
         <div className="actions"><button disabled={cash(w) < 500_000} onClick={() => apply(repay(w, 500_000))}>Pay back <Money n={Math.min(500_000, w.loan)} /></button><button disabled={cash(w) < w.loan} onClick={() => apply(repay(w, w.loan))}>Pay it all back</button></div>

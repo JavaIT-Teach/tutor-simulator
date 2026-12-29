@@ -10,6 +10,7 @@ import { memoryOf, payerOf, remember } from './people';
 import { liftDistrict, placeBlock, setPlace, spread, startCampaign } from './market';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { openPlace, placeOdds, placesFor, recommended } from './places';
+import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
 import { runCauses, task } from './sop';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
@@ -38,6 +39,7 @@ function quoteOf(w: World, s: Student) {
   return pool[s.id % pool.length];
 }
 const H: Record<string, Handler> = {
+  ...OFFICE_CARDS,
   enquiry: {
     view(w, c) {
       const s = subjectOf(w, c)!;
@@ -239,9 +241,11 @@ const H: Record<string, Handler> = {
           { id: 'borrow', label: `Ask family for ${money(need)}`, hint: 'Weighs on home life until you pay it back' },
           { id: 'job', label: 'Take part-time work for three months', hint: `14 h a week, pays ${money(num(w, 'job.partTimePay'))} a week`, locked: w.commitments.some((c) => c.label === 'Part-time work') ? 'You are already doing this' : !canTeach(w) ? 'Your contract does not allow other work' : undefined },
           { id: 'cut', label: 'Cut living costs by a fifth', hint: 'Until you change it back in Money', locked: w.frugal ? 'Already cut' : undefined },
-          { id: 'sell', label: 'Sell things you own', hint: `Brings in about ${money(1_500_000)}` },
+          { id: 'ahead', label: 'Offer 10% off to whoever pays three months now', hint: 'Not certain', locked: aheadBlock(w) },
+          { id: 'bank', label: `Ask a bank for ${money(bankSum(w))}`, hint: 'Not certain', locked: bankBlock(w) },
+          { id: 'sell', label: 'Sell things you own', hint: `Brings in about ${money(SELL[Math.min(w.sold, 3)]!)}` },
           { id: 'delay', label: 'Ask everyone for a little more time', hint: 'Buys you about ten days' },
-        ],
+        ].filter((x) => !('locked' in x) || !x.locked),
       };
     },
     resolve(w, c, id) {
@@ -256,7 +260,8 @@ const H: Record<string, Handler> = {
       }
       if (id === 'job') { w.commitments.push({ id: newId(w), label: 'Part-time work', hours: 14, until: addDays(w.date, 90), weeklyPay: Math.round(num(w, 'job.partTimePay')) }); return done('You take part-time work', 'It pays on Sundays and it takes your freshest hours.'); }
       if (id === 'cut') { w.frugal = true; return done('You cut back', 'Cheaper food, fewer taxis, no weekends out. Home feels it.'); }
-      if (id === 'sell') { post(w, 'event', 1_500_000, 'Sold belongings'); w.me.family = clamp(w.me.family - 3); return done('You sell a few things', 'The buyer bargains hard and leaves happy.'); }
+      if (id === 'ahead' || id === 'bank') { const r = findMoney(w, id); Object.assign(w, r.world); done(r.result.title, r.result.text, r.result.causes); return r.result; }
+      if (id === 'sell') { post(w, 'event', SELL[Math.min(w.sold, 3)]!, 'Sold belongings'); w.sold++; w.me.family = clamp(w.me.family - 3); return done('You sell a few things', 'The buyer bargains hard and leaves happy.'); }
       w.me.energy = clamp(w.me.energy - 8); w.me.family = clamp(w.me.family - 3);
       return done('You ask for time', 'Most people say yes once. You sleep badly.');
     },
@@ -475,7 +480,7 @@ const H: Record<string, Handler> = {
       return {
         dept: 'money', title: `${showMonth(from)} in review`,
         body: t.net >= 0 ? 'You ended the month with more than you started.' : 'You spent more than you earned this month.',
-        stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ...(t.by.wages ? [['Your team', money(-t.by.wages)] as [string, string]] : []), ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
+        stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ...(t.by.wages ? [['Your team', money(-t.by.wages)] as [string, string]] : []), ...((t.by.supplies ?? 0) + (t.by.office ?? 0) + (t.by.debt ?? 0) < 0 ? [['Things, papers, debts', money(-(t.by.supplies ?? 0) - (t.by.office ?? 0) - (t.by.debt ?? 0))] as [string, string]] : []), ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
         choices: [{ id: 'ok', label: 'Carry on' }],
       };
     },
@@ -503,6 +508,7 @@ const H: Record<string, Handler> = {
 };
 
 export const lowPrice = (p: number) => Math.round((p * 0.85) / 10_000) * 10_000;
+const SELL = [1_500_000, 1_000_000, 600_000, 200_000];
 const loanSize = (w: World) => Math.ceil((Math.max(0, -cash(w)) + w.setup.monthlyExpenses) / 500_000) * 500_000 || 500_000;
 
 export function viewCard(w: World, c: Card): CardView {

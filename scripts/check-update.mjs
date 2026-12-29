@@ -23,7 +23,7 @@ const values = (d) => new Map(d.assumptions.map((a) => [a.id, a]));
 const a = values(now), b = values(old);
 for (const id of new Set([...a.keys(), ...b.keys()])) {
   if (same(a.get(id), b.get(id))) continue;
-  if (/^(tax|reg)\./.test(id)) why.push(`${id} is a tax or legal rule.`);
+  if (/^(tax|reg|law)\./.test(id)) why.push(`${id} is a tax or legal rule.`);
   const from = b.get(id)?.value ?? base.get(id), to = a.get(id)?.value ?? base.get(id);
   if (from && Math.abs(to / from - 1) > 0.5) why.push(`${id} moves from ${from} to ${to}, more than half.`);
 }
@@ -34,7 +34,7 @@ for (const id of new Set([...e.keys(), ...f.keys()])) {
 }
 const fresh = [...e.keys()].filter((id) => !f.has(id));
 if (fresh.length > 12) why.push(`${fresh.length} new events. The most in one week is 12.`);
-const legal = new Set(['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts', 'src/data/events4.ts', 'src/data/events5.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
+const legal = new Set(['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts', 'src/data/events4.ts', 'src/data/events5.ts', 'src/data/events6.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
 const outcomes = (d) => new Map((d.rewrites ?? []).map((r) => [`${r.event} / ${r.choice}`, r]));
 const g = outcomes(now), h = outcomes(old);
 const moved = [...new Set([...g.keys(), ...h.keys()])].filter((k) => !same(g.get(k), h.get(k)));

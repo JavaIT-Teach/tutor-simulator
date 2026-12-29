@@ -3,7 +3,8 @@ import type { Role } from '../data/sops';
 import type { Cause, Group, Staff, World } from './types';
 import { canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, patternName, pick, post, rand, randInt, addToFactor } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
-import { later } from './sim';
+import { partingCost } from './office';
+import { addCard, later } from './sim';
 
 export const usual = (w: World, role: Role) => num(w, role === 'assistant' ? 'staff.assistantMonth' : 'staff.teacherLesson');
 const round = (n: number, role: Role) => (role === 'assistant' ? Math.round(n / 50_000) * 50_000 : Math.round(n / 5_000) * 5_000);
@@ -36,6 +37,7 @@ export function applicants(w: World, role: Role, wage: number) {
 export const trait = (n: number) => (n >= 75 ? 'very strong' : n >= 58 ? 'good' : n >= 40 ? 'fair' : 'weak');
 export function hire(w: World, s: Staff, causes: Cause[] = []) {
   s.from = w.date; w.staff.push(s); w.candidates = [];
+  addCard(w, 'papers', { wid: s.id });
   log(w, 'team', `${s.name} works for you now`, { detail: `${roleName(s.role)}, ${money(s.wage)} ${s.role === 'teacher' ? 'a lesson' : 'a month'}.`, causes, major: true, tone: 'good' });
 }
 /** Pay what is owed, then hand their groups to somebody who is free. */
@@ -53,7 +55,7 @@ export function goodbye(w: World, s: Staff, title: string, causes: Cause[] = [],
 }
 export const letGo = (w0: World, id: number): World => {
   const w = clone(w0), s = w.staff.find((x) => x.id === id);
-  if (s) goodbye(w, s, `You let ${s.name} go`, [], s.role === 'assistant' ? Math.round(s.wage / 2) : s.wage * 6);
+  if (s) { if (s.papers === 'none' && rand(w) < 0.3) later(w, randInt(w, 10, 40), 'sys:inspect', {}, [{ label: `${s.name} worked without papers, and told somebody` }]); goodbye(w, s, `You let ${s.name} go`, [], partingCost(w, s)); }
   for (const x of w.staff) x.mood = clamp(x.mood - 7);
   return w;
 };

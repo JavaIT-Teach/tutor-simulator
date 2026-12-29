@@ -1,0 +1,20 @@
+{
+  "note": "Prices, life and effect are guesses. Replace them with prices from your own shops in Assumptions: 'Size of supply prices' scales them all.",
+  "kinds": [
+    {"id":"laptop","name":"Laptop","for":"online","why":"A laptop that keeps up","bad":"A slow laptop","grades":[
+      {"id":"used","name":"Second-hand","price":2600000,"life":16,"points":2},{"id":"plain","name":"New, simple","price":5500000,"life":40,"points":4},{"id":"good","name":"New, fast","price":11000000,"life":60,"points":5}]},
+    {"id":"sound","name":"Headset and light","for":"online","why":"Clear sound and light","bad":"Bad sound","grades":[
+      {"id":"used","name":"Cheap headset","price":90000,"life":7,"points":1.5},{"id":"plain","name":"Good headset","price":420000,"life":26,"points":3},{"id":"good","name":"Microphone and lamp","price":1400000,"life":48,"points":4}]},
+    {"id":"board","name":"Whiteboard and markers","for":"room","why":"A good whiteboard","bad":"A grey, stained board","grades":[
+      {"id":"used","name":"Second-hand","price":150000,"life":10,"points":1.5},{"id":"plain","name":"New, one metre","price":450000,"life":36,"points":3},{"id":"good","name":"Large, on wheels","price":1300000,"life":60,"points":3.5}]},
+    {"id":"books","name":"Course books","for":"both","why":"Good books","bad":"Old, torn books","grades":[
+      {"id":"used","name":"Copied set","price":350000,"life":12,"points":3},{"id":"plain","name":"Original set","price":2400000,"life":30,"points":4},{"id":"good","name":"Original set, with audio and tests","price":4200000,"life":36,"points":5.5}]},
+    {"id":"screen","name":"Screen or projector","for":"room","why":"Films and pictures on a big screen","bad":"A dim projector","grades":[
+      {"id":"used","name":"Second-hand projector","price":1100000,"life":12,"points":1},{"id":"plain","name":"Television on a stand","price":3600000,"life":60,"points":2.5},{"id":"good","name":"Bright projector","price":6500000,"life":54,"points":3}]}
+  ],
+  "paper": [
+    {"id":0,"name":"No handouts","pages":0,"points":-1.5,"why":"Nothing to take home"},
+    {"id":1,"name":"One sheet","pages":1,"points":0,"why":""},
+    {"id":2,"name":"A small pack","pages":4,"points":1.5,"why":"Handouts to take home"}
+  ]
+}

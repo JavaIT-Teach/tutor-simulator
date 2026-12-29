@@ -16,7 +16,7 @@ import { People } from './People';
 import { Business } from './Business';
 import { CityTab } from './CityTab';
 import { TeamTab } from './TeamTab';
-import { Icon, Light } from './art';
+import { Icon } from './art';
 import { You } from './You';
 import { More, type Page } from './More';
 
@@ -46,7 +46,7 @@ export function App() {
     if (got.state === 'failed') { await new Promise((ok) => setTimeout(ok, 700)); got = await loadCareer(); }
     if (got.state === 'found') {
       const old = got.world;
-      try { if (old.schema !== 4) await write('before-upgrade', old).catch(() => {}); void keepNow(old).catch(() => {}); apply(applyWorldData(migrate(old), local)); }
+      try { if (old.schema !== 5) await write('before-upgrade', old).catch(() => {}); void keepNow(old).catch(() => {}); apply(applyWorldData(migrate(old), local)); }
       catch (e) { setLost(`The career could not be read: ${(e as Error).message}`); }
     } else if (got.state === 'failed') setLost(got.why);
     setData(local);
@@ -68,8 +68,8 @@ export function App() {
   const newest = data.updatedOn;
 
   const open = (x: World) => { setLost(undefined); apply(applyWorldData(x, data)); setTab('home'); setPage('more'); scrollTo(0, 0); };
-  if (!w && lost !== undefined) return <><Light /><Failed why={lost} retry={() => void start()} load={open} fresh={() => setLost(undefined)} /></>;
-  if (!w) return <><Light /><SetupForm load={open} onDone={(s: Setup) => {
+  if (!w && lost !== undefined) return <><Failed why={lost} retry={() => void start()} load={open} fresh={() => setLost(undefined)} /></>;
+  if (!w) return <><SetupForm load={open} onDone={(s: Setup) => {
     void navigator.storage?.persist?.();
     apply(applyWorldData(newWorld(s, crypto.getRandomValues(new Uint32Array(1))[0]!), data)); setTab('home'); setPage('more'); scrollTo(0, 0);
   }} /></>;
@@ -102,7 +102,6 @@ export function App() {
   const blocked = w.inbox.length > 0 && !running;
   return (
     <Cur.Provider value={{ cur: prefs.cur, rate }}>
-      <Light />
       <header className="bar">
         <div><b className="num">{showDate(w.date, true)}</b><span>{showWeekday(w.date)}</span></div>
         <button className="cur" onClick={() => savePrefs({ ...prefs, cur: prefs.cur === 'UZS' ? 'USD' : 'UZS' })} aria-label={`Money is shown in ${prefs.cur === 'UZS' ? 'sum' : 'dollars'}. Tap to switch.`}><i aria-hidden className={prefs.cur === 'UZS' ? 'on' : ''}>sum</i><i aria-hidden className={prefs.cur === 'USD' ? 'on' : ''}>$</i></button>

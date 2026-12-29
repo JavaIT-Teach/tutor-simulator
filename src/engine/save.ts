@@ -14,7 +14,7 @@ export const exportSave = (w: World) => JSON.stringify({ app: MARK, schema: w.sc
  * people only gain the personality, parents and progress that this version needs.
  */
 export function migrate(old: World): World {
-  if ((old.schema as number) === 4) return old;
+  if ((old.schema as number) === 5) return old;
   const w = structuredClone(old) as World;
   w.contacts ??= []; w.talks ??= [];
   // use a separate random stream, so upgrading does not change the career's own luck
@@ -33,8 +33,10 @@ export function migrate(old: World): World {
   for (const s of w.students) { s.district ??= near[s.id % near.length]!; s.via ??= viaOf(s.source); }
   // Stage 4: a team, and the steps they follow
   w.staff ??= []; w.candidates ??= []; w.sops ??= {}; w.runs ??= [];
+  // Stage 5: papers, things you teach with, debts. Careers that were running had receipts by default.
+  w.law ??= { files: 'me', agreement: 'none', ...(w.business.registeredOn && { receipts: w.business.registeredOn }) }; w.kit ??= [{ id: 0, kind: 'laptop', grade: 'used', on: w.setup.startDate, wear: 35 }]; w.debts ??= []; w.paper ??= 1; w.sold ??= 0;
   w.rng = luck;
-  w.schema = 4;
+  w.schema = 5;
   return w;
 }
 
@@ -45,7 +47,7 @@ export function importSave(text: string): World {
   const o = raw as { app?: string; world?: World };
   if (o?.app !== MARK || !o.world) throw new Error('This file is not a Tutor Simulator save.');
   let w = o.world;
-  if (![1, 2, 3, 4].includes(w.schema)) throw new Error('This save was made by a newer version. Update the app first.');
+  if (![1, 2, 3, 4, 5].includes(w.schema)) throw new Error('This save was made by a newer version. Update the app first.');
   const lists = [w.students, w.groups, w.commitments, w.ledger, w.inbox, w.scheduled, w.log];
   const numbers = [w.rng, w.nextId, w.me?.energy, w.me?.health, w.me?.family, w.me?.skill, w.business?.price, w.business?.reputation, w.job?.salary, w.setup?.monthlyExpenses, w.loan];
   const ok = lists.every(Array.isArray) && numbers.every(Number.isFinite) && validDate(w.date) && validDate(w.setup.startDate)

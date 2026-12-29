@@ -8,6 +8,7 @@ import { askMove, placesFor } from '../src/engine/places';
 import { ACTS, CONDS, TASKS, WAITS, type TaskId } from '../src/data/sops';
 import { pickVersion, saveSop, switchSop } from '../src/engine/sop';
 import { assign, hireBlock, letGo, lookFor, offers, payMore } from '../src/engine/staff';
+import { KINDS, aheadBlock, bankBlock, buyKit, findMoney, payOff, sendNotice, setAgreement, setFiles, setPaper, setReceipts } from '../src/engine/office';
 import type { Setup, Step, World } from '../src/engine/types';
 import { newWorld, runToNext } from '../src/engine/sim';
 export const SETUP: Setup = {
@@ -35,6 +36,8 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       if (rand(r) < 0.06) { const ch = CHANNELS[Math.floor(rand(r) * CHANNELS.length)]!, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id, b = ch.tiers[Math.floor(rand(r) * 3)]!; if (!campaignBlock(w, ch, d, b)) w = launch(w, ch.id, d, b); }
       if (rand(r) < 0.02) { const sp = SPACES[Math.floor(rand(r) * 4)]!.id, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id; if (!placeBlock(w, sp, d)) w = movePlace(w, sp, d); }
       if (rand(r) < 0.03) w = setThanks(w, [0, 70_000, 150_000][Math.floor(rand(r) * 3)]!);
+      // papers, things, debts
+      if (rand(r) < 0.02) w = [() => buyKit(w, KINDS[Math.floor(rand(r) * KINDS.length)]!.id, ['used', 'plain', 'good'][Math.floor(rand(r) * 3)]!), () => setPaper(w, Math.floor(rand(r) * 3) as 0), () => setReceipts(w), () => sendNotice(w), () => setAgreement(w, (['none', 'short', 'strict'] as const)[Math.floor(rand(r) * 3)]!), () => setFiles(w, rand(r) < 0.5 ? 'me' : 'accountant'), () => (bankBlock(w) ? w : findMoney(w, 'bank').world), () => (aheadBlock(w) ? w : findMoney(w, 'ahead').world), () => (w.debts[0] ? payOff(w, w.debts[0].id) : w)][Math.floor(rand(r) * 9)]!();
       // a team that follows random steps
       if (rand(r) < 0.04 && !hireBlock(w) && w.staff.length < 4) { const role = rand(r) < 0.5 ? 'assistant' : 'teacher'; w = lookFor(w, role, offers(w, role)[Math.floor(rand(r) * 3)]!); }
       if (rand(r) < 0.04) { const t = TASKS[Math.floor(rand(r) * TASKS.length)]!.id; w = switchSop(saveSop(w, t, randomSteps(r, t)), t, true); }
@@ -86,6 +89,8 @@ export function longCareers(shard: number) {
       if (!!x.business.lease !== (x.business.space === 'own')) throw new Error('lease without a room');
       for (const m of x.staff) if (!(m.mood >= 0 && m.mood <= 100) || !Number.isInteger(m.owed) || !Number.isInteger(m.wage)) throw new Error('broken staff');
       for (const g of openGroups(x)) if (g.teacher && g.teacher !== -1 && !x.staff.some((m) => m.id === g.teacher)) throw new Error('a group with a teacher who is gone');
+      for (const d of x.debts) if (!(d.left > 0) || !Number.isInteger(d.left) || !Number.isInteger(d.monthly)) throw new Error('broken debt');
+      for (const k of x.kit) if (!(k.wear >= 0 && k.wear <= 100)) throw new Error('broken thing');
       if (x.runs.some((k) => k.state === 'open' && k.on < x.date)) throw new Error('work was forgotten');
       for (const p of Object.values(x.sops)) for (const v of p.versions) if (v.runs < v.ok + v.failed + v.passed) throw new Error('results do not add up');
       if (x.talks.length > 1) throw new Error('two conversations at once');
@@ -98,6 +103,6 @@ export function longCareers(shard: number) {
   }
   expect(joined).toBeGreaterThan(40);
   // the usual events must all turn up somewhere in ten careers; rare chains are allowed to miss, and events at the job have their own check in market.test.ts
-  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && !e.staff && !['burnout', 'tutor_poach'].includes(e.id) && !(e.when ?? []).some(([m]) => ['employed', 'staff', 'ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m)) && !seen.has(e.id)).map((e) => e.id);
+  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && !e.staff && !['burnout', 'tutor_poach', 'copied_seen'].includes(e.id) && !(e.when ?? []).some(([m]) => ['employed', 'staff', 'ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m)) && !seen.has(e.id)).map((e) => e.id);
   expect(missing).toEqual([]);
 }

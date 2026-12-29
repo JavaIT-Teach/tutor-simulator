@@ -44,6 +44,10 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'campaigns': return running(w).length;
     case 'ownRoom': return Number(!!w.business.lease);
     case 'standing': return standing(w, w.business.base);
+    case 'receipts': return w.law.receipts ? 1 : 0;
+    case 'registered': return w.business.registeredOn ? 1 : 0;
+    case 'debts': return w.debts.length;
+    case 'copied': return w.kit.some((k) => k.kind === 'books' && k.grade === 'used') ? 1 : 0;
     case 'thanks': return w.business.thanks;
     case 'staff': return w.staff.length;
     case 'teachers': return w.staff.filter((x) => x.role === 'teacher').length;
@@ -122,6 +126,7 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
       case 'progress': if (s) s.progress = clamp(s.progress + f.by, 0, 99); break;
       case 'standing': liftDistrict(w, w.business.base, f.by); break;
       case 'rentTimes': if (w.business.lease) w.business.lease.monthly = Math.round(w.business.lease.monthly * f.times / 10_000) * 10_000; break;
+      case 'law': if (f.receipts === false) delete w.law.receipts; if (f.receipts) w.law.receipts ??= w.date; if (f.inspect && rand(w) < f.inspect) w.scheduled.push({ id: newId(w), on: addDays(w.date, randInt(w, 10, 50)), def: 'sys:inspect', ctx: {}, causes: [{ label: 'Somebody talked about how you take money' }] }); break;
       case 'staff': { const x = staffOf(w, card); if (!x) break;
         x.mood = clamp(x.mood + (f.mood ?? 0)); x.skill = clamp(x.skill + (f.skill ?? 0), 0, 95);
         if (f.off) x.offUntil = addDays(w.date, f.off);

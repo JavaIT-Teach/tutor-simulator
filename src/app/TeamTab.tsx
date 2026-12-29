@@ -3,6 +3,7 @@ import type { Run, World } from '../engine/types';
 import { TASKS, type Role, type TaskId } from '../data/sops';
 import { num, onTask, openGroups, patternName } from '../engine/core';
 import { current, draft, pickVersion, saveSop, switchSop } from '../engine/sop';
+import { partingCost } from '../engine/office';
 import { hireBlock, hiring, letGo, lookFor, offers, payMore, roleName, trait } from '../engine/staff';
 import { daysBetween, showDate } from '../engine/dates';
 import { Figure, Icon } from './art';
@@ -43,7 +44,7 @@ export function TeamTab({ w, apply, home }: { w: World; apply: (w: World) => voi
         {p.role === 'teacher' && <ul className="list">{openGroups(w).filter((g) => g.teacher === p.id).map((g) => <li key={g.id}>{patternName(g.pattern, w.setup.lessonsPerWeek)}, {g.part}, {g.place}</li>)}</ul>}
         {p.role === 'teacher' && !openGroups(w).some((g) => g.teacher === p.id) && <p className="muted">No groups yet. Open a group in People and change its teacher, or choose them when you place a student.</p>}
         {!sure ? <div className="actions"><button onClick={() => { apply(payMore(w, p.id, 10)); setWho(undefined); }}>Pay 10% more</button><button className="quiet" onClick={() => setSure(true)}>Let them go</button></div>
-          : <><p>You pay <Money n={p.role === 'assistant' ? p.wage / 2 : p.wage * 6} /> on top of what they are owed. The rest of the team will notice.</p><div className="actions"><button className="danger" onClick={() => { apply(letGo(w, p.id)); setWho(undefined); setSure(false); }}>Let {p.name.split(' ')[0]} go</button><button className="quiet" onClick={() => setSure(false)}>Cancel</button></div></>}
+          : <><p>You pay <Money n={partingCost(w, p)} /> on top of what they are owed. The rest of the team will notice.</p><div className="actions"><button className="danger" onClick={() => { apply(letGo(w, p.id)); setWho(undefined); setSure(false); }}>Let {p.name.split(' ')[0]} go</button><button className="quiet" onClick={() => setSure(false)}>Cancel</button></div></>}
       </Sheet>}
     </main>
   );

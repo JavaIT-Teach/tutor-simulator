@@ -3,6 +3,7 @@ import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import { TASKS, type TaskId } from '../data/sops';
+import { paperCost } from './office';
 import type { Assumption, Cause, Dept, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
@@ -176,7 +177,7 @@ const OFFICE = ['late', 'absent', 'progress', 'leaving'] as const;
 export const onTask = (w: World, task: TaskId) => !!w.sops[task]?.on && w.staff.some((s) => s.role === TASKS.find((t) => t.id === task)!.role);
 /** Messages, payments and looking after your team. */
 export const adminHours = (w: World) =>
-  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + w.staff.length * num(w, 'time.perStaff');
+  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + w.staff.length * num(w, 'time.perStaff') + (isRegistered(w) && w.law.files === 'me' ? num(w, 'time.papers') : 0);
 export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
   const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
@@ -199,12 +200,13 @@ const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
 export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w) + (w.business.lease?.monthly ?? 0);
-  const tax = isRegistered(w) ? fees * num(w, 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
+  const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
   const wages = w.staff.reduce((s, x) => s + (x.role === 'assistant' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? w.job.salary : 0;
-  const living = livingNow(w);
-  return { fees, room, tax, wages, side, salary, living, business: Math.round(fees - room - tax - wages), net: Math.round(fees + side + salary - room - tax - wages - living) };
+  const living = livingNow(w), debts = w.debts.reduce((s, d) => s + Math.min(d.left, d.monthly), 0);
+  const office = (isRegistered(w) && w.law.files === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w);
+  return { fees, room, tax, wages, office, debts, side, salary, living, business: Math.round(fees - room - tax - wages - office), net: Math.round(fees + side + salary - room - tax - wages - office - debts - living) };
 }
 /** Straight-line forecast: when does cash run out if nothing changes? */
 export function cashRunsOut(w: World, jobEnds: ISODate | undefined = w.job.endsOn): ISODate | undefined {
@@ -214,7 +216,7 @@ export function cashRunsOut(w: World, jobEnds: ISODate | undefined = w.job.endsO
     const d = addDays(w.date, i);
     const salary = working(w) && (!jobEnds || d <= jobEnds) ? m.salary : 0;
     const side = w.commitments.reduce((s, x) => s + (d <= x.until ? x.weeklyPay / 7 : 0), 0);
-    c += (salary + m.fees - m.room - m.tax - m.wages - m.living) * 12 / 365 + side;
+    c += (salary + m.fees - m.room - m.tax - m.wages - m.office - m.debts - m.living) * 12 / 365 + side;
     if (c < 0) return d;
   }
   return undefined;
