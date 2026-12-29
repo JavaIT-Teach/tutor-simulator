@@ -1,0 +1,49 @@
+[
+  {"id":"time.available","group":"Time and energy","name":"Usable hours in a week","value":84,"unit":"hours","label":"guess","note":"168 hours minus 56 for sleep and 28 for meals, washing and chores."},
+  {"id":"time.restNeed","group":"Time and energy","name":"Rest needed each week","value":25,"unit":"hours","label":"guess","note":"Below this, energy falls."},
+  {"id":"time.familyNeed","group":"Time and energy","name":"Family time that keeps things steady","value":10,"unit":"hours a week","label":"guess"},
+  {"id":"time.lessonOverhead","group":"Time and energy","name":"Travel and set-up per room lesson","value":30,"unit":"minutes","label":"guess"},
+  {"id":"time.prepPerGroup","group":"Time and energy","name":"Preparation each group needs","value":2.5,"unit":"hours a week","label":"guess","note":"Falls by up to half as your own materials build up."},
+
+  {"id":"price.market","group":"Demand","name":"Typical monthly fee, small-group English","value":700000,"unit":"sum","label":"guess","note":"Replace with real prices from tutors near you."},
+  {"id":"demand.base","group":"Demand","name":"Enquiries a day with no effort","value":0.01,"unit":"a day","label":"guess"},
+  {"id":"demand.perOutreachHour","group":"Demand","name":"Extra enquiries per weekly outreach hour","value":0.006,"unit":"a day","label":"guess"},
+  {"id":"demand.perHappyStudent","group":"Demand","name":"Extra enquiries per happy student","value":0.003,"unit":"a day","label":"guess"},
+  {"id":"demand.perFollower","group":"Demand","name":"Extra enquiries per channel follower","value":0.00015,"unit":"a day","label":"guess"},
+  {"id":"demand.followersPerHour","group":"Demand","name":"Followers gained per outreach hour","value":2,"unit":"people","label":"guess"},
+  {"id":"demand.waitLoss","group":"Demand","name":"Chance a waiting person gives up","value":6,"unit":"% a week","label":"guess"},
+  {"id":"season.m1","group":"Seasons","name":"January demand","value":0.9,"unit":"x normal","label":"guess"},
+  {"id":"season.m2","group":"Seasons","name":"February demand","value":1.0,"unit":"x normal","label":"guess"},
+  {"id":"season.m3","group":"Seasons","name":"March demand","value":0.95,"unit":"x normal","label":"guess"},
+  {"id":"season.m4","group":"Seasons","name":"April demand","value":1.05,"unit":"x normal","label":"guess"},
+  {"id":"season.m5","group":"Seasons","name":"May demand","value":0.8,"unit":"x normal","label":"guess"},
+  {"id":"season.m6","group":"Seasons","name":"June demand","value":0.7,"unit":"x normal","label":"guess"},
+  {"id":"season.m7","group":"Seasons","name":"July demand","value":0.6,"unit":"x normal","label":"guess"},
+  {"id":"season.m8","group":"Seasons","name":"August demand","value":1.0,"unit":"x normal","label":"guess"},
+  {"id":"season.m9","group":"Seasons","name":"September demand","value":1.8,"unit":"x normal","label":"guess"},
+  {"id":"season.m10","group":"Seasons","name":"October demand","value":1.6,"unit":"x normal","label":"guess"},
+  {"id":"season.m11","group":"Seasons","name":"November demand","value":1.35,"unit":"x normal","label":"guess"},
+  {"id":"season.m12","group":"Seasons","name":"December demand","value":0.8,"unit":"x normal","label":"guess"},
+
+  {"id":"room.hourly","group":"Space","name":"Coworking room, whole room","value":150000,"unit":"sum an hour","label":"guess","note":"Call two or three places and replace this. It decides whether small groups earn anything."},
+  {"id":"room.billingStep","group":"Space","name":"Room time is billed in blocks of","value":30,"unit":"minutes","label":"guess"},
+  {"id":"group.max","group":"Space","name":"Most students in one group","value":8,"unit":"people","label":"guess"},
+
+  {"id":"stay.baseLeave","group":"Students","name":"Students who stop for their own reasons","value":6,"unit":"% a month","label":"guess"},
+  {"id":"stay.summerLeave","group":"Students","name":"Extra leaving in June, July and August","value":8,"unit":"% a month","label":"guess"},
+  {"id":"pay.lateShare","group":"Students","name":"Payments that arrive late","value":22,"unit":"%","label":"guess"},
+  {"id":"attend.base","group":"Students","name":"Normal attendance","value":88,"unit":"%","label":"guess"},
+
+  {"id":"tax.baseUnit","group":"Tax and registration","name":"Base calculation unit (BRV)","value":440000,"unit":"sum","label":"estimate","source":"https://buxgalter.uz/publish/doc/text189777_razmery_brv_mrot_bvip_i_mpr_v_uzbekistane","note":"In force from 1 September 2026 according to Buxgalter. Decree text not read yet."},
+  {"id":"tax.turnover","group":"Tax and registration","name":"Sole trader turnover tax","value":1,"unit":"%","label":"estimate","source":"https://www.gazeta.uz/ru/2025/08/11/business/","note":"Up to 1 billion sum a year, from press reports. Tax code not read yet."},
+  {"id":"tax.socialUnits","group":"Tax and registration","name":"Sole trader social tax","value":1,"unit":"base units a month","label":"estimate","source":"https://azma.uz/tpost/lp6xpmjyu1-kakie-nalogi-i-otcheti-sdayut-ip-v-uzbek","note":"Reported minimum."},
+  {"id":"tax.dueDay","group":"Tax and registration","name":"Taxes are paid on day","value":15,"unit":"of the next month","label":"guess"},
+  {"id":"reg.fee","group":"Tax and registration","name":"Cost to register as a sole trader","value":300000,"unit":"sum","label":"guess"},
+  {"id":"reg.days","group":"Tax and registration","name":"Time to register","value":4,"unit":"days","label":"guess"},
+
+  {"id":"job.payDay","group":"Job","name":"Salary arrives on day","value":5,"unit":"of the next month","label":"guess"},
+  {"id":"job.partTimePay","group":"Job","name":"Pay for part-time work","value":550000,"unit":"sum a week","label":"guess","note":"About 14 hours a week."},
+
+  {"id":"events.perMonth","group":"Events","name":"Life events","value":3,"unit":"a month","label":"guess"},
+  {"id":"events.costScale","group":"Events","name":"Size of event costs and income","value":1,"unit":"x","label":"guess","note":"Every amount and chance written inside an event is a guess. This scales all the amounts at once."}
+]

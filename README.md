@@ -1,1 +1,29 @@
-# tutor-simulator
+# Tutor Simulator
+
+A phone-first simulator of leaving a job to run a private English tutoring practice in Tashkent. It works offline, has no accounts and sends nothing you type anywhere.
+
+- `src/engine`: the simulation, with no interface code. Same seed and same decisions give the same story.
+- `src/data`: numbers, events and holidays, each group with a label: verified, estimate or guess.
+- `src/app`: the interface.
+- `public/world/world.json`: exchange rate and real-world news, refreshed weekly. See `docs/WEEKLY_UPDATE.md`.
+- `tests`: money, time, contract rules, saves, world updates and long automatic careers.
+
+```
+npm ci
+npm run dev     # play
+npm test        # tests
+npm run build   # build into dist/
+```
+
+## Privacy
+
+This repository is public. Never commit personal figures or exported careers (`*.tutorsave.json` is ignored). Type your own numbers on the setup screen. They stay on your device.
+
+## Stages
+
+1. Engine, time, setup, money, home, first events, currency switch, weekly world update **(done)**
+2. Students, parents, negotiation, more events
+3. Marketing, space, districts, seasons
+4. SOP builder and hiring
+5. Taxes, legal, supplies, money trouble
+6. Animation and polish

@@ -1,0 +1,138 @@
+import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric } from '../data/events';
+import type { Card, Cause, Result, Student, World } from './types';
+import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
+import { addDays, daysBetween, monthOf } from './dates';
+
+const builtIn = new Map(EVENTS.map((e) => [e.id, e]));
+export const findEvent = (w: World, id: string): EventDef | undefined => builtIn.get(id) ?? w.feed.events.find((e) => e.id === id);
+export const subjectOf = (w: World, c: Card): Student | undefined => w.students.find((s) => s.id === c.ctx.sid);
+
+export function metric(w: World, m: Metric, s?: Student): number {
+  switch (m) {
+    case 'energy': case 'health': case 'family': case 'skill': return w.me[m];
+    case 'goodwill': return w.job.goodwill;
+    case 'reputation': return w.business.reputation;
+    case 'trust': return s?.trust ?? 50;
+    case 'satisfaction': return s?.satisfaction ?? 50;
+    case 'students': return activeStudents(w).length;
+    case 'waiting': return waiting(w).length;
+    case 'roomGroups': return openGroups(w).filter((g) => g.place === 'room').length;
+    case 'onlineGroups': return openGroups(w).filter((g) => g.place === 'online').length;
+    case 'month': return monthOf(w.date);
+    case 'daysIn': return daysIn(w);
+    case 'canTeach': return Number(canTeach(w));
+    case 'canAdvertise': return Number(canAdvertise(w));
+    case 'onNotice': return Number(w.job.status === 'notice');
+    case 'employed': return Number(working(w));
+    case 'familyPlan': return w.plan.family;
+    case 'spare': return week(w).rest;
+  }
+}
+
+export const fill = (w: World, t: string, s?: Student) =>
+  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'student' ? s?.name ?? 'A student' : String(Math.round(metric(w, k as Metric, s)))));
+
+const scaled = (w: World, n: number) => Math.round((n * num(w, 'events.costScale')) / 1000) * 1000;
+const cost = (w: World, fx: Fx[]) => -fx.reduce((s, f) => (f.op === 'cash' && f.amount < 0 ? s + scaled(w, f.amount) : s), 0);
+
+/** What the player can fairly know before choosing: price, time and days lost. */
+export function choiceHint(w: World, c: EventChoice): string | undefined {
+  const bits: string[] = [];
+  const pay = cost(w, c.ok.fx);
+  if (pay) bits.push(`Costs ${money(pay)}`);
+  for (const f of c.ok.fx) {
+    if (f.op === 'off') bits.push(`${f.days} days off`);
+    if (f.op === 'commit') bits.push(`${f.hours} h a week, pays ${money(scaled(w, f.weeklyPay))} a week`);
+  }
+  if (c.hint) bits.push(c.hint);
+  if (c.chance) bits.push('Not certain');
+  return bits.join(' · ') || undefined;
+}
+export function choiceLock(w: World, c: EventChoice): string | undefined {
+  if (c.lock === 'employerStudents' && w.setup.employerStudents === 'banned') return 'Your contract does not allow this';
+  if ((c.lock === 'employerStudents' || c.lock === 'privateWork') && !canTeach(w)) return 'Your contract does not allow private work yet';
+  const pay = cost(w, c.ok.fx);
+  if (pay > 0 && pay > cash(w)) return `You need ${money(pay)}`;
+  return undefined;
+}
+
+/** Roll a chance and keep the reasons, so the player can see them afterwards. */
+export function roll(w: World, base: number, mods: { label: string; add: number }[]): { ok: boolean; causes: Cause[] } {
+  const p = clamp(base + mods.reduce((s, m) => s + m.add, 0), 0.03, 0.97);
+  const causes: Cause[] = [
+    { label: `Chance it would work: ${Math.round(p * 100)}%` },
+    { label: 'Starting chance', points: Math.round(base * 100) },
+    ...mods.filter((m) => Math.abs(m.add) >= 0.005).map((m) => ({ label: m.label, points: Math.round(m.add * 100) })),
+  ];
+  return { ok: rand(w) < p, causes };
+}
+
+export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
+  const s = subjectOf(w, card);
+  for (const f of fx) {
+    switch (f.op) {
+      case 'cash': post(w, 'event', scaled(w, f.amount), f.note, { logId }); break;
+      case 'me': w.me[f.key] = clamp(w.me[f.key] + f.by); break;
+      case 'business':
+        w.business[f.key] = f.key === 'audience' ? Math.max(0, w.business.audience + f.by) : clamp(w.business[f.key] + f.by); break;
+      case 'goodwill': w.job.goodwill = clamp(w.job.goodwill + f.by); break;
+      case 'subject':
+        if (s) { addToFactor(s, f.factor, f.satisfaction ?? 0); s.trust = clamp(s.trust + (f.trust ?? 0)); } break;
+      case 'everyone': for (const x of activeStudents(w)) addToFactor(x, f.factor, f.satisfaction); break;
+      case 'subjectPrice': if (s) s.price = Math.round((s.price * f.times) / 1000) * 1000; break;
+      case 'later':
+        w.scheduled.push({ id: newId(w), on: addDays(w.date, randInt(w, f.min, f.max)), def: f.event, ctx: { ...card.ctx }, causes: [{ label: 'An earlier decision of yours', logId }] }); break;
+      case 'enquiry':
+        w.scheduled.push({ id: newId(w), on: addDays(w.date, randInt(w, f.min, f.max)), def: 'enquiry', ctx: { trust: f.trust, source: fill(w, f.source, s) }, causes: [{ label: fill(w, f.source, s), logId }] }); break;
+      case 'off': { const until = addDays(w.date, f.days); if (!w.me.offUntil || w.me.offUntil < until) w.me.offUntil = until; break; }
+      case 'commit': w.commitments.push({ id: newId(w), label: f.label, hours: f.hours, until: addDays(w.date, f.days), weeklyPay: scaled(w, f.weeklyPay) }); break;
+      case 'salary': w.job.salary = Math.round((w.job.salary * f.times) / 1000) * 1000; break;
+      case 'cancelNotice': if (w.job.status === 'notice') { w.job = { status: 'employed', salary: w.job.salary, goodwill: w.job.goodwill }; } break;
+      case 'shortenNotice':
+        if (w.job.endsOn) w.job.endsOn = addDays(w.date, Math.max(3, Math.round(daysBetween(w.date, w.job.endsOn) * f.times))); break;
+      case 'roomDiscount': w.business.roomDiscount = { share: f.share, until: addDays(w.date, f.days) }; break;
+      case 'loan': w.loan += f.amount; post(w, 'loan', f.amount, 'Borrowed from family', { logId }); break;
+    }
+  }
+}
+
+export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: string): Result {
+  const c = def.choices.find((x) => x.id === choiceId);
+  if (!c) throw new Error(`No choice ${choiceId} in ${def.id}`);
+  const s = subjectOf(w, card);
+  let out = c.ok, causes: Cause[] = [...card.causes];
+  if (c.chance) {
+    const r = roll(w, c.chance.base, c.chance.mods.map((m) => ({ label: m.label, add: (metric(w, m.metric, s) - m.from) * m.per })));
+    if (!r.ok && c.fail) out = c.fail;
+    causes = [...causes, ...r.causes];
+  }
+  const title = fill(w, def.title, s), text = fill(w, out.text, s);
+  const e = log(w, def.dept, title, { detail: `You chose: ${fill(w, c.label, s)}. ${text}`, causes, major: def.major, tone: out.tone });
+  applyFx(w, out.fx, card, e.id);
+  return { title: fill(w, c.label, s), text, causes, tone: out.tone };
+}
+
+/** Pick one random event whose conditions match the world right now. */
+export function drawEvent(w: World): Card | undefined {
+  const options: { def: EventDef; s?: Student }[] = [];
+  let total = 0;
+  for (const def of [...EVENTS, ...w.feed.events]) {
+    if (def.followUp || def.weight <= 0) continue;
+    const last = w.seen[def.id];
+    if (last && (def.once || daysBetween(last, w.date) < (def.cooldown ?? 120))) continue;
+    if (!(def.when ?? []).every(([m, op, n]) => (op === '>=' ? metric(w, m) >= n : metric(w, m) <= n))) continue;
+    let s: Student | undefined;
+    if (def.subject) {
+      const pool = activeStudents(w).filter((x) =>
+        def.subject === 'any' || (def.subject === 'happy' ? x.satisfaction >= 72 : x.satisfaction <= 52));
+      if (!pool.length) continue;
+      s = pick(w, pool);
+    }
+    options.push({ def, s });
+    total += def.weight;
+  }
+  if (!options.length) return undefined;
+  let r = rand(w) * total;
+  const hit = options.find((o) => (r -= o.def.weight) < 0) ?? options[options.length - 1]!;
+  return { id: newId(w), def: hit.def.id, date: w.date, ctx: hit.s ? { sid: hit.s.id } : {}, causes: [{ label: fill(w, hit.def.why, hit.s) }] };
+}

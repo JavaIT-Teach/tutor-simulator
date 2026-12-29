@@ -1,0 +1,5 @@
+node_modules
+dist
+*.local
+# exported careers can hold private figures; never commit them
+*.tutorsave.json

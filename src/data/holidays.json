@@ -1,0 +1,19 @@
+{
+  "label": "estimate",
+  "note": "Fixed public holidays from general knowledge, not yet checked against the Labour Code. Hayit dates are predicted and can move by a day.",
+  "fixed": [
+    {"md":"01-01","name":"New Year"},
+    {"md":"03-08","name":"Women's Day"},
+    {"md":"03-21","name":"Navruz"},
+    {"md":"05-09","name":"Day of Remembrance"},
+    {"md":"09-01","name":"Independence Day"},
+    {"md":"10-01","name":"Teachers' Day"},
+    {"md":"12-08","name":"Constitution Day"}
+  ],
+  "moving": [
+    {"date":"2027-03-10","name":"Ramazan Hayit"},
+    {"date":"2027-05-17","name":"Qurbon Hayit"},
+    {"date":"2028-02-27","name":"Ramazan Hayit"},
+    {"date":"2028-05-05","name":"Qurbon Hayit"}
+  ]
+}

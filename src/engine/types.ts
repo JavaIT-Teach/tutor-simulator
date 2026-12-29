@@ -1,0 +1,102 @@
+import type { EventDef } from '../data/events';
+
+export type ISODate = string; // YYYY-MM-DD
+export type Label = 'verified' | 'estimate' | 'guess';
+export type Part = 'morning' | 'afternoon' | 'evening';
+export type Pattern = 'A' | 'B'; // A: Mon/Wed/Fri, B: Tue/Thu/Sat
+export type PrivateWork = 'allowed' | 'noPaidWork' | 'noWorkNoAds';
+export type StudentsRule = 'allowed' | 'banned';
+
+export interface Assumption {
+  id: string; group: string; name: string; value: number; unit: string;
+  label: Label; source?: string; note?: string;
+}
+
+/** Everything personal lives here. It is typed in by the player and stays on their device. */
+export interface Setup {
+  name: string;
+  startDate: ISODate;
+  yearsTeaching: number;
+  monthlyExpenses: number;
+  savings: number;
+  hasJob: boolean;
+  salary: number;
+  jobHours: number;
+  busyParts: Part[];
+  noticeAmount: number;
+  noticeUnit: 'days' | 'months';
+  privateWork: PrivateWork;
+  employerStudents: StudentsRule;
+  price: number;
+  lessonMinutes: number;
+  lessonsPerWeek: 2 | 3;
+}
+
+export interface Cause { label: string; points?: number; logId?: number }
+export type Dept = 'job' | 'students' | 'money' | 'life' | 'market' | 'legal' | 'teaching' | 'space';
+
+export interface LogEntry {
+  id: number; date: ISODate; dept: Dept; title: string; detail?: string;
+  causes: Cause[]; major?: boolean; tone?: 'good' | 'bad';
+}
+
+export type MoneyCategory =
+  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'event' | 'loan' | 'correction';
+
+export interface LedgerEntry {
+  id: number; date: ISODate; category: MoneyCategory; amount: number; // whole sum; minus = money out
+  note: string; dueOn: ISODate; paidOn?: ISODate; void?: boolean; studentId?: number; logId?: number;
+}
+
+export interface Student {
+  id: number; name: string; adult: boolean; goal: string; level: 1 | 2 | 3;
+  part: Part; status: 'lead' | 'waiting' | 'active' | 'paused' | 'left';
+  // hidden from the player
+  budget: number; onlineOk: boolean; reliability: number;
+  trust: number; satisfaction: number;
+  price: number; groupId?: number; joinedOn?: ISODate; nextFeeOn?: ISODate; feeCount: number; waitingSince?: ISODate;
+  source: string; factors: Record<string, number>; attended: number; missed: number;
+}
+
+export interface Group {
+  id: number; pattern: Pattern; part: Part; place: 'room' | 'online';
+  openedOn: ISODate; closedOn?: ISODate; roomOwed: number; lessons: number; lastQuality?: number;
+}
+
+export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }
+
+export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
+export interface ChoiceView { id: string; label: string; hint?: string; locked?: string }
+export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; stats?: [string, string][] }
+export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
+
+export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
+
+export interface World {
+  schema: 1;
+  seed: number; rng: number; nextId: number;
+  date: ISODate;
+  setup: Setup;
+  /** The player's own figures. World updates never touch these. */
+  overrides: Record<string, number>;
+  /** Figures and events from the weekly world update, copied in so the save works offline. */
+  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[] };
+  me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
+  plan: { prep: number; outreach: number; family: number };
+  job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };
+  business: {
+    price: number; reputation: number; audience: number; curriculum: number;
+    registeredOn?: ISODate; registerDoneOn?: ISODate;
+    roomDiscount?: { share: number; until: ISODate };
+  };
+  frugal: boolean;
+  loan: number;
+  students: Student[];
+  groups: Group[];
+  commitments: Commitment[];
+  ledger: LedgerEntry[];
+  inbox: Card[];
+  scheduled: Scheduled[];
+  seen: Record<string, ISODate>;
+  log: LogEntry[];
+}

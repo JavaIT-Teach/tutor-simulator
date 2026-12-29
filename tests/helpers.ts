@@ -1,0 +1,59 @@
+import { expect } from 'vitest';
+import { addDays } from '../src/engine/dates';
+import { activeStudents, canTeach, cash, openGroups, rand } from '../src/engine/core';
+import { decide, giveNotice, register, setPlan, viewCard } from '../src/engine/cards';
+import { EVENTS } from '../src/data/events';
+import type { Setup, World } from '../src/engine/types';
+import { newWorld, runToNext } from '../src/engine/sim';
+export const SETUP: Setup = {
+  name: '', startDate: '2027-01-01', yearsTeaching: 3, monthlyExpenses: 5_000_001, savings: 8_000_000, hasJob: true, salary: 6_000_000, jobHours: 40,
+  busyParts: ['morning', 'afternoon'], noticeAmount: 14, noticeUnit: 'days', privateWork: 'noPaidWork', employerStudents: 'banned', price: 700_000, lessonMinutes: 90, lessonsPerWeek: 3,
+};
+export const world = (o: Partial<Setup> = {}, seed = 7): World => newWorld({ ...SETUP, ...o }, seed);
+
+/** Play by picking a random open choice, using a random source separate from the game's own. */
+export function autoplay(w: World, days: number, seed: number, check?: (w: World) => void): World {
+  const r = { rng: seed } as World;
+  const end = addDays(w.date, days);
+  let guard = 0;
+  while (w.date < end) {
+    if (++guard > days * 20) throw new Error('stuck');
+    if (w.inbox.length) {
+      const c = w.inbox[0]!;
+      const open = viewCard(w, c).choices.filter((x) => !x.locked);
+      expect(open.length, `dead end in ${c.def}`).toBeGreaterThan(0);
+      w = decide(w, c.id, open[Math.floor(rand(r) * open.length)]!.id).world;
+    } else {
+      if (w.job.status === 'employed' && rand(r) < 0.05) w = giveNotice(w);
+      if (!w.business.registeredOn && rand(r) < 0.1) w = register(w);
+      if (rand(r) < 0.05) w = setPlan(w, { prep: Math.floor(rand(r) * 15), outreach: Math.floor(rand(r) * 15), family: Math.floor(rand(r) * 15) });
+      w = runToNext(w);
+    }
+    check?.(w);
+  }
+  return w;
+}
+
+
+/** Ten three-year careers in different conditions, checked after every step. */
+export function longCareers(shard: number) {
+  const seen = new Set<string>(); let joined = 0;
+  for (let i = shard * 10; i < shard * 10 + 10; i++) {
+    let checked = 0;
+    const w = autoplay(world({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97), 1100, i, (x) => {
+      for (const v of [x.me.energy, x.me.health, x.me.family, x.business.reputation, x.business.curriculum]) if (!(v >= 0 && v <= 100)) throw new Error(`out of range: ${v}`);
+      if (!Number.isInteger(cash(x))) throw new Error('cash is not whole');
+      for (; checked < x.ledger.length; checked++) if (!Number.isInteger(x.ledger[checked]!.amount)) throw new Error('not whole sum');
+      if (!canTeach(x) && activeStudents(x).length) throw new Error('taught against the contract');
+      const slots = openGroups(x).map((g) => g.pattern + g.part);
+      if (new Set(slots).size !== slots.length) throw new Error('double booking');
+    });
+    Object.keys(w.seen).forEach((k) => seen.add(k));
+    joined += w.log.filter((l) => l.title.endsWith(' joined')).length;
+    expect(w.log.filter((l) => l.major && l.title.endsWith(' left')).every((l) => l.causes.length > 0)).toBe(true);
+  }
+  expect(joined).toBeGreaterThan(40);
+  // the usual events must all turn up somewhere in ten careers; rare chains are allowed to miss
+  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 8 && e.id !== 'burnout' && !seen.has(e.id)).map((e) => e.id);
+  expect(missing).toEqual([]);
+}

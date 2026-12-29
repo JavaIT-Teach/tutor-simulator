@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "updatedOn": "2026-12-29",
+  "rate": {
+    "uzsPerUsd": 12253.71,
+    "date": "2026-12-29",
+    "label": "estimate",
+    "source": "https://uz.kursiv.media/2026-12-28/kurs-dollara-na-29-dekabrya/",
+    "note": "Central Bank of Uzbekistan official rate, as reported by the press. The bank's own site refuses automated reading, so this is not checked at the source."
+  },
+  "assumptions": [],
+  "events": [],
+  "changelog": [
+    {
+      "date": "2026-09-01",
+      "title": "The base calculation unit rose to {m:440000}",
+      "body": "It was {m:412000} before 1 September 2026. A sole trader's monthly social tax is reported to follow it.",
+      "effect": "Social tax in the game uses {m:440000} a month.",
+      "label": "estimate",
+      "source": "https://buxgalter.uz/publish/doc/text189777_razmery_brv_mrot_bvip_i_mpr_v_uzbekistane"
+    },
+    {
+      "date": "2026-01-01",
+      "title": "Tutoring left the self-employed list",
+      "body": "Press reports say tutors can no longer work under simple self-employed status and need to register as a sole trader or a company.",
+      "effect": "The game asks you to register as a sole trader before you take paying students.",
+      "label": "estimate",
+      "source": "https://fergana.agency/news/137180/"
+    }
+  ]
+}

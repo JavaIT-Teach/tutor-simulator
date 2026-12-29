@@ -1,0 +1,182 @@
+import assumptionsJson from '../data/assumptions.json';
+import holidaysJson from '../data/holidays.json';
+import type { Assumption, Cause, Dept, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
+import { addDays, daysBetween, weekday } from './dates';
+
+export const ASSUMPTIONS = assumptionsJson as Assumption[];
+const defaults = new Map(ASSUMPTIONS.map((a) => [a.id, a.value]));
+
+/** Read one tunable number: the player's own figure first, then the weekly update, then the default. */
+export function num(w: Pick<World, 'overrides' | 'feed'>, id: string): number {
+  const d = defaults.get(id);
+  if (d === undefined) throw new Error(`Unknown assumption: ${id}`);
+  return w.overrides[id] ?? w.feed.values[id] ?? d;
+}
+
+// ---- random numbers (mulberry32; the state is saved, so runs can be replayed) ----
+export function rand(w: World): number {
+  w.rng = (w.rng + 0x6d2b79f5) >>> 0;
+  let t = w.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export const chance = (w: World, p: number) => rand(w) < p;
+export const randInt = (w: World, a: number, b: number) => a + Math.floor(rand(w) * (b - a + 1));
+export const pick = <T,>(w: World, xs: readonly T[]): T => xs[Math.floor(rand(w) * xs.length)];
+export const clamp = (x: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
+export const newId = (w: World) => w.nextId++;
+
+/**
+ * A copy that is safe to change. History entries, paid ledger lines and feed events are never
+ * edited after they are written, so those are shared instead of copied. This keeps long careers fast.
+ */
+export function clone(w: World): World {
+  const { log: l, ledger, feed, ...rest } = w;
+  return { ...structuredClone(rest), feed, log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
+}
+
+// ---- history ----
+export function log(w: World, dept: Dept, title: string, o: { detail?: string; causes?: Cause[]; major?: boolean; tone?: 'good' | 'bad' } = {}): LogEntry {
+  const e: LogEntry = { id: newId(w), date: w.date, dept, title, causes: o.causes ?? [], detail: o.detail, major: o.major, tone: o.tone };
+  w.log.push(e);
+  return e;
+}
+
+// ---- money: whole sum only ----
+export function post(w: World, category: MoneyCategory, amount: number, note: string, o: Partial<LedgerEntry> = {}): LedgerEntry {
+  const e: LedgerEntry = { id: newId(w), date: w.date, category, amount: Math.round(amount), note, dueOn: w.date, paidOn: w.date, ...o };
+  w.ledger.push(e);
+  return e;
+}
+/** Record money that is owed but has not arrived. */
+export function owe(w: World, category: MoneyCategory, amount: number, note: string, o: Partial<LedgerEntry> = {}): LedgerEntry {
+  const e = post(w, category, amount, note, o);
+  delete e.paidOn;
+  return e;
+}
+export const cash = (w: World) => w.ledger.reduce((s, e) => (e.paidOn && !e.void ? s + e.amount : s), 0);
+export const unpaid = (w: World) => w.ledger.filter((e) => !e.paidOn && !e.void);
+
+/** Totals of money that really moved between two dates, inclusive. */
+export function totals(w: World, from: ISODate, to: ISODate) {
+  const by: Partial<Record<MoneyCategory, number>> = {};
+  let income = 0, spent = 0;
+  for (const e of w.ledger) {
+    if (!e.paidOn || e.void || e.paidOn < from || e.paidOn > to) continue;
+    if (e.category === 'opening' || e.category === 'correction') continue;
+    by[e.category] = (by[e.category] ?? 0) + e.amount;
+    if (e.category === 'loan') continue; // borrowing is not income
+    if (e.amount > 0) income += e.amount; else spent -= e.amount;
+  }
+  return { income, spent, net: income - spent, by };
+}
+
+// ---- calendar ----
+export function holiday(d: ISODate): string | undefined {
+  return holidaysJson.fixed.find((h) => h.md === d.slice(5))?.name ?? holidaysJson.moving.find((h) => h.date === d)?.name;
+}
+export function lessonDays(pattern: Pattern, perWeek: number): number[] {
+  const all = pattern === 'A' ? [1, 3, 5] : [2, 4, 6];
+  return perWeek >= 3 ? all : all.slice(0, 2);
+}
+export const patternName = (p: Pattern, perWeek: number) =>
+  lessonDays(p, perWeek).map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
+export const PARTS: Part[] = ['morning', 'afternoon', 'evening'];
+
+// ---- standing facts about the world ----
+export const working = (w: World) => w.job.status !== 'left';
+export const canTeach = (w: World) => !working(w) || w.setup.privateWork === 'allowed';
+export const canAdvertise = (w: World) => !working(w) || w.setup.privateWork !== 'noWorkNoAds';
+export const isRegistered = (w: World) => !!w.business.registeredOn;
+export const activeStudents = (w: World) => w.students.filter((s) => s.status === 'active');
+export const waiting = (w: World) => w.students.filter((s) => s.status === 'waiting');
+export const openGroups = (w: World) => w.groups.filter((g) => !g.closedOn);
+export const membersOf = (w: World, gid: number) => w.students.filter((s) => s.groupId === gid && (s.status === 'active' || s.status === 'paused'));
+export const partBusy = (w: World, part: Part) => working(w) && w.setup.busyParts.includes(part);
+export const isOff = (w: World) => !!w.me.offUntil && w.date <= w.me.offUntil;
+
+export function freePattern(w: World, part: Part): Pattern | undefined {
+  if (partBusy(w, part)) return undefined;
+  return (['A', 'B'] as Pattern[]).find((p) => !openGroups(w).some((g) => g.part === part && g.pattern === p));
+}
+
+/** Cost of one lesson in a rented room, after rounding up to the billing block. */
+export function roomCostPerLesson(w: World): number {
+  const step = num(w, 'room.billingStep');
+  const minutes = Math.ceil(w.setup.lessonMinutes / step) * step;
+  const d = w.business.roomDiscount;
+  const off = d && w.date <= d.until ? d.share : 0;
+  return Math.round((minutes / 60) * num(w, 'room.hourly') * (1 - off));
+}
+export const roomCostPerMonth = (w: World) => Math.round(roomCostPerLesson(w) * w.setup.lessonsPerWeek * 52 / 12);
+
+// ---- the week ----
+export function lessonHours(w: World): number {
+  return openGroups(w).reduce((h, g) =>
+    h + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60, 0);
+}
+export function week(w: World) {
+  const job = working(w) ? w.setup.jobHours : 0;
+  const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
+  const lessons = lessonHours(w);
+  const { prep, outreach, family } = w.plan;
+  const rest = num(w, 'time.available') - job - extra - lessons - prep - outreach - family;
+  return { job, extra, lessons, prep, outreach, family, rest };
+}
+export function prepNeeded(w: World): number {
+  return openGroups(w).length * num(w, 'time.prepPerGroup') * (1 - w.business.curriculum / 200);
+}
+export function nextWeekday(d: ISODate, wd: number): ISODate {
+  let x = addDays(d, 1);
+  while (weekday(x) !== wd) x = addDays(x, 1);
+  return x;
+}
+
+// ---- outlook ----
+const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
+export function monthlyPicture(w: World) {
+  const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
+  const room = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w);
+  const tax = isRegistered(w) ? fees * num(w, 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
+  const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
+  const salary = working(w) ? w.job.salary : 0;
+  const living = livingNow(w);
+  return { fees, room, tax, side, salary, living, business: Math.round(fees - room - tax), net: Math.round(fees + side + salary - room - tax - living) };
+}
+/** Straight-line forecast: when does cash run out if nothing changes? */
+export function cashRunsOut(w: World, jobEnds: ISODate | undefined = w.job.endsOn): ISODate | undefined {
+  const m = monthlyPicture(w);
+  let c = cash(w);
+  for (let i = 1; i <= 730; i++) {
+    const d = addDays(w.date, i);
+    const salary = working(w) && (!jobEnds || d <= jobEnds) ? m.salary : 0;
+    const side = w.commitments.reduce((s, x) => s + (d <= x.until ? x.weeklyPay / 7 : 0), 0);
+    c += (salary + m.fees - m.room - m.tax - m.living) * 12 / 365 + side;
+    if (c < 0) return d;
+  }
+  return undefined;
+}
+export const monthsUntil = (w: World, d: ISODate) => daysBetween(w.date, d) / 30.4;
+
+/**
+ * Money inside any text is stored as a marked amount in sum, for example ⟦700000⟧.
+ * The interface turns it into sum or dollars when it is shown, so old history switches too.
+ */
+export const money = (n: number) => `⟦${Math.round(n)}⟧`;
+
+/** Change satisfaction and remember why, so a later decision to leave can be explained. */
+export function addToFactor(s: { satisfaction: number; factors: Record<string, number> }, factor: string, points: number) {
+  if (!points) return;
+  const before = s.satisfaction;
+  s.satisfaction = clamp(before + points);
+  s.factors[factor] = (s.factors[factor] ?? 0) + (s.satisfaction - before);
+}
+export function factorCauses(s: { factors: Record<string, number> }, sign: 1 | -1, n = 3): Cause[] {
+  return Object.entries(s.factors)
+    .filter(([, v]) => v * sign >= 0.5)
+    .sort((a, b) => (b[1] - a[1]) * sign)
+    .slice(0, n)
+    .map(([label, v]) => ({ label, points: Math.round(v) }));
+}
+export const daysIn = (w: World) => daysBetween(w.setup.startDate, w.date);

@@ -1,0 +1,39 @@
+// Guard for the weekly world update. Compares the working tree with origin/main and says
+// whether the change may go straight to main. Exit 0: allowed. Exit 1: wait for the owner.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+const FILE = 'public/world/world.json';
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8' });
+const why = [];
+
+const changed = new Set([
+  ...git('diff', '--name-only', 'origin/main').split('\n'),
+  ...git('ls-files', '--others', '--exclude-standard').split('\n'),
+].filter(Boolean));
+for (const f of changed) if (f !== FILE) why.push(`${f} changed. The weekly run may only edit ${FILE}.`);
+
+const raw = readFileSync(FILE, 'utf8');
+const now = JSON.parse(raw), old = JSON.parse(git('show', `origin/main:${FILE}`));
+const base = new Map(JSON.parse(readFileSync('src/data/assumptions.json', 'utf8')).map((a) => [a.id, a.value]));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const values = (d) => new Map(d.assumptions.map((a) => [a.id, a]));
+const a = values(now), b = values(old);
+for (const id of new Set([...a.keys(), ...b.keys()])) {
+  if (same(a.get(id), b.get(id))) continue;
+  if (/^(tax|reg)\./.test(id)) why.push(`${id} is a tax or legal rule.`);
+  const from = b.get(id)?.value ?? base.get(id), to = a.get(id)?.value ?? base.get(id);
+  if (from && Math.abs(to / from - 1) > 0.5) why.push(`${id} moves from ${from} to ${to}, more than half.`);
+}
+const events = (d) => new Map(d.events.map((e) => [e.id, e]));
+const e = events(now), f = events(old);
+for (const id of new Set([...e.keys(), ...f.keys()])) {
+  if (!same(e.get(id), f.get(id)) && [e.get(id), f.get(id)].some((x) => x?.dept === 'legal')) why.push(`Event ${id} is about law.`);
+}
+if (Math.abs(now.rate.uzsPerUsd / old.rate.uzsPerUsd - 1) > 0.15) why.push(`The rate moved from ${old.rate.uzsPerUsd} to ${now.rate.uzsPerUsd}. Check it.`);
+if (now.updatedOn < old.updatedOn) why.push('updatedOn went backwards.');
+if (/[\w.+-]+@[\w-]+\.\w+|\+998[\d\s-]{7,}/.test(raw)) why.push('The file holds an email address or phone number.');
+
+if (why.length) { console.log('WAIT FOR APPROVAL\n- ' + why.join('\n- ')); process.exit(1); }
+console.log(changed.size ? 'OK: this update may be merged.' : 'OK: nothing changed.');
