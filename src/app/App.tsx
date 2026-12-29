@@ -105,7 +105,7 @@ export function App() {
   return (
     <Cur.Provider value={{ cur: prefs.cur, rate }}>
       <header className="bar">
-        <div><b className="num">{showDate(w.date, true)}</b><span>{showWeekday(w.date)}</span></div>
+        <div><b className="num">{showDate(w.date, true)}</b><span>{showWeekday(w.date).slice(0, 3)}</span></div>
         <button className="cur" onClick={() => savePrefs({ ...prefs, cur: prefs.cur === 'UZS' ? 'USD' : 'UZS' })} aria-label={`Money is shown in ${prefs.cur === 'UZS' ? 'sum' : 'dollars'}. Tap to switch.`}><i aria-hidden className={prefs.cur === 'UZS' ? 'on' : ''}>sum</i><i aria-hidden className={prefs.cur === 'USD' ? 'on' : ''}>$</i></button>
         <button className="menu" aria-label="More" aria-current={tab === 'more' ? 'page' : undefined} disabled={running} onClick={() => { setPage('more'); go('more'); }}><Icon name="more" />{prefs.seenNews < newest && <i className="pip" />}</button>
         <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} sum · Central Bank, {showDate(rate.date, true)}{data.rate.label !== 'verified' && ' (press)'}</p>
