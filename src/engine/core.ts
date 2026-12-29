@@ -86,8 +86,8 @@ export const PARTS: Part[] = ['morning', 'afternoon', 'evening'];
 
 // ---- standing facts about the world ----
 export const working = (w: World) => w.job.status !== 'left';
-export const canTeach = (w: World) => !working(w) || w.setup.privateWork === 'allowed';
-export const canAdvertise = (w: World) => !working(w) || w.setup.privateWork !== 'noWorkNoAds';
+export const canTeach = (w: World) => !working(w) || w.setup.privateWork === 'allowed' || !!w.permitOn;
+export const canAdvertise = (w: World) => !working(w) || w.setup.privateWork !== 'noWorkNoAds' || !!w.permitOn;
 export const isRegistered = (w: World) => !!w.business.registeredOn;
 export const activeStudents = (w: World) => w.students.filter((s) => s.status === 'active');
 export const waiting = (w: World) => w.students.filter((s) => s.status === 'waiting');

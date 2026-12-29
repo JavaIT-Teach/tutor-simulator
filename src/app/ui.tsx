@@ -57,7 +57,7 @@ export function Causes({ list }: { list: Cause[] }) {
 }
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => { ref.current?.showModal(); ref.current?.scrollTo(0, 0); }, []);
   return (
     <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
       <div className="sheet-in">{children}</div>

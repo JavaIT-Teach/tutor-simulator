@@ -32,6 +32,12 @@
   {"id":"stay.baseLeave","group":"Students","name":"Students who stop for their own reasons","value":6,"unit":"% a month","label":"guess"},
   {"id":"stay.summerLeave","group":"Students","name":"Extra leaving in June, July and August","value":8,"unit":"% a month","label":"guess"},
   {"id":"pay.lateShare","group":"Students","name":"Payments that arrive late","value":22,"unit":"%","label":"guess"},
+  {"id":"progress.perLesson","group":"Students","name":"Progress from one good lesson","value":1.1,"unit":"% of their goal","label":"guess","note":"At three lessons a week, a goal takes about eight or nine months."},
+  {"id":"talk.ease","group":"Talks","name":"Extra willingness in every talk","value":0,"unit":"points","label":"guess","note":"Raise it if people in the game are harder to persuade than in real life. How each person reacts is a guess too."},
+  {"id":"talk.meetGap","group":"Talks","name":"Days a contact needs between meetings","value":35,"unit":"days","label":"guess"},
+  {"id":"deal.schoolRate","group":"Talks","name":"Extra enquiries when a school recommends you","value":0.03,"unit":"a day","label":"guess"},
+  {"id":"deal.tutorRate","group":"Talks","name":"Extra enquiries from a tutor who sends you students","value":0.012,"unit":"a day","label":"guess"},
+  {"id":"deal.companyPay","group":"Talks","name":"Pay for teaching a company's staff","value":1100000,"unit":"sum a week","label":"guess","note":"About 6 hours a week for four months."},
   {"id":"attend.base","group":"Students","name":"Normal attendance","value":88,"unit":"%","label":"guess"},
 
   {"id":"tax.baseUnit","group":"Tax and registration","name":"Base calculation unit (BRV)","value":440000,"unit":"sum","label":"estimate","source":"https://buxgalter.uz/publish/doc/text189777_razmery_brv_mrot_bvip_i_mpr_v_uzbekistane","note":"In force from 1 September 2026 according to Buxgalter. Decree text not read yet."},

@@ -15,7 +15,7 @@ export interface WorldData {
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
-const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare'];
+const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit'];
 const DEPTS = ['job', 'students', 'money', 'life', 'market', 'legal', 'teaching', 'space'];
 const builtIn = new Set(EVENTS.map((e) => e.id));
 
@@ -48,6 +48,9 @@ function checkFx(f: Fx, what: string, ids: Set<string>, hasSubject: boolean) {
     case 'cancelNotice': break;
     case 'shortenNotice': within(f.times, 0.1, 1, at); break;
     case 'roomDiscount': within(f.share, 0.01, 0.6, at); whole(f.days, 1, 365, at); break;
+    case 'remember': need(hasSubject, `${at} needs an event with a subject`); text(f.text, at, 80); within(f.weight, -15, 12, at); break;
+    case 'progress': need(hasSubject, `${at} needs an event with a subject`); within(f.by, -15, 15, at); break;
+    case 'contact': need(['school', 'company', 'landlord', 'employer', 'tutor'].includes(f.kind), at); within(f.stance, -25, 25, at); break;
     default: throw new Bad(`World data: ${what} uses an effect the engine does not have`);
   }
 }
@@ -62,7 +65,8 @@ function checkEvent(e: EventDef & Sourced, ids: Set<string>) {
   if (e.quote !== undefined) text(e.quote, `${at} quote`, 120);
   within(e.weight, e.followUp ? 0 : 1, 60, `${at} weight`);
   if (e.cooldown !== undefined) whole(e.cooldown, 30, 2000, `${at} cooldown`);
-  need(e.subject === undefined || ['any', 'happy', 'unhappy'].includes(e.subject), `${at} subject`);
+  need(e.subject === undefined || ['any', 'happy', 'unhappy', 'pupil', 'adult'].includes(e.subject), `${at} subject`);
+  need(e.priority === undefined || (e.subject && ['results', 'price', 'care', 'status'].includes(e.priority)), `${at} priority`);
   for (const c of e.when ?? []) need(Array.isArray(c) && METRICS.includes(c[0]) && ['>=', '<='].includes(c[1]) && Number.isFinite(c[2]), `${at} has a condition the engine cannot read`);
   need(Array.isArray(e.choices) && e.choices.length >= 2 && e.choices.length <= 4, `${at} needs 2 to 4 choices`);
   need(new Set(e.choices.map((c) => c.id)).size === e.choices.length, `${at} repeats a choice id`);

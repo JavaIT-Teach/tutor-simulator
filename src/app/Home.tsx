@@ -20,7 +20,8 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
       {count > 1 && <p className="muted small">1 of {count} things</p>}
       <h2><T>{v.title}</T></h2>
       {v.quote && <blockquote><T>{`“${v.quote}”`}</T></blockquote>}
-      <p><T>{v.body}</T></p>
+      {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
+      <p className={v.lines ? 'muted' : ''}><T>{v.body}</T></p>
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
         {v.choices.map((c) => (

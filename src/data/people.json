@@ -1,6 +1,9 @@
 {
   "note": "Fictional people. First names are common in Tashkent; quotes are written for the game.",
   "names": ["Dilnoza","Aziz","Madina","Sardor","Kamola","Jasur","Nigora","Bekzod","Shahnoza","Timur","Malika","Otabek","Sevara","Rustam","Gulnora","Farrux","Laylo","Sherzod","Zarina","Umid","Feruza","Doniyor","Nilufar","Anvar","Kamila","Islom","Yulduz","Artyom","Barno","Akmal","Ziyoda","Ravshan","Alina","Shoxrux","Munisa","Diyor"],
+  "mothers": ["Gulbahor","Dildora","Nargiza","Mavluda","Saodat","Lola","Rano","Iroda","Matluba","Oksana"],
+  "fathers": ["Botir","Shuhrat","Rustam aka","Alisher","Dilshod","Murod","Kamol","Ulugbek","Sergey","Nodir"],
+  "contacts": ["Muhabbat Karimova","Oybek Tursunov","Larisa Kim","Jahongir Saidov","Nodira Yusupova","Bahrom Aliyev","Elena Pak","Husan Rahimov"],
   "goals": ["an IELTS exam","school grades","a job interview","moving abroad","everyday speaking","university entrance"],
   "tight": ["Is there anything cheaper?","My cousin pays half of that.","We already pay for maths too."],
   "normal": ["What exactly is included?","How big are the groups?","How soon will I see progress?"],

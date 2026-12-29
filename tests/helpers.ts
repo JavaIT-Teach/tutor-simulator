@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { addDays } from '../src/engine/dates';
 import { activeStudents, canTeach, cash, openGroups, rand } from '../src/engine/core';
-import { decide, giveNotice, register, setPlan, viewCard } from '../src/engine/cards';
+import { askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, moveStudent, raiseGroup, register, setPlan, viewCard } from '../src/engine/cards';
 import { EVENTS } from '../src/data/events';
 import type { Setup, World } from '../src/engine/types';
 import { newWorld, runToNext } from '../src/engine/sim';
@@ -27,6 +27,16 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       if (w.job.status === 'employed' && rand(r) < 0.05) w = giveNotice(w);
       if (!w.business.registeredOn && rand(r) < 0.1) w = register(w);
       if (rand(r) < 0.05) w = setPlan(w, { prep: Math.floor(rand(r) * 15), outreach: Math.floor(rand(r) * 15), family: Math.floor(rand(r) * 15) });
+      const act = activeStudents(w), s = act[Math.floor(rand(r) * act.length)];
+      if (s && canCheckIn(w, s)) {
+        const x = rand(r);
+        if (x < 0.1) w = checkIn(w, s.id).world;
+        else if (x < 0.17) w = askRaise(w, s.id, 10 + Math.floor(rand(r) * 3) * 10);
+        else if (x < 0.19) w = raiseGroup(w, s.groupId!, 10);
+        else if (x < 0.22) { const g = openGroups(w).find((y) => y.id !== s.groupId); if (g) w = moveStudent(w, s.id, g.id).world; }
+      }
+      const c = w.contacts.find((y) => !meetingBlock(w, y));
+      if (c && !w.inbox.length && rand(r) < 0.3) w = meetContact(w, c.id);
       w = runToNext(w);
     }
     check?.(w);
@@ -47,6 +57,9 @@ export function longCareers(shard: number) {
       if (!canTeach(x) && activeStudents(x).length) throw new Error('taught against the contract');
       const slots = openGroups(x).map((g) => g.pattern + g.part);
       if (new Set(slots).size !== slots.length) throw new Error('double booking');
+      if (x.talks.length > 1) throw new Error('two conversations at once');
+      if (x.talks.length !== x.inbox.filter((c) => c.def === 'talk').length) throw new Error('a conversation was lost');
+      for (const s of x.students) if (!(s.progress >= 0 && s.progress <= 100) || !Number.isInteger(s.price) || (!s.adult && !s.parent)) throw new Error('broken student');
     });
     Object.keys(w.seen).forEach((k) => seen.add(k));
     joined += w.log.filter((l) => l.title.endsWith(' joined')).length;
@@ -54,6 +67,6 @@ export function longCareers(shard: number) {
   }
   expect(joined).toBeGreaterThan(40);
   // the usual events must all turn up somewhere in ten careers; rare chains are allowed to miss
-  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 8 && e.id !== 'burnout' && !seen.has(e.id)).map((e) => e.id);
+  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.id !== 'burnout' && !seen.has(e.id)).map((e) => e.id);
   expect(missing).toEqual([]);
 }

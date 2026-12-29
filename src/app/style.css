@@ -115,4 +115,10 @@ nav { display: grid; grid-template-columns: repeat(5, 1fr); } nav button { backg
 .sheet[open] { animation: up .28s cubic-bezier(.2, .8, .2, 1); } .sheet::backdrop { background: rgb(8 20 32 / .45); }
 .sheet-in { padding: 26px 22px calc(24px + env(safe-area-inset-bottom)); } .sheet h2 { font-size: 23px; }
 @keyframes up { from { transform: translateY(60%); opacity: 0; } }
+.chat { display: grid; gap: 8px; margin: 14px 0; }
+.chat p { margin: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--bg); max-width: 88%; justify-self: start; }
+.chat p.me { justify-self: end; background: var(--blue); color: var(--on-blue); border-radius: 16px 16px 4px 16px; }
+.chat p { scroll-margin-top: 110px; }
+.chat p.aside { background: none; padding: 0; max-width: none; color: var(--muted); }
+.chat p:last-child { animation: in .3s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

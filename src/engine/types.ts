@@ -48,6 +48,28 @@ export interface LedgerEntry {
   note: string; dueOn: ISODate; paidOn?: ISODate; void?: boolean; studentId?: number; logId?: number;
 }
 
+/** What a person cares about most. Hidden until the player finds out. */
+export type Priority = 'results' | 'price' | 'care' | 'status';
+export interface Memory { date: ISODate; text: string; weight: number }
+/** The person you deal with: a parent, an adult student or a contact. */
+export interface Mind { priority: Priority; quick: boolean; guarded: boolean; known: boolean; memory: Memory[] }
+
+export type ContactKind = 'school' | 'company' | 'landlord' | 'employer' | 'tutor';
+export interface Contact {
+  id: number; kind: ContactKind; name: string; mind: Mind;
+  stance: number; // hidden: how close they are to saying yes
+  metOn: ISODate; lastMet?: ISODate; meetings: number; dealUntil?: ISODate; hint?: string;
+}
+
+export type Topic = 'price' | 'raise' | 'stay' | 'contact';
+/** One conversation in progress. */
+export interface Talk {
+  id: number; topic: Topic; sid?: number; cid?: number;
+  price: number; oldPrice?: number; bonus: number; patience: number; used: string[];
+  lines: { me: boolean; text: string; note?: boolean }[]; points: Cause[]; causes: Cause[];
+  counter?: number; prepay?: number; halfFirst?: boolean; delay?: boolean; why?: string;
+}
+
 export interface Student {
   id: number; name: string; adult: boolean; goal: string; level: 1 | 2 | 3;
   part: Part; status: 'lead' | 'waiting' | 'active' | 'paused' | 'left';
@@ -55,6 +77,8 @@ export interface Student {
   budget: number; onlineOk: boolean; reliability: number;
   trust: number; satisfaction: number;
   price: number; groupId?: number; joinedOn?: ISODate; nextFeeOn?: ISODate; feeCount: number; waitingSince?: ISODate;
+  mind: Mind; parent?: { name: string; relation: 'mother' | 'father' };
+  progress: number; prepaid?: number; talkedOn?: ISODate;
   source: string; factors: Record<string, number>; attended: number; missed: number;
 }
 
@@ -67,13 +91,13 @@ export interface Commitment { id: number; label: string; hours: number; until: I
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
 export interface ChoiceView { id: string; label: string; hint?: string; locked?: string }
-export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; stats?: [string, string][] }
+export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; stats?: [string, string][]; lines?: Talk['lines'] }
 export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
 
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
 
 export interface World {
-  schema: 1;
+  schema: 2;
   seed: number; rng: number; nextId: number;
   date: ISODate;
   setup: Setup;
@@ -93,6 +117,10 @@ export interface World {
   loan: number;
   students: Student[];
   groups: Group[];
+  contacts: Contact[];
+  talks: Talk[];
+  /** Set when your employer agrees in writing to private teaching. */
+  permitOn?: ISODate;
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

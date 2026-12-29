@@ -1,4 +1,5 @@
 import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric } from '../data/events';
+import { meet, memoryOf, payerOf, remember } from './people';
 import type { Card, Cause, Result, Student, World } from './types';
 import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
@@ -26,11 +27,14 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'employed': return Number(working(w));
     case 'familyPlan': return w.plan.family;
     case 'spare': return week(w).rest;
+    case 'progress': return s?.progress ?? 0;
+    case 'memory': return s ? memoryOf(w, s.mind) : 0;
+    case 'permit': return Number(!!w.permitOn);
   }
 }
 
 export const fill = (w: World, t: string, s?: Student) =>
-  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'student' ? s?.name ?? 'A student' : String(Math.round(metric(w, k as Metric, s)))));
+  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
 
 const scaled = (w: World, n: number) => Math.round((n * num(w, 'events.costScale')) / 1000) * 1000;
 const cost = (w: World, fx: Fx[]) => -fx.reduce((s, f) => (f.op === 'cash' && f.amount < 0 ? s + scaled(w, f.amount) : s), 0);
@@ -90,7 +94,13 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
       case 'cancelNotice': if (w.job.status === 'notice') { w.job = { status: 'employed', salary: w.job.salary, goodwill: w.job.goodwill }; } break;
       case 'shortenNotice':
         if (w.job.endsOn) w.job.endsOn = addDays(w.date, Math.max(3, Math.round(daysBetween(w.date, w.job.endsOn) * f.times))); break;
-      case 'roomDiscount': w.business.roomDiscount = { share: f.share, until: addDays(w.date, f.days) }; break;
+      case 'roomDiscount':
+        // never swap a better deal for a worse one
+        if (w.business.roomDiscount && w.business.roomDiscount.until >= w.date && w.business.roomDiscount.share > f.share) break;
+        w.business.roomDiscount = { share: f.share, until: addDays(w.date, f.days) }; break;
+      case 'remember': if (s) remember(w, s.mind, f.text, f.weight); break;
+      case 'progress': if (s) s.progress = clamp(s.progress + f.by, 0, 99); break;
+      case 'contact': meet(w, f.kind, f.stance); break;
       case 'loan': w.loan += f.amount; post(w, 'loan', f.amount, 'Borrowed from family', { logId }); break;
     }
   }
@@ -120,14 +130,15 @@ export function drawEvent(w: World): Card | undefined {
     if (def.followUp || def.weight <= 0) continue;
     const last = w.seen[def.id];
     if (last && (def.once || daysBetween(last, w.date) < (def.cooldown ?? 120))) continue;
-    if (!(def.when ?? []).every(([m, op, n]) => (op === '>=' ? metric(w, m) >= n : metric(w, m) <= n))) continue;
+    const fits = (x?: Student) => (def.when ?? []).every(([m, op, n]) => (op === '>=' ? metric(w, m, x) >= n : metric(w, m, x) <= n));
     let s: Student | undefined;
     if (def.subject) {
       const pool = activeStudents(w).filter((x) =>
-        def.subject === 'any' || (def.subject === 'happy' ? x.satisfaction >= 72 : x.satisfaction <= 52));
+        ({ any: true, happy: x.satisfaction >= 72, unhappy: x.satisfaction <= 52, pupil: !x.adult, adult: x.adult })[def.subject!]
+        && (!def.priority || x.mind.priority === def.priority) && fits(x));
       if (!pool.length) continue;
       s = pick(w, pool);
-    }
+    } else if (!fits()) continue;
     options.push({ def, s });
     total += def.weight;
   }

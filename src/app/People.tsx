@@ -1,19 +1,24 @@
 import { useState } from 'react';
-import type { Student, World } from '../engine/types';
+import type { Result, Student, World } from '../engine/types';
+import { CONTACTS, LEARNED } from '../data/talk';
 import { activeStudents, canTeach, factorCauses, isRegistered, membersOf, openGroups, patternName, roomCostPerMonth, waiting } from '../engine/core';
-import { closeGroup, levelName, moveGroup, placeNow } from '../engine/cards';
+import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, moveStudent, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
+import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
 import { Causes, Money, Section, Sheet } from './ui';
 
 const mood = (s: Student) => (s.satisfaction >= 78 ? 'Very happy' : s.satisfaction >= 65 ? 'Happy' : s.satisfaction >= 55 ? 'Unsure' : 'Unhappy');
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
+const closeness = (n: number) => (n >= 60 ? 'Close' : n >= 40 ? 'Warm' : n >= 22 ? 'Polite' : 'Distant');
 
-export function People({ w, apply, home }: { w: World; apply: (w: World) => void; home: () => void }) {
-  const [sid, setSid] = useState<number>(), [gid, setGid] = useState<number>(), [sure, setSure] = useState(false);
-  const groups = openGroups(w), list = waiting(w), s = w.students.find((x) => x.id === sid), g = groups.find((x) => x.id === gid);
-  const close = () => { setGid(undefined); setSure(false); };
-  const ready = canTeach(w) && isRegistered(w);
+export function People({ w, apply, home, report }: { w: World; apply: (w: World) => void; home: () => void; report: (r: { world: World; result: Result }) => void }) {
+  const [sid, setSid] = useState<number>(), [gid, setGid] = useState<number>(), [cid, setCid] = useState<number>(), [ask, setAsk] = useState<'close' | 'raise' | 'move'>();
+  const groups = openGroups(w), list = waiting(w), s = w.students.find((x) => x.id === sid), g = groups.find((x) => x.id === gid), c = w.contacts.find((x) => x.id === cid);
+  const close = () => { setGid(undefined); setSid(undefined); setCid(undefined); setAsk(undefined); };
+  const ready = canTeach(w) && isRegistered(w), busy = w.inbox.length > 0;
+  const others = s ? groups.filter((x) => x.id !== s.groupId) : [];
+  const name = (x: (typeof groups)[number]) => `${patternName(x.pattern, w.setup.lessonsPerWeek)}, ${x.part}`;
   return (
     <main>
       <h1>People</h1>
@@ -21,9 +26,9 @@ export function People({ w, apply, home }: { w: World; apply: (w: World) => void
       {groups.map((x) => {
         const m = membersOf(w, x.id), income = m.filter((q) => q.status === 'active').reduce((t, q) => t + q.price, 0), left = income - (x.place === 'room' ? roomCostPerMonth(w) : 0);
         return (
-          <Section key={x.id} title={`${patternName(x.pattern, w.setup.lessonsPerWeek)}, ${x.part}`} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
+          <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
             <p className="muted small">{cap(x.place)} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
-            <ul className="list">{m.map((q) => <li key={q.id}><button className="rowbtn" onClick={() => setSid(q.id)}><span>{q.name} <small>{levelName(q.level)}</small></span><span className={q.satisfaction < 55 ? 'bad' : 'muted'}>{q.status === 'paused' ? 'Paused' : mood(q)}</span></button></li>)}</ul>
+            <ul className="list">{m.map((q) => <li key={q.id}><button className="rowbtn" onClick={() => setSid(q.id)}><span>{q.name} <small>{levelName(q.level)} · {Math.round(q.progress)}% of the way</small></span><span className={q.satisfaction < 55 ? 'bad' : 'muted'}>{q.status === 'paused' ? 'Paused' : mood(q)}</span></button></li>)}</ul>
           </Section>
         );
       })}
@@ -32,24 +37,52 @@ export function People({ w, apply, home }: { w: World; apply: (w: World) => void
         <ul className="list">{list.map((q) => <li key={q.id} className="row"><span>{q.name} <small>{levelName(q.level)}, {q.part}s, {daysBetween(q.waitingSince!, w.date)} days</small></span>
           <button className="quiet" disabled={!ready} onClick={() => { apply(placeNow(w, q.id)); home(); }}>Place</button></li>)}</ul>
       </Section>}
-      {s && <Sheet title={s.name} onClose={() => setSid(undefined)}>
+      {w.contacts.length > 0 && <Section title="Contacts">
+        <ul className="list">{w.contacts.map((x) => <li key={x.id}><button className="rowbtn" onClick={() => setCid(x.id)}><span>{x.name}<small>{CONTACTS[x.kind].role}</small></span><span className={x.dealUntil && x.dealUntil >= w.date ? 'good' : 'muted'}>{x.dealUntil && x.dealUntil >= w.date ? 'Deal' : closeness(x.stance)}</span></button></li>)}</ul>
+      </Section>}
+      {activeStudents(w).length > 0 && <p className="muted small">You see how people seem. What they really think stays with them, until you ask.</p>}
+
+      {s && <Sheet title={s.name} onClose={close}>
         <h2>{s.name}</h2>
-        <p>{mood(s)}. {s.adult ? 'Adult' : 'School pupil'}, {levelName(s.level)}, here for {s.goal}.</p>
-        <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>Joined</dt><dd>{s.joinedOn ? showDate(s.joinedOn) : ''}</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
+        <p>{mood(s)}. {s.adult ? 'Adult' : 'School pupil'}, {levelName(s.level)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
+        <p className="muted">{s.mind.known ? `${LEARNED[s.mind.priority].note}.` : `You do not know yet what matters most to ${payerOf(s)}.`}</p>
+        <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>Goal</dt><dd className="num">{Math.round(s.progress)}%</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
+        {s.status === 'active' && !ask && <div className="actions">
+          <button disabled={!canCheckIn(w, s)} onClick={() => { close(); report(checkIn(w, s.id)); }}>Catch up{!canCheckIn(w, s) && ', later'}</button>
+          <button disabled={busy || !canCheckIn(w, s)} onClick={() => setAsk('raise')}>Ask for more</button>
+          {others.length > 0 && <button onClick={() => setAsk('move')}>Change group</button>}
+        </div>}
+        {s.status === 'active' && !ask && !canCheckIn(w, s) && <p className="muted small">You talked on {showDate(s.talkedOn!)}. Give it a month.</p>}
+        {ask === 'raise' && <><h3>How much more?</h3><div className="actions">{[10, 20, 30].map((p) => <button key={p} onClick={() => { apply(askRaise(w, s.id, p)); close(); home(); }}>{p}% more</button>)}</div></>}
+        {ask === 'move' && <><h3>Move to which group?</h3><div className="actions">{others.map((x) => <button key={x.id} onClick={() => { close(); report(moveStudent(w, s.id, x.id)); }}>{name(x)}, {x.place}</button>)}</div></>}
+        {s.mind.memory.length > 0 && <><h3>Between you</h3><ul className="list">{s.mind.memory.slice(-5).reverse().map((m, i) => <li key={i} className="row"><span>{m.text}</span><time>{showDate(m.date)}</time></li>)}</ul></>}
         <h3>What shaped how they feel</h3>
         <Causes list={[...factorCauses(s, 1), ...factorCauses(s, -1)]} />
         {!factorCauses(s, 1).length && !factorCauses(s, -1).length && <p className="muted">Too early to say.</p>}
       </Sheet>}
+
+      {c && <Sheet title={c.name} onClose={close}>
+        <h2>{c.name}</h2>
+        <p>{CONTACTS[c.kind].role}. You met on {showDate(c.metOn, true)} and have had {c.meetings} {c.meetings === 1 ? 'meeting' : 'meetings'}.</p>
+        <p><b>{CONTACTS[c.kind].topic}.</b> {c.dealUntil && c.dealUntil >= w.date ? `${CONTACTS[c.kind].deal}${c.kind === 'employer' ? '' : ` Until ${showDate(c.dealUntil, true)}.`}` : 'This usually takes more than one meeting, and some people need a season or two.'}</p>
+        <p className="muted">{[c.mind.known && `${LEARNED[c.mind.priority].note}.`, c.hint].filter(Boolean).join(' ')}</p>
+        {c.mind.memory.length > 0 && <ul className="list">{c.mind.memory.slice(-4).reverse().map((m, i) => <li key={i} className="row"><span>{m.text}</span><time>{showDate(m.date)}</time></li>)}</ul>}
+        <div className="actions"><button className="primary" disabled={busy || !!meetingBlock(w, c)} onClick={() => { apply(meetContact(w, c.id)); close(); home(); }}>Ask for a meeting</button></div>
+        {(meetingBlock(w, c) || busy) && <p className="muted small">{meetingBlock(w, c) ?? 'Deal with what is waiting on Home first'}.</p>}
+      </Sheet>}
+
       {g && <Sheet title="Group" onClose={close}>
-        <h2>{patternName(g.pattern, w.setup.lessonsPerWeek)}, {g.part}</h2>
+        <h2>{name(g)}</h2>
         <p>Lessons run at about {Math.round(lessonQuality(w, g.id))} out of 100 with your current week.</p>
         <Causes list={lessonParts(w, g.id).map((p) => ({ ...p, points: Math.round(p.points!) }))} />
-        <div className="actions">
+        {!ask && <div className="actions">
           <button onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : 'Move it into a room'}</button>
-          {sure ? <button className="danger" onClick={() => { apply(closeGroup(w, g.id)); close(); }}>Close it, {membersOf(w, g.id).length} students leave</button> : <button className="quiet" onClick={() => setSure(true)}>Close this group</button>}
-        </div>
+          <button disabled={busy} onClick={() => setAsk('raise')}>Raise everyone’s price</button>
+          <button className="quiet" onClick={() => setAsk('close')}>Close this group</button>
+        </div>}
+        {ask === 'raise' && <><p>One message to everyone is quick. Talking to each person takes longer and usually goes better.</p><div className="actions">{[10, 20].map((p) => <button key={p} onClick={() => { apply(raiseGroup(w, g.id, p)); close(); home(); }}>{p}% more</button>)}</div></>}
+        {ask === 'close' && <div className="actions"><button className="danger" onClick={() => { apply(closeGroup(w, g.id)); close(); }}>Close it, {membersOf(w, g.id).length} students leave</button><button className="quiet" onClick={() => setAsk(undefined)}>Cancel</button></div>}
       </Sheet>}
-      {activeStudents(w).length > 0 && <p className="muted small">You see how people seem. What they really think stays with them.</p>}
     </main>
   );
 }

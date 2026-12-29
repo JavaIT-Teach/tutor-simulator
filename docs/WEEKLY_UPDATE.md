@@ -48,6 +48,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - `id` starts with `w_`, for example `w_rent_rise_2027`. Never reuse or rename an id.
 - 2 to 4 real choices, each with its own cost. At least one must be free and always open.
 - Do not hint at the right answer. A choice that looks sensible may have a cost that shows later.
+- An event about one person needs `subject` (`any`, `happy`, `unhappy`, `pupil`, `adult`). Then `{student}` is the student and `{payer}` is the parent or the adult student.
 - Use only effects and conditions that already exist. A new kind needs code, so it waits.
 - The news has a source, but the size of the effect on a tutor is nearly always your guess. If so, label the event `guess`.
 - Keep at most 15 events. Remove the oldest when you go over. Saves that still use one keep their own copy.

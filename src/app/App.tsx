@@ -5,6 +5,7 @@ import { applyWorldData, type WorldData } from '../engine/worldData';
 import { newWorld, nextDay, runToNext } from '../engine/sim';
 import { decide } from '../engine/cards';
 import { showDate, showWeekday } from '../engine/dates';
+import { migrate } from '../engine/save';
 import { read, write, writeSpare } from './storage';
 import { fetchWorld, localWorld } from './worldFeed';
 import { Causes, Cur, Sheet, T, calm } from './ui';
@@ -37,8 +38,9 @@ export function App() {
       try {
         const p = await read<Prefs>('prefs'); if (p) setPrefs(p);
         career = await read<World>('career');
+        if (career && career.schema !== 2) { const old = career; career = migrate(old); void write('before-upgrade', old).catch(() => {}); }
       } catch { setProblem('This browser is blocking storage, so your career will not be saved. Private tabs often do this.'); }
-      if (career) show(applyWorldData(career, local));
+      if (career) apply(applyWorldData(career, local));
       setData(local);
       const fresh = await fetchWorld(local);
       if (fresh) { setData(fresh); if (now.current) apply(applyWorldData(now.current, fresh)); }
@@ -63,7 +65,7 @@ export function App() {
     scrollTo(0, 0);
   };
   const goPage = (p: Page) => { setPage(p); scrollTo(0, 0); if (p === 'news') savePrefs({ ...prefs, seenNews: newest }); };
-  const toCard = () => setTimeout(() => document.querySelector('.card')?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }), 60);
+  const toCard = () => setTimeout(() => (document.querySelector('.chat p:nth-last-child(2)') ?? document.querySelector('.card'))?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }), 60);
   const choose = (card: number, id: string) => {
     const r = decide(w, card, id); apply(r.world);
     if (r.result.title) setResult(r.result);
@@ -94,7 +96,7 @@ export function App() {
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="view" key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} />}
-        {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} />}
+        {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'business' && <Business w={w} apply={apply} />}
         {tab === 'you' && <You w={w} apply={apply} />}
         {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={(x) => { apply(applyWorldData(x, data)); go('home'); setPage('more'); }} restart={() => { void write('previous', w); now.current = undefined; setW(undefined); }} />}

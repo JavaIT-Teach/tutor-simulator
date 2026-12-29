@@ -1,4 +1,5 @@
-import type { Dept } from '../engine/types';
+import { MORE_EVENTS } from './events2';
+import type { ContactKind, Dept, Priority } from '../engine/types';
 
 /**
  * Life events, as data. Every amount, chance and weight in this file is a GUESS.
@@ -7,7 +8,7 @@ import type { Dept } from '../engine/types';
 export type Metric =
   | 'energy' | 'health' | 'family' | 'skill' | 'goodwill' | 'reputation' | 'trust' | 'satisfaction'
   | 'students' | 'waiting' | 'roomGroups' | 'onlineGroups' | 'month' | 'daysIn' | 'canTeach' | 'canAdvertise'
-  | 'onNotice' | 'employed' | 'familyPlan' | 'spare';
+  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit';
 
 export type Fx =
   | { op: 'cash'; amount: number; note: string }
@@ -25,7 +26,10 @@ export type Fx =
   | { op: 'cancelNotice' }
   | { op: 'shortenNotice'; times: number }
   | { op: 'roomDiscount'; share: number; days: number }
-  | { op: 'loan'; amount: number };
+  | { op: 'loan'; amount: number }
+  | { op: 'remember'; text: string; weight: number }
+  | { op: 'progress'; by: number }
+  | { op: 'contact'; kind: ContactKind; stance: number };
 
 export interface Outcome { text: string; fx: Fx[]; tone?: 'good' | 'bad' }
 export interface Mod { metric: Metric; per: number; from: number; label: string }
@@ -38,7 +42,8 @@ export interface EventChoice {
 export interface EventDef {
   id: string; dept: Dept; title: string; body: string; quote?: string;
   weight: number; cooldown?: number; once?: boolean; followUp?: boolean;
-  subject?: 'any' | 'happy' | 'unhappy';
+  subject?: 'any' | 'happy' | 'unhappy' | 'pupil' | 'adult';
+  priority?: Priority;
   when?: [Metric, '>=' | '<=', number][];
   why: string; major?: boolean;
   choices: EventChoice[];
@@ -46,7 +51,7 @@ export interface EventDef {
 
 const M = 1_000_000, K = 1000;
 
-export const EVENTS: EventDef[] = [
+const CORE: EventDef[] = [
   // ---------------- job ----------------
   {
     id: 'cover_classes', dept: 'job', title: 'Your manager needs cover', weight: 10, cooldown: 150,
@@ -199,7 +204,7 @@ export const EVENTS: EventDef[] = [
     body: 'An experienced examiner is in town to show how writing is really marked. Places are limited.',
     why: 'Training events come through Tashkent a few times a year.',
     choices: [
-      { id: 'go', label: 'Pay and go', ok: { text: 'You leave with a full notebook and two habits to drop. You swap numbers with another tutor.', tone: 'good', fx: [{ op: 'cash', amount: -900 * K, note: 'Teaching workshop' }, { op: 'me', key: 'skill', by: 4 }, { op: 'me', key: 'energy', by: -5 }, { op: 'later', event: 'tutor_overflow', min: 45, max: 120 }] } },
+      { id: 'go', label: 'Pay and go', ok: { text: 'You leave with a full notebook and two habits to drop. You swap numbers with another tutor.', tone: 'good', fx: [{ op: 'cash', amount: -900 * K, note: 'Teaching workshop' }, { op: 'me', key: 'skill', by: 4 }, { op: 'me', key: 'energy', by: -5 }, { op: 'later', event: 'tutor_overflow', min: 45, max: 120 }, { op: 'contact', kind: 'tutor', stance: 6 }] } },
       { id: 'notes', label: 'Buy a colleague’s notes', ok: { text: 'Useful, if you already know what half of it means.', fx: [{ op: 'cash', amount: -150 * K, note: 'Workshop notes' }, { op: 'me', key: 'skill', by: 1 }] } },
       { id: 'skip', label: 'Skip it', ok: { text: 'You use the weekend for something else.', fx: [{ op: 'me', key: 'energy', by: 3 }] } },
     ],
@@ -222,9 +227,9 @@ export const EVENTS: EventDef[] = [
     when: [['canAdvertise', '>=', 1]], why: 'You are visible enough now for people to invite you.',
     choices: [
       { id: 'talk', label: 'Prepare properly and do it', chance: { base: 0.6, mods: [{ metric: 'energy', per: 0.006, from: 60, label: 'Your energy' }, { metric: 'skill', per: 0.008, from: 55, label: 'Your teaching skill' }] },
-        ok: { text: 'Forty minutes becomes seventy. Parents photograph your last slide.', tone: 'good', fx: [{ op: 'me', key: 'energy', by: -7 }, { op: 'business', key: 'audience', by: 35 }, { op: 'business', key: 'reputation', by: 3 }, { op: 'enquiry', min: 2, max: 9, trust: 14, source: 'School talk' }] },
-        fail: { text: 'The projector fails and the room is half empty. A few people still take your contact.', fx: [{ op: 'me', key: 'energy', by: -8 }, { op: 'business', key: 'audience', by: 8 }] } },
-      { id: 'handout', label: 'Send a printed guide instead', ok: { text: 'The school puts it on the board. A few parents save the number.', fx: [{ op: 'cash', amount: -120 * K, note: 'Printed guides' }, { op: 'business', key: 'audience', by: 11 }] } },
+        ok: { text: 'Forty minutes becomes seventy. Parents photograph your last slide.', tone: 'good', fx: [{ op: 'me', key: 'energy', by: -7 }, { op: 'business', key: 'audience', by: 35 }, { op: 'business', key: 'reputation', by: 3 }, { op: 'contact', kind: 'school', stance: 14 }, { op: 'enquiry', min: 2, max: 9, trust: 14, source: 'School talk' }] },
+        fail: { text: 'The projector fails and the room is half empty. A few people still take your contact.', fx: [{ op: 'me', key: 'energy', by: -8 }, { op: 'business', key: 'audience', by: 8 }, { op: 'contact', kind: 'school', stance: 0 }] } },
+      { id: 'handout', label: 'Send a printed guide instead', ok: { text: 'The school puts it on the board. A few parents save the number.', fx: [{ op: 'cash', amount: -120 * K, note: 'Printed guides' }, { op: 'business', key: 'audience', by: 11 }, { op: 'contact', kind: 'school', stance: 4 }] } },
       { id: 'no', label: 'Decline', ok: { text: 'You keep the day. They ask another tutor.', fx: [] } },
     ],
   },
@@ -324,3 +329,5 @@ export const EVENTS: EventDef[] = [
     ],
   },
 ];
+
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS];

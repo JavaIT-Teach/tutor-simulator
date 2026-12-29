@@ -22,7 +22,7 @@ This repository is public. Never commit personal figures or exported careers (`*
 ## Stages
 
 1. Engine, time, setup, money, home, first events, currency switch, weekly world update **(done)**
-2. Students, parents, negotiation, more events
+2. Students, parents, contacts, negotiation, more events **(done)**
 3. Marketing, space, districts, seasons
 4. SOP builder and hiring
 5. Taxes, legal, supplies, money trouble

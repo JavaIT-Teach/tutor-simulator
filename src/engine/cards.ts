@@ -1,13 +1,17 @@
 import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Group, Part, Result, Student, World } from './types';
 import {
-  clone,  PARTS, activeStudents, addToFactor, canTeach, cash, clamp, factorCauses, freePattern, isRegistered, log, membersOf, money, newId, num, openGroups,
+  clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, freePattern, isRegistered, log, membersOf, money, newId, num, openGroups,
   owe, partBusy, patternName, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
 } from './core';
 import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
+import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
+import { memoryOf, payerLong, payerOf, remember } from './people';
+import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
 
+const NOTHING: Result = { title: '', text: '', causes: [] };
 const LEVEL = { 1: 'A2', 2: 'B1', 3: 'B2' } as const;
 export const levelName = (n: 1 | 2 | 3) => LEVEL[n];
 interface Handler { view(w: World, c: Card): CardView; resolve(w: World, c: Card, choice: string): Result }
@@ -15,34 +19,13 @@ interface Handler { view(w: World, c: Card): CardView; resolve(w: World, c: Card
 /** When the player will be allowed to teach, if a date is known. */
 const freeOn = (w: World) => (canTeach(w) ? w.date : w.job.endsOn ? addDays(w.job.endsOn, 1) : undefined);
 
-function joinMods(w: World, s: Student, price: number) {
-  const gap = clamp(((s.budget - price) / num(w, 'price.market')) * 0.9, -0.5, 0.35);
-  return [
-    { label: gap < 0 ? 'More than they hoped to pay' : 'Within what they can pay', add: gap },
-    { label: 'How much they trust you', add: (s.trust - 50) * 0.006 },
-    { label: 'Your reputation', add: (w.business.reputation - 50) * 0.004 },
-  ];
-}
 function toWaiting(w: World, s: Student) { s.status = 'waiting'; s.waitingSince ??= w.date; }
 function lost(w: World, s: Student, causes: Cause[], detail: string) {
   s.status = 'left';
   log(w, 'students', `${s.name} did not join`, { detail, causes });
 }
-function askJoin(w: World, s: Student, price: number, base: number, causes: Cause[]): Result {
-  const r = roll(w, base, joinMods(w, s, price));
-  const all = [...causes, ...r.causes];
-  if (!r.ok) {
-    const text = s.budget < price ? '“Thank you, we will think about it.” They do not write again.' : '“Let us decide next week.” Next week never comes.';
-    lost(w, s, all, text);
-    return { title: `${s.name} said no`, text, causes: all };
-  }
-  s.price = price; toWaiting(w, s);
-  addCard(w, 'place', { sid: s.id });
-  return { title: `${s.name} said yes`, text: `They agree to ${money(price)} a month. Now find them a place.`, causes: all, tone: 'good' };
-}
-
 function describe(s: Student) {
-  return `${s.name} is ${s.adult ? 'an adult' : 'a school pupil'} at about ${LEVEL[s.level]} level and wants help with ${s.goal}. ${s.part[0]!.toUpperCase() + s.part.slice(1)}s suit them best.`;
+  return `${s.parent ? `${payerLong(s)}, writes to you. ` : ''}${s.name} is ${s.adult ? 'an adult' : 'a school pupil'} at about ${LEVEL[s.level]} level and wants help with ${s.goal}. ${s.part[0]!.toUpperCase() + s.part.slice(1)}s suit them best.`;
 }
 function quoteOf(w: World, s: Student) {
   const r = s.budget / num(w, 'price.market');
@@ -71,8 +54,7 @@ const H: Record<string, Handler> = {
       const choices: ChoiceView[] = canTeach(w)
         ? [
           { id: 'trial', label: 'Offer a free trial lesson', hint: 'Takes time and energy' },
-          { id: 'quote', label: `Tell them your price, ${money(p)} a month` },
-          { id: 'lower', label: `Offer ${money(lowPrice(p))} a month to win them`, hint: 'They keep this price' },
+          { id: 'quote', label: `Talk now about joining at ${money(p)}` },
           { id: 'no', label: 'Say it is not a good fit' },
         ]
         : [
@@ -94,8 +76,7 @@ const H: Record<string, Handler> = {
         later(w, randInt(w, 2, 4), 'trial', { sid: s.id }, src);
         return { title: 'Trial booked', text: `${s.name} will come later this week.`, causes: [] };
       }
-      if (id === 'quote') return askJoin(w, s, w.business.price, 0.3, src);
-      if (id === 'lower') return askJoin(w, s, lowPrice(w.business.price), 0.3, src);
+      if (id === 'quote') { openTalk(w, 'price', { sid: s.id, price: w.business.price }, src); return NOTHING; }
       if (id === 'tell') {
         const f = freeOn(w);
         const days = f ? daysBetween(w.date, f) : 150;
@@ -119,25 +100,22 @@ const H: Record<string, Handler> = {
     view(w, c) {
       const s = subjectOf(w, c)!;
       return {
-        dept: 'teaching', title: `${s.name} came for the trial`, body: `You taught for forty minutes and found two things worth fixing. ${s.adult ? 'They pack' : 'The parent packs'} up slowly, waiting for you to speak.`,
+        dept: 'teaching', title: `${s.name} came for the trial`, body: `You taught for forty minutes and found two things worth fixing. ${payerOf(s)} is in no hurry to leave and waits for you to speak.`,
         choices: [
-          { id: 'ask', label: `Ask them to join at ${money(w.business.price)}` },
-          { id: 'half', label: 'Offer the first month at half price', hint: `Full price after that. You give up ${money(w.business.price / 2)}` },
-          { id: 'think', label: 'Send a short written plan and let them think' },
+          { id: 'ask', label: `Sit down and talk about joining at ${money(w.business.price)}` },
+          { id: 'half', label: 'Open with a half-price first month', hint: `Full price after that. You give up ${money(w.business.price / 2)}` },
+          { id: 'think', label: 'Send a short written plan, then talk' },
         ],
       };
     },
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
-      const good = (lessonQuality(w, -1) - 60) * 0.6;
+      const good = (lessonQuality(w, -1) - 60) * 0.5;
       s.trust = clamp(s.trust + 6 + good);
-      if (id === 'half') {
-        const r = askJoin(w, s, w.business.price, 0.56, [...c.causes, { label: 'They saw you teach, and month one is half price' }]);
-        if (s.status === 'waiting') post(w, 'event', -Math.round(w.business.price / 2), `Half-price first month for ${s.name}`);
-        return r;
-      }
-      if (id === 'think') { w.me.energy = clamp(w.me.energy - 2); s.trust = clamp(s.trust + 12); return askJoin(w, s, w.business.price, 0.38, [...c.causes, { label: 'They saw you teach and read your plan' }]); }
-      return askJoin(w, s, w.business.price, 0.42, [...c.causes, { label: 'They saw you teach' }]);
+      const bonus = id === 'half' ? 24 : id === 'think' ? 18 : 12;
+      if (id === 'think') w.me.energy = clamp(w.me.energy - 2);
+      openTalk(w, 'price', { sid: s.id, price: w.business.price, bonus, halfFirst: id === 'half' }, c.causes);
+      return NOTHING;
     },
   },
 
@@ -197,7 +175,7 @@ const H: Record<string, Handler> = {
     view(w, c) {
       const s = subjectOf(w, c)!, e = w.ledger.find((x) => x.id === c.ctx.eid)!;
       return {
-        dept: 'money', title: `${s.name} has not paid`, body: `${money(e.amount)} was due on ${showDate(e.dueOn)}. ${s.adult ? 'They have' : 'The family has'} been friendly, and quiet about it.`,
+        dept: 'money', title: `${s.name} has not paid`, body: `${money(e.amount)} was due on ${showDate(e.dueOn)}. ${payerOf(s)} has been friendly, and quiet about it.`,
         choices: [
           { id: 'remind', label: 'Send a friendly reminder' },
           { id: 'half', label: 'Take half now and half in two weeks' },
@@ -218,13 +196,13 @@ const H: Record<string, Handler> = {
         const rest = owe(w, 'fees', half, `${s.name}, second half`, { studentId: s.id, dueOn: addDays(w.date, 14) });
         w.scheduled = w.scheduled.filter((x) => x !== sched);
         later(w, 14, 'sys:pay', { eid: rest.id });
-        s.trust = clamp(s.trust + 6);
+        s.trust = clamp(s.trust + 6); remember(w, s.mind, 'You let them pay in two parts', 6);
         return { title: 'Half now', text: `They send ${money(e.amount)} within the hour and thank you for being human about it.`, causes: [] };
       }
       if (id === 'pause') {
         const r = roll(w, 0.62, [{ label: 'How much they trust you', add: (s.trust - 50) * 0.008 }, { label: 'How happy they are with lessons', add: (s.satisfaction - 60) * 0.006 }]);
         if (!r.ok) { studentLeaves(w, s, [{ label: 'You paused lessons over a late payment' }, ...r.causes], 'They took it as an insult and did not pay.'); return { title: `${s.name} is gone`, text: 'They took it as an insult. The money is gone too.', causes: r.causes, tone: 'bad' }; }
-        s.status = 'paused'; s.trust = clamp(s.trust - 6); payIn(randInt(w, 1, 4));
+        s.status = 'paused'; s.trust = clamp(s.trust - 6); remember(w, s.mind, 'You stopped lessons over a late payment', -6); payIn(randInt(w, 1, 4));
         return { title: 'Lessons paused', text: 'A cool reply, then a promise to pay in a few days.', causes: r.causes };
       }
       if (sched) sched.on = addDays(sched.on, randInt(w, 0, 6)); else later(w, 10, 'sys:pay', { eid: e.id });
@@ -236,14 +214,15 @@ const H: Record<string, Handler> = {
     view(w, c) {
       const s = subjectOf(w, c)!;
       const body = {
-        own: `${s.adult ? 'They explain' : 'The parent explains'} that something has changed at home and lessons no longer fit.`,
+        price: `“We talked about it at home,” says ${payerOf(s)}. The new price did not go down well.`,
+        own: `${payerOf(s)} explains that something has changed at home and lessons no longer fit.`,
         summer: 'School is out and nobody wants to sit in a classroom. They may stop until autumn.',
         unhappy: 'They are choosing their words carefully. It is clear they have been thinking about this for a while.',
       }[String(c.ctx.why) as 'own'];
       return {
         dept: 'students', title: `${s.name} may stop`, body,
         choices: [
-          { id: 'talk', label: 'Ask what would make them stay', hint: 'Not certain' },
+          { id: 'talk', label: 'Sit down and talk about it', hint: 'A real conversation' },
           { id: 'offer', label: `Offer ${money(lowPrice(s.price))} a month from now on`, hint: `${money(s.price)} today · Not certain` },
           { id: 'hurry', label: 'Say their place will go to someone else', hint: 'Not certain' },
           { id: 'bye', label: 'Let them go, and leave the door open' },
@@ -251,7 +230,8 @@ const H: Record<string, Handler> = {
       };
     },
     resolve(w, c, id) {
-      const s = subjectOf(w, c)!, why = String(c.ctx.why) as 'own' | 'summer' | 'unhappy';
+      const s = subjectOf(w, c)!, why = String(c.ctx.why) as 'own' | 'summer' | 'unhappy' | 'price';
+      if (id === 'talk') { openTalk(w, 'stay', { sid: s.id, price: s.price, oldPrice: s.price, why }, c.causes); return NOTHING; }
       const trust = { label: 'How much they trust you', add: (s.trust - 50) * 0.008 };
       if (id === 'bye') {
         s.trust = clamp(s.trust + 5);
@@ -259,16 +239,15 @@ const H: Record<string, Handler> = {
         studentLeaves(w, s, c.causes, 'You wished them well.');
         return { title: 'A good goodbye', text: `You send ${s.name} a short list of what to practise next. The door is open.`, causes: c.causes };
       }
-      const base = { talk: { own: 0.22, summer: 0.32, unhappy: 0.5 }, offer: { own: 0.18, summer: 0.4, unhappy: 0.42 }, hurry: { own: 0.12, summer: 0.3, unhappy: 0.22 } }[id as 'talk'][why];
-      const r = roll(w, base, [trust]);
+      const base = { offer: { own: 0.18, summer: 0.4, unhappy: 0.42, price: 0.6 }, hurry: { own: 0.12, summer: 0.3, unhappy: 0.22, price: 0.25 } }[id as 'offer'][why];
+      const r = roll(w, base, [trust, { label: 'What they remember about you', add: memoryOf(w, s.mind) * 0.01 }]);
       const causes = [...c.causes, ...r.causes];
       if (r.ok) {
         if (id === 'offer') s.price = lowPrice(s.price);
-        if (id === 'talk') { addToFactor(s, 'You asked and listened', 10); s.trust = clamp(s.trust + 6); }
-        if (id === 'hurry') s.trust = clamp(s.trust - 12);
+        if (id === 'hurry') { s.trust = clamp(s.trust - 12); remember(w, s.mind, 'You threatened to give their place away', -9); }
         chargeFee(w, s);
         log(w, 'students', `${s.name} decided to stay`, { causes, tone: 'good' });
-        return { title: `${s.name} stays`, text: { talk: 'You learn more in ten minutes than in the last two months. They stay.', offer: 'The lower price settles it.', hurry: 'They stay, but the warmth is gone.' }[id]!, causes, tone: 'good' };
+        return { title: `${s.name} stays`, text: { offer: 'The lower price settles it.', hurry: 'They stay, but the warmth is gone.' }[id]!, causes, tone: 'good' };
       }
       if (id === 'hurry') w.business.reputation = clamp(w.business.reputation - 2);
       studentLeaves(w, s, causes, id === 'hurry' ? 'Your pressure did not help.' : 'You tried to keep them.');
@@ -305,6 +284,76 @@ const H: Record<string, Handler> = {
       if (id === 'sell') { post(w, 'event', 1_500_000, 'Sold belongings'); w.me.family = clamp(w.me.family - 3); return done('You sell a few things', 'The buyer bargains hard and leaves happy.'); }
       w.me.energy = clamp(w.me.energy - 8); w.me.family = clamp(w.me.family - 3);
       return done('You ask for time', 'Most people say yes once. You sleep badly.');
+    },
+  },
+
+  talk: { view: viewTalk, resolve: playTalk },
+
+  goal: {
+    view(w, c) {
+      const s = subjectOf(w, c)!;
+      return {
+        dept: 'students', title: `${s.name} is ready`, body: `${s.attended} lessons, and ${s.name} has done what they came for: ${s.goal}. ${payerOf(s)} wants to thank you properly.`,
+        choices: [
+          { id: 'next', label: 'Suggest a harder goal and carry on', hint: 'Not certain' },
+          { id: 'story', label: 'Ask to share their story in your channel', hint: 'Not certain. Lessons end' },
+          { id: 'friends', label: 'Ask who else they know', hint: 'Lessons end' },
+          { id: 'bye', label: 'Celebrate with cake and say goodbye', hint: `Costs ${money(120_000)}. Lessons end` },
+        ],
+      };
+    },
+    resolve(w, c, id) {
+      const s = subjectOf(w, c)!;
+      w.business.reputation = clamp(w.business.reputation + (100 - w.business.reputation) / 35); // harder to improve near the top
+      const e = log(w, 'students', `${s.name} reached their goal`, { detail: `They came for ${s.goal}.`, causes: [{ label: `${s.attended} lessons attended, ${s.missed} missed` }, ...factorCauses(s, 1)], major: true, tone: 'good' });
+      const trust = { label: 'How much they trust you', add: (s.trust - 50) * 0.008 }, mem = { label: 'What they remember about you', add: memoryOf(w, s.mind) * 0.01 };
+      if (id === 'next') {
+        const r = roll(w, 0.45, [trust, mem, { label: 'How happy they are', add: (s.satisfaction - 65) * 0.01 }]);
+        if (r.ok) {
+          s.progress = 10; if (s.level < 3) s.level = (s.level + 1) as 2 | 3;
+          s.goal = peopleJson.goals.filter((g) => g !== s.goal)[s.id % (peopleJson.goals.length - 1)]!;
+          remember(w, s.mind, 'You got them to their goal', 10);
+          return { title: `${s.name} stays on`, text: `Next stop: ${s.goal}. They are a level higher now.`, causes: r.causes, tone: 'good' };
+        }
+        studentLeaves(w, s, [{ label: 'They got what they came for', logId: e.id }], 'They finished happy.');
+        return { title: 'A happy ending', text: '“Maybe one day. For now, we did it.”', causes: r.causes };
+      }
+      const cause = [{ label: `${s.name} reached their goal with you`, logId: e.id }];
+      let out: Result;
+      if (id === 'story') {
+        const r = roll(w, 0.55, [trust, mem, ...(s.mind.priority === 'status' ? [{ label: 'They like to be seen', add: 0.2 }] : [])]);
+        if (r.ok && canAdvertise(w)) { w.business.audience += 40; w.business.reputation = clamp(w.business.reputation + 3); }
+        out = r.ok
+          ? { title: 'They say yes', text: canAdvertise(w) ? 'The before and after recordings do more than any advert.' : 'They agree. Your contract does not let you post it yet, so you keep it for later.', causes: r.causes, tone: 'good' }
+          : { title: 'They would rather not', text: '“We are private people.” You respect that.', causes: r.causes };
+      } else if (id === 'friends') {
+        const r = roll(w, 0.6, [trust, mem]);
+        if (r.ok) for (let i = 0; i < 2; i++) later(w, randInt(w, 3, 40), 'enquiry', { trust: 20, source: `${s.name}, who reached their goal` }, cause);
+        out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? `${payerOf(s)} takes out a phone and starts scrolling. “My sister. And her neighbour.”` : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
+      } else {
+        post(w, 'event', -120_000, 'Cake');
+        remember(w, s.mind, 'You celebrated with them', 9);
+        later(w, randInt(w, 60, 220), 'enquiry', { trust: 24, source: `${s.name}, who never forgot the cake` }, cause);
+        out = { title: 'A good goodbye', text: 'Candles, photos, crumbs on the grammar book. Everyone is a little emotional.', causes: [], tone: 'good' };
+      }
+      studentLeaves(w, s, [{ label: 'They got what they came for', logId: e.id }], 'They finished happy.');
+      return out;
+    },
+  },
+
+  contactCalls: {
+    view(w, c) {
+      const x = w.contacts.find((k) => k.id === c.ctx.cid)!;
+      return {
+        dept: 'market', title: `${x.name} calls you`, body: `${CONTACTS[x.kind].role}. “We spoke a while ago. Do you still want to talk?”`,
+        choices: [{ id: 'now', label: 'Meet them this week', hint: 'Takes time and energy' }, { id: 'later', label: 'Say you are busy but interested' }, { id: 'no', label: 'Say you have moved on' }],
+      };
+    },
+    resolve(w, c, id) {
+      const x = w.contacts.find((k) => k.id === c.ctx.cid)!;
+      if (id === 'now') { w.me.energy = clamp(w.me.energy - 3); openTalk(w, 'contact', { cid: x.id, bonus: 12 }, c.causes); return NOTHING; }
+      x.lastMet = w.date; x.stance = clamp(x.stance - (id === 'later' ? 4 : 22));
+      return id === 'later' ? { title: 'Another time', text: 'They understand. People this busy usually do.', causes: [] } : { title: 'You close the door', text: '“I see. Good luck, then.”', causes: [] };
     },
   },
 
@@ -408,6 +457,55 @@ export const placeNow = (w0: World, sid: number) => act(w0, (w) => {
   if (w.inbox.some((c) => c.def === 'place' && c.ctx.sid === sid)) return;
   addCard(w, 'place', { sid });
 });
+/** Ask one person for more money, face to face. */
+export const askRaise = (w0: World, sid: number, percent: number) => act(w0, (w) => {
+  const s = w.students.find((x) => x.id === sid);
+  if (!s || s.status !== 'active' || w.talks.length) return;
+  s.talkedOn = w.date;
+  openTalk(w, 'raise', { sid, oldPrice: s.price, price: Math.round((s.price * (1 + percent / 100)) / 10_000) * 10_000 });
+});
+/** A friendly chat with no agenda. Costs a little energy, builds trust and may reveal what they care about. */
+export function checkIn(w0: World, sid: number): { world: World; result: Result } {
+  const w = clone(w0), s = w.students.find((x) => x.id === sid)!;
+  s.talkedOn = w.date; w.me.energy = clamp(w.me.energy - 1.5); s.trust = clamp(s.trust + 4);
+  addToFactor(s, 'You check in with them', 1.5);
+  const opens = !s.mind.guarded || s.trust >= 60;
+  if (opens) s.mind.known = true;
+  const worry = factorCauses(s, -1, 1)[0];
+  return { world: w, result: { title: `You catch up with ${payerOf(s)}`, text: `${opens ? LEARNED[s.mind.priority].line : GUARDED}${worry && s.trust >= 50 ? ` One thing bothers them: ${worry.label[0]!.toLowerCase() + worry.label.slice(1)}.` : ''}`, causes: [] } };
+}
+export const canCheckIn = (w: World, s: Student) => !s.talkedOn || daysBetween(s.talkedOn, w.date) >= 30;
+/** Tell a whole group about a new price. Quick, and riskier than talking to each person. */
+export const raiseGroup = (w0: World, gid: number, percent: number) => act(w0, (w) => {
+  const list = membersOf(w, gid).filter((s) => s.status === 'active');
+  const e = log(w, 'money', `You announced a ${percent}% price rise to a group`, { major: true });
+  for (const s of list) {
+    const price = Math.round((s.price * (1 + percent / 100)) / 10_000) * 10_000;
+    s.talkedOn = w.date;
+    const gap = clamp((s.budget - price) / num(w, 'price.market'), -0.5, 0.3);
+    const r = roll(w, 0.55, [{ label: gap < 0 ? 'More than they can easily pay' : 'They can afford it', add: gap }, { label: 'How they feel about the lessons', add: (s.satisfaction - 62) * 0.012 }, { label: 'How much they trust you', add: (s.trust - 50) * 0.006 }]);
+    s.price = price; addToFactor(s, 'A price rise by message', -4); remember(w, s.mind, 'You raised the price by message', -4);
+    if (!r.ok) addCard(w, 'leaving', { sid: s.id, why: 'price' }, [{ label: 'The price rise', logId: e.id }, ...r.causes]);
+  }
+});
+export function moveStudent(w0: World, sid: number, gid: number): { world: World; result: Result } {
+  const w = clone(w0), s = w.students.find((x) => x.id === sid)!, g = w.groups.find((x) => x.id === gid)!, from = w.groups.find((x) => x.id === s.groupId)!;
+  const mods = [{ label: 'How much they trust you', add: (s.trust - 50) * 0.008 }];
+  if (g.part !== from.part) mods.push({ label: 'A different time of day', add: -0.35 });
+  if (g.place === 'online' && from.place !== 'online' && !s.onlineOk) mods.push({ label: 'They want lessons in person', add: -0.4 });
+  const r = roll(w, 0.85, mods);
+  if (r.ok) { s.groupId = gid; log(w, 'students', `${s.name} changed group`); closeEmpty(w); }
+  else { s.trust = clamp(s.trust - 3); addToFactor(s, 'You asked them to change group', -2); }
+  return { world: w, result: { title: r.ok ? `${s.name} moves` : `${payerOf(s)} says no`, text: r.ok ? 'A new chair, new faces. They will settle in.' : '“We chose that time for a reason.”', causes: r.causes } };
+}
+export const meetContact = (w0: World, cid: number) => act(w0, (w) => {
+  const c = w.contacts.find((x) => x.id === cid);
+  if (!c || meetingBlock(w, c) || w.talks.length) return;
+  w.me.energy = clamp(w.me.energy - 3);
+  openTalk(w, 'contact', { cid });
+});
+export { meetingBlock };
+
 export const moveGroup = (w0: World, gid: number, place: 'room' | 'online') => act(w0, (w) => {
   const g = w.groups.find((x) => x.id === gid);
   if (!g || g.closedOn || g.place === place) return;
@@ -416,7 +514,12 @@ export const moveGroup = (w0: World, gid: number, place: 'room' | 'online') => a
   log(w, 'space', place === 'online' ? 'You moved a group online' : 'You moved a group into a room');
 });
 export const closeGroup = (w0: World, gid: number) => act(w0, (w) => {
-  for (const s of membersOf(w, gid)) { addToFactor(s, 'You closed their group', -15); studentLeaves(w, s, [{ label: 'You closed the group' }], 'Their group was closed.'); }
+  for (const s of membersOf(w, gid)) {
+    // money paid ahead goes back, in whole months
+    const ahead = s.nextFeeOn ? Math.floor(daysBetween(w.date, s.nextFeeOn) / 30) : 0;
+    const paid = w.ledger.filter((e) => e.studentId === s.id).at(-1)?.paidOn;
+    if (ahead > 0 && paid) post(w, 'fees', -ahead * s.price, `Refund to ${s.name}`);
+    addToFactor(s, 'You closed their group', -15); studentLeaves(w, s, [{ label: 'You closed the group' }], 'Their group was closed.'); }
   closeEmpty(w);
 });
 export const setAssumption = (w0: World, id: string, value: number | undefined) => act(w0, (w) => {

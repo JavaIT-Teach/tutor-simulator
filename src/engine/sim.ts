@@ -1,4 +1,5 @@
 import peopleJson from '../data/people.json';
+import { CONTACTS } from '../data/talk';
 import type { Card, Cause, ISODate, Part, Scheduled, Setup, Student, World } from './types';
 import {
   clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
@@ -7,19 +8,21 @@ import {
 } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent } from './effects';
+import { dealOn, meet, newMind, newParent, payerOf } from './people';
 
 // ---------------- a new career ----------------
 export function newWorld(setup: Setup, seed: number): World {
   const w: World = {
-    schema: 1, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
+    schema: 2, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
     me: { energy: 74, health: 75, family: 62, skill: 50 + Math.min(setup.yearsTeaching, 10) * 2 },
     plan: { prep: 2, outreach: 2, family: 10 },
     job: { status: setup.hasJob ? 'employed' : 'left', salary: setup.hasJob ? setup.salary : 0, goodwill: 55 },
     business: { price: setup.price, reputation: 50, audience: 0, curriculum: 10 },
     frugal: false, loan: 0,
-    students: [], groups: [], commitments: [], ledger: [], inbox: [], scheduled: [], seen: {}, log: [],
+    students: [], groups: [], contacts: [], talks: [], commitments: [], ledger: [], inbox: [], scheduled: [], seen: {}, log: [],
   };
   post(w, 'opening', setup.savings, 'Savings on day one');
+  if (setup.hasJob) { meet(w, 'employer', 0); w.log = []; }
   log(w, 'life', 'You started planning your own practice', { detail: `You have ${money(setup.savings)} saved.`, major: true });
   return w;
 }
@@ -37,14 +40,16 @@ export function later(w: World, days: number, def: string, ctx: Card['ctx'] = {}
 // ---------------- people ----------------
 export function newLead(w: World, source: string, trust = 0): Student {
   const market = num(w, 'price.market');
+  const adult = chance(w, 0.45), budget = Math.round(market * (0.7 + rand(w) * 0.8));
   const s: Student = {
-    id: newId(w), name: pick(w, peopleJson.names), adult: chance(w, 0.45), goal: pick(w, peopleJson.goals),
+    id: newId(w), name: pick(w, peopleJson.names), adult, goal: pick(w, peopleJson.goals),
     level: pick(w, [1, 2, 2, 3] as const), part: pick(w, ['morning', 'afternoon', 'afternoon', 'evening', 'evening'] as Part[]),
-    status: 'lead', budget: Math.round(market * (0.7 + rand(w) * 0.8)), onlineOk: chance(w, 0.5),
+    status: 'lead', budget, onlineOk: chance(w, 0.5),
     reliability: clamp(1 - num(w, 'pay.lateShare') / 100 + (rand(w) - 0.5) * 0.3, 0.05, 1),
     trust: clamp(45 + trust + randInt(w, -8, 8)), satisfaction: 65,
-    price: w.business.price, feeCount: 0, source, factors: {}, attended: 0, missed: 0,
+    price: w.business.price, feeCount: 0, progress: randInt(w, 0, 25), mind: newMind(w, budget < market * 0.9), source, factors: {}, attended: 0, missed: 0,
   };
+  if (!adult) s.parent = newParent(w);
   const names = new Set(w.students.filter((x) => x.status !== 'left').map((x) => x.name));
   if (names.has(s.name)) s.name = peopleJson.names.find((n) => !names.has(n)) ?? s.name;
   w.students.push(s);
@@ -59,10 +64,11 @@ export function joinGroup(w: World, s: Student, groupId: number, causes: Cause[]
 
 export function chargeFee(w: World, s: Student) {
   const late = rand(w) > s.reliability;
-  const e = owe(w, 'fees', s.price, `${s.name}, month ${s.feeCount + 1}`, { studentId: s.id });
-  s.feeCount++;
+  const months = s.prepaid ?? 1; delete s.prepaid;
+  const e = owe(w, 'fees', s.price * months, `${s.name}, ${months > 1 ? `months ${s.feeCount + 1} to ${s.feeCount + months}` : `month ${s.feeCount + 1}`}`, { studentId: s.id });
+  s.feeCount += months;
   s.nextFeeOn = addMonths(s.joinedOn!, s.feeCount);
-  if (!late) { e.paidOn = w.date; return; }
+  if (!late || months > 1) { e.paidOn = w.date; return; }
   later(w, randInt(w, 3, 24), 'sys:pay', { eid: e.id });
   later(w, 7, 'late', { eid: e.id, sid: s.id }, [{ label: `Payment was due on ${showDate(w.date)}` }]);
 }
@@ -129,6 +135,9 @@ function teach(w: World) {
       addToFactor(s, s.price > market ? 'A price above the usual' : 'A price below the usual', clamp(((market - s.price) / market) * 20, -15, 8) * 0.04);
       addToFactor(s, 'What people expect from any tutor', -0.12);
       s.trust = clamp(s.trust + (g.lastQuality - 58) * 0.01);
+      const before = s.progress;
+      s.progress = Math.min(100, s.progress + num(w, 'progress.perLesson') * (g.lastQuality / 75));
+      if (s.progress >= 100 && before < 100) addCard(w, 'goal', { sid: s.id });
     }
   }
 }
@@ -157,9 +166,16 @@ function fire(w: World, d: Scheduled) {
   if (d.def === 'enquiry') { enquiry(w, String(d.ctx.source ?? 'Word of mouth'), Number(d.ctx.trust ?? 0), d.causes); return; }
   if (d.def === 'sys:return') {
     if (s?.status !== 'left') return;
-    s.status = 'lead'; s.source = 'Came back to you'; s.price = w.business.price; s.satisfaction = Math.max(60, s.satisfaction); s.factors = {}; delete s.groupId;
+    s.status = 'lead'; s.progress = Math.min(s.progress, 60); s.source = 'Came back to you'; s.price = w.business.price; s.satisfaction = Math.max(60, s.satisfaction); s.factors = {}; delete s.groupId;
     addCard(w, 'enquiry', { sid: s.id }, d.causes); return;
   }
+  if (d.def === 'sys:price') {
+    if (s && (s.status === 'active' || s.status === 'paused')) { s.price = Number(d.ctx.price); log(w, 'money', `${payerOf(s)}’s new price has started`, { detail: `${money(s.price)} a month.` }); }
+    return;
+  }
+  if (d.def === 'sys:back') { if (s?.status === 'paused') { s.status = 'active'; log(w, 'students', `${s.name} is back after a month off`, { tone: 'good' }); } return; }
+  // someone who left in the meantime cannot have a problem with you
+  if (s && s.status !== 'active' && d.def !== 'trial' && d.def !== 'late') return;
   addCard(w, d.def, d.ctx, d.causes);
 }
 function enquiry(w: World, source: string, trust: number, causes: Cause[]) {
@@ -172,6 +188,8 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
     { label: 'People asking around', add: num(w, 'demand.base') },
     { label: 'Your outreach hours', add: canAdvertise(w) ? w.plan.outreach * num(w, 'demand.perOutreachHour') : 0 },
     { label: 'Happy students talking', add: activeStudents(w).filter((s) => s.satisfaction >= 70).length * num(w, 'demand.perHappyStudent') },
+    { label: 'The school that recommends you', add: dealOn(w, 'school') ? num(w, 'deal.schoolRate') : 0 },
+    { label: 'The tutor who sends you students', add: dealOn(w, 'tutor') ? num(w, 'deal.tutorRate') : 0 },
     { label: 'Your channel', add: canAdvertise(w) ? w.business.audience * num(w, 'demand.perFollower') : 0 },
   ];
   const k = num(w, `season.m${monthOf(w.date)}`) * (0.2 + w.business.reputation * 0.016);
@@ -252,11 +270,25 @@ function wellbeing(w: World) {
   me.family = clamp(me.family + (home - me.family) * 0.03);
 }
 
+/** Contacts remember you. Some call back after months. */
+function contacts(w: World) {
+  for (const c of w.contacts) {
+    if (c.dealUntil === w.date) log(w, 'market', `Your agreement with ${c.name} has ended`, { detail: 'You can ask for a new one.', major: true });
+    if (c.dealUntil && c.dealUntil >= w.date) continue;
+    if (c.kind === 'employer' ? !working(w) || canTeach(w) : c.kind === 'company' && !canTeach(w)) continue;
+    const quiet = daysBetween(c.lastMet ?? c.metOn, w.date), m = CONTACTS[c.kind].months;
+    if (c.meetings && quiet > 45 && c.stance >= 38 && (!m.length || m.includes(monthOf(w.date))) && chance(w, 0.012)) {
+      addCard(w, 'contactCalls', { cid: c.id }, [{ label: `You last met ${quiet} days ago` }, { label: 'They liked what they heard' }]);
+      return;
+    }
+  }
+}
+
 function monthReview(w: World) {
   const active = activeStudents(w);
   if (active.length) {
     const avg = active.reduce((s, x) => s + x.satisfaction, 0) / active.length;
-    w.business.reputation = clamp(w.business.reputation + clamp((avg - 60) * 0.05, -2, 2) * Math.min(1, active.length / 5));
+    w.business.reputation = clamp(w.business.reputation + clamp((avg - 60) * 0.05, -2, 2) * Math.min(1, active.length / 5) * (avg > 60 ? Math.min(1, (100 - w.business.reputation) / 50) : 1));
   }
   if (daysIn(w) >= 10) addCard(w, 'month', { from: prevMonthStart(w.date), to: addDays(w.date, -1) });
 }
@@ -282,12 +314,14 @@ export function tick(w: World) {
   monthlyMoney(w);
   fees(w);
   wellbeing(w);
+  if (!w.inbox.length) contacts(w);
+  if (openGroups(w).some((g) => g.place === 'room' && g.lessons === 6) && !w.contacts.some((c) => c.kind === 'landlord')) meet(w, 'landlord', 0);
   if (dayOf(w.date) === 1) monthReview(w);
   if (chance(w, Math.min(0.6, enquiryRate(w).rate))) {
     const { parts } = enquiryRate(w);
     let r = rand(w) * parts.reduce((s, p) => s + p.add, 0);
     const from = parts.find((p) => (r -= p.add) < 0) ?? parts[0]!;
-    enquiry(w, from.label, from.label === 'Happy students talking' ? 14 : from.label === 'Your channel' ? 7 : 0, [{ label: from.label }]);
+    enquiry(w, from.label, from.label === 'Happy students talking' ? 14 : from.label === 'Your channel' ? 7 : from.label.startsWith('The ') ? 12 : 0, [{ label: from.label }]);
   }
   if (!w.inbox.length && (daysIn(w) === 2 || chance(w, num(w, 'events.perMonth') / 30))) {
     const c = drawEvent(w);
