@@ -25,7 +25,7 @@ for (const [event, choices] of [...all].sort()) {
     if (c.n >= 6 && rest.length && rest.every((x) => c.after.every((v, k) => v >= x.after[k] - noise[k] / 2) && c.after.some((v, k) => v > x.after[k] + noise[k]))) flags.push(`${event}: "${c.id}" looks at least as good as every other choice at everything`);
   }
 }
-const ids = ['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts', 'src/data/events4.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept:/g)].map((m) => m[1])).concat(parts[0].events);
+const ids = ['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts', 'src/data/events4.ts', 'src/data/events5.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept:/g)].map((m) => m[1])).concat(parts[0].events);
 const never = ids.filter((id) => !all.has(id));
 console.log(`\nCHECK THESE\n${flags.map((x) => `- ${x}`).join('\n') || '- No choice is clearly best everywhere.'}\n- Never turned up in 24 careers of 900 days: ${never.join(', ') || 'none'}`);
 console.log('\nVARIETY (different events that can turn up, and how many a player meets)');

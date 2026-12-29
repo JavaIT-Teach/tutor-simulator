@@ -1,7 +1,7 @@
 import peopleJson from '../data/people.json';
 import { CONTACTS } from '../data/talk';
 import type { Contact, ContactKind, Mind, Priority, Student, World } from './types';
-import { clamp, log, newId, pick, rand } from './core';
+import { clamp, log, newId, num, pick, rand } from './core';
 import { daysBetween } from './dates';
 
 const PRIORITIES: Priority[] = ['results', 'price', 'care', 'status'];
@@ -9,9 +9,23 @@ export function newMind(w: World, tight = false): Mind {
   const priority = tight && rand(w) < 0.6 ? 'price' : pick(w, PRIORITIES);
   return { priority, quick: rand(w) < 0.4, guarded: rand(w) < 0.4, known: false, memory: [] };
 }
-export function newParent(w: World): Student['parent'] {
+type Folk = (typeof peopleJson.folks)[number];
+/** A name and a family that fit together. Nothing else depends on this, and it is not stored. */
+export function drawFolk(w: World): Folk {
+  const rest = peopleJson.folks.slice(1);
+  if (rand(w) >= num(w, 'people.others') / 100) return peopleJson.folks[0]!;
+  let r = rand(w) * rest.reduce((t, f) => t + f.weight, 0);
+  return rest.find((f) => (r -= f.weight) < 0) ?? rest[0]!;
+}
+export function drawName(w: World, folk: Folk, taken: Set<string>): string {
+  const free = folk.names.filter((n) => !taken.has(n));
+  if (free.length) return pick(w, free);
+  const any = peopleJson.folks.flatMap((f) => f.names).filter((n) => !taken.has(n));
+  return pick(w, any.length ? any : folk.names);
+}
+export function newParent(w: World, folk: Folk = drawFolk(w)): Student['parent'] {
   const mother = rand(w) < 0.65;
-  return { name: pick(w, mother ? peopleJson.mothers : peopleJson.fathers), relation: mother ? 'mother' : 'father' };
+  return { name: pick(w, mother ? folk.mothers : folk.fathers), relation: mother ? 'mother' : 'father' };
 }
 /** Who you talk to about money and results: the parent, or the adult student. */
 export const payerOf = (s: Student) => s.parent?.name ?? s.name;

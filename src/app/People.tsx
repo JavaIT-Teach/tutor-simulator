@@ -1,24 +1,30 @@
 import { useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
-import { districtName, activeStudents, canTeach, factorCauses, isRegistered, membersOf, openGroups, patternName, roomCostPerMonth, waiting } from '../engine/core';
-import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, moveStudent, placeNow, raiseGroup } from '../engine/cards';
+import { districtName, activeStudents, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, patternName, roomCostPerMonth, money, waiting } from '../engine/core';
+import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
-import { Figure, moodTone } from './art';
+import { Figure, Icon, moodTone } from './art';
+import { askMove, giftCost, moveWorries, placesFor, recommended, type Ask, type Place } from '../engine/places';
+import { assign, teacherOf } from '../engine/staff';
 import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
-import { Causes, Money, Section, Sheet } from './ui';
+import { Trace } from './Trace';
+import { Causes, Money, Section, Sheet, Tags } from './ui';
 
 const mood = (s: Student) => (s.satisfaction >= 78 ? 'Very happy' : s.satisfaction >= 65 ? 'Happy' : s.satisfaction >= 55 ? 'Unsure' : 'Unhappy');
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 const closeness = (n: number) => (n >= 60 ? 'Close' : n >= 40 ? 'Warm' : n >= 22 ? 'Polite' : 'Distant');
 
 export function People({ w, apply, home, report }: { w: World; apply: (w: World) => void; home: () => void; report: (r: { world: World; result: Result }) => void }) {
-  const [sid, setSid] = useState<number>(), [gid, setGid] = useState<number>(), [cid, setCid] = useState<number>(), [ask, setAsk] = useState<'close' | 'raise' | 'move'>();
+  const [sid, setSid] = useState<number>(), [gid, setGid] = useState<number>(), [cid, setCid] = useState<number>(), [ask, setAsk] = useState<'close' | 'raise' | 'move' | 'teacher'>(), [to, setTo] = useState<Place>();
   const groups = openGroups(w), list = waiting(w), s = w.students.find((x) => x.id === sid), g = groups.find((x) => x.id === gid), c = w.contacts.find((x) => x.id === cid);
-  const close = () => { setGid(undefined); setSid(undefined); setCid(undefined); setAsk(undefined); };
+  const close = () => { setGid(undefined); setSid(undefined); setCid(undefined); setAsk(undefined); setTo(undefined); };
   const ready = canTeach(w) && isRegistered(w), busy = w.inbox.length > 0;
-  const others = s ? groups.filter((x) => x.id !== s.groupId) : [];
+  const asked = s?.movedAsk ? daysBetween(s.movedAsk, w.date) : 99, places = s && ask === 'move' ? placesFor(w, s) : [], top = recommended(places);
+  const lesson = g?.teacher ? w.runs.find((r) => r.task === 'lesson' && r.gid === g.id) : undefined;
+  /** Someone whose level or time does not match the group they are in. */
+  const misfit = (q: Student) => { const x = w.groups.find((k) => k.id === q.groupId)!, others = membersOf(w, x.id).filter((m) => m.id !== q.id); return x.part !== q.part || (others.length > 0 && others.every((m) => m.level !== q.level)); };
   const name = (x: (typeof groups)[number]) => `${patternName(x.pattern, w.setup.lessonsPerWeek)}, ${x.part}`;
   return (
     <main>
@@ -28,7 +34,7 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         const m = membersOf(w, x.id), income = m.filter((q) => q.status === 'active').reduce((t, q) => t + q.price, 0), left = income - (x.place === 'room' ? roomCostPerMonth(w) : 0);
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
-            <p className="muted small">{cap(x.place)} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
+            <p className="muted small">{cap(x.place)}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'Nobody'} teaches` : ''} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
             <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelName(q.level)}</small></button>)}</div>
           </Section>
         );
@@ -51,11 +57,16 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         {s.status === 'active' && !ask && <div className="actions">
           <button disabled={!canCheckIn(w, s)} onClick={() => { close(); report(checkIn(w, s.id)); }}>Catch up{!canCheckIn(w, s) && ', later'}</button>
           <button disabled={busy || !canCheckIn(w, s)} onClick={() => setAsk('raise')}>Ask for more</button>
-          {others.length > 0 && <button onClick={() => setAsk('move')}>Change group</button>}
+          <button disabled={asked < 14} onClick={() => setAsk('move')}>Ask to change group{asked < 14 && ', later'}</button>
         </div>}
         {s.status === 'active' && !ask && !canCheckIn(w, s) && <p className="muted small">You talked on {showDate(s.talkedOn!)}. Give it a month.</p>}
         {ask === 'raise' && <><h3>How much more?</h3><div className="actions">{[10, 20, 30].map((p) => <button key={p} onClick={() => { apply(askRaise(w, s.id, p)); close(); home(); }}>{p}% more</button>)}</div></>}
-        {ask === 'move' && <><h3>Move to which group?</h3><div className="actions">{others.map((x) => <button key={x.id} onClick={() => { close(); report(moveStudent(w, s.id, x.id)); }}>{name(x)}, {x.place}</button>)}</div></>}
+        {ask === 'move' && !to && <><h3>Which group would suit {s.name}?</h3>
+          <div className="choices">{places.slice(0, 8).map((x) => { const worry = moveWorries(w, s, x); return <button key={x.id} className={x === top ? 'best' : ''} onClick={() => setTo(x)}>{x === top && <em className="ribbon"><Icon name="star" size={15} />Best fit{x.why && `: ${x.why}`}</em>}<span>{x.label}</span><Tags hint={x.hint} />{worry.length > 0 && <span className="tags"><small className="t-maybe"><Icon name="swap" size={16} />{cap(worry.join(', '))}</small></span>}</button>; })}</div>
+          {!places.length && <p className="muted">No other place is free right now.</p>}</>}
+        {ask === 'move' && to && <><h3>Ask {payerOf(s)} first</h3><p>{to.label}. They move only if they say yes.</p>
+          <div className="choices">{([['plain', '“Would another group be all right?”', ''], ['why', '“I think you would learn faster there.”', 'Takes time and energy'], ['gift', '“And 10% off next month, for the trouble.”', `Costs ${money(giftCost(s))}`]] as [Ask, string, string][]).map(([k, t, h]) => <button key={k} disabled={k === 'gift' && cash(w) < giftCost(s)} onClick={() => { close(); report(askMove(w, s.id, to.id, k)); }}><span>{t}</span>{h && <Tags hint={h} />}</button>)}</div>
+          <button className="link" onClick={() => setTo(undefined)}>Choose another group</button></>}
         {s.mind.memory.length > 0 && <><h3>Between you</h3><ul className="list">{s.mind.memory.slice(-5).reverse().map((m, i) => <li key={i} className="row"><span>{m.text}</span><time>{showDate(m.date)}</time></li>)}</ul></>}
         <h3>What shaped how they feel</h3>
         <Causes list={[...factorCauses(s, 1), ...factorCauses(s, -1)]} />
@@ -74,13 +85,17 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
 
       {g && <Sheet title="Group" onClose={close}>
         <h2>{name(g)}</h2>
-        <p>Lessons run at about {Math.round(lessonQuality(w, g.id))} out of 100 with your current week.</p>
-        <Causes list={lessonParts(w, g.id).map((p) => ({ ...p, points: Math.round(p.points!) }))} />
+        <p>{g.teacher === -1 ? <b className="bad">Nobody teaches this group. Lessons are being cancelled.</b> : g.teacher ? `${teacherOf(w, g)?.name} teaches it. ${g.lastQuality ? `The last lesson was worth about ${Math.round(g.lastQuality)} out of 100.` : 'No lesson yet.'}` : `Lessons run at about ${Math.round(lessonQuality(w, g.id))} out of 100 with your current week.`}</p>
+        {!g.teacher && <Causes list={lessonParts(w, g.id).map((p) => ({ ...p, points: Math.round(p.points!) }))} />}
+        {lesson && <Trace run={lesson} />}
+        {membersOf(w, g.id).length > 0 && !ask && <><h3>Move someone</h3><div className="faces">{membersOf(w, g.id).map((q) => { const best = recommended(placesFor(w, q)), better = q.status === 'active' && best && best.fit > 40 && misfit(q); return <button key={q.id} disabled={q.status !== 'active'} onClick={() => { setGid(undefined); setSid(q.id); setAsk(q.movedAsk && daysBetween(q.movedAsk, w.date) < 14 ? undefined : 'move'); }}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} size={56} /><span>{q.name}</span><small>{levelName(q.level)}{better && <b className="tag mine">better fit</b>}</small></button>; })}</div></>}
         {!ask && <div className="actions">
           <button onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : 'Move it into a room'}</button>
+          {(teachers(w).length > 0 || g.teacher) && <button onClick={() => setAsk('teacher')}>Change the teacher</button>}
           <button disabled={busy} onClick={() => setAsk('raise')}>Raise everyone’s price</button>
           <button className="quiet" onClick={() => setAsk('close')}>Close this group</button>
         </div>}
+        {ask === 'teacher' && <><h3>Who teaches it?</h3><div className="actions">{[undefined, ...teachers(w).map((t) => t.id)].filter((t) => t !== g.teacher).map((t) => <button key={t ?? 0} disabled={!canTakeGroup(w, g.id, t)} onClick={() => { apply(assign(w, g.id, t)); close(); }}>{t ? w.staff.find((x) => x.id === t)!.name : 'You'}{!canTakeGroup(w, g.id, t) && ', busy then'}</button>)}</div></>}
         {ask === 'raise' && <><p>One message to everyone is quick. Talking to each person takes longer and usually goes better.</p><div className="actions">{[10, 20].map((p) => <button key={p} onClick={() => { apply(raiseGroup(w, g.id, p)); close(); home(); }}>{p}% more</button>)}</div></>}
         {ask === 'close' && <div className="actions"><button className="danger" onClick={() => { apply(closeGroup(w, g.id)); close(); }}>Close it, {membersOf(w, g.id).length} students leave</button><button className="quiet" onClick={() => setAsk(undefined)}>Cancel</button></div>}
       </Sheet>}

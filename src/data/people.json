@@ -1,11 +1,20 @@
 {
-  "note": "Fictional people. First names are common in Tashkent; quotes are written for the game.",
-  "names": ["Dilnoza","Aziz","Madina","Sardor","Kamola","Jasur","Nigora","Bekzod","Shahnoza","Timur","Malika","Otabek","Sevara","Rustam","Gulnora","Farrux","Laylo","Sherzod","Zarina","Umid","Feruza","Doniyor","Nilufar","Anvar","Kamila","Islom","Yulduz","Artyom","Barno","Akmal","Ziyoda","Ravshan","Alina","Shoxrux","Munisa","Diyor"],
-  "mothers": ["Gulbahor","Dildora","Nargiza","Mavluda","Saodat","Lola","Rano","Iroda","Matluba","Oksana"],
-  "fathers": ["Botir","Shuhrat","Rustam aka","Alisher","Dilshod","Murod","Kamol","Ulugbek","Sergey","Nodir"],
-  "contacts": ["Muhabbat Karimova","Oybek Tursunov","Larisa Kim","Jahongir Saidov","Nodira Yusupova","Bahrom Aliyev","Elena Pak","Husan Rahimov"],
+  "note": "Fictional people. First names that are common in Tashkent's communities. A name never changes how a person behaves, what they pay or how they learn. Quotes are written for the game.",
+  "contacts": ["Muhabbat Karimova","Oybek Tursunov","Larisa Kim","Jahongir Saidov","Nodira Yusupova","Bahrom Aliyev","Elena Pak","Husan Rahimov","Rustam Galiev","Aigul Nurpeisova","Farhod Rahmonov","Irina Sokolova","Botir Mahmudov","Svetlana Tsoy"],
   "goals": ["an IELTS exam","school grades","a job interview","moving abroad","everyday speaking","university entrance"],
   "tight": ["Is there anything cheaper?","My cousin pays half of that.","We already pay for maths too."],
   "normal": ["What exactly is included?","How big are the groups?","How soon will I see progress?"],
-  "easy": ["Price is fine if it works.","I want someone serious.","We tried a big center. It was too crowded."]
+  "easy": ["Price is fine if it works.","I want someone serious.","We tried a big center. It was too crowded."],
+  "folks": [
+    {"id":"uzbek","weight":0,"names":["Dilnoza","Aziz","Madina","Sardor","Kamola","Jasur","Nigora","Bekzod","Shahnoza","Malika","Otabek","Sevara","Rustam","Gulnora","Farrux","Laylo","Sherzod","Zarina","Umid","Feruza","Doniyor","Nilufar","Anvar","Kamila","Islom","Yulduz","Barno","Akmal","Ziyoda","Ravshan","Shoxrux","Munisa","Diyor","Nafisa","Javlon","Mohira","Sanjar","Gulchehra","Temur","Oydin","Mirzo","Dildora","Abdulla","Shirin","Lochin","Zuhra","Azamat","Hulkar","Shahzod","Mahliyo","Bobur","Robiya","Ibrohim","Nozima","Asadbek","Durdona","Javohir"],"mothers":["Gulbahor","Dildora","Nargiza","Mavluda","Saodat","Lola","Rano","Iroda","Matluba","Nasiba","Muhayyo","Xurshida","Zulfiya"],"fathers":["Botir","Shuhrat","Rustam aka","Alisher","Dilshod","Murod","Kamol","Ulugbek","Nodir","Baxtiyor","Abdurashid","Zafar","Sobir"]},
+    {"id":"russian","weight":30,"names":["Artyom","Alina","Nikita","Darya","Maksim","Polina","Yegor","Anastasia","Kirill","Veronika","Ilya","Kseniya","Matvey","Sofia","Denis","Ulyana"],"mothers":["Oksana","Svetlana","Irina","Natalya","Marina"],"fathers":["Sergey","Andrey","Oleg","Dmitry","Viktor"]},
+    {"id":"tajik","weight":17,"names":["Firuz","Mehrona","Parviz","Nigina","Komron","Zebo","Daler","Manizha","Siyovush","Farzona"],"mothers":["Muqaddas","Gulrukhsor","Savrinisso"],"fathers":["Jamshed","Farhod","Mahmud"]},
+    {"id":"kazakh","weight":15,"names":["Aigerim","Nursultan","Dana","Yerlan","Aruzhan","Daniyar","Zhanna","Alikhan","Madi","Asel"],"mothers":["Gulnar","Saule","Bakhyt"],"fathers":["Serik","Marat","Askar"]},
+    {"id":"tatar","weight":15,"names":["Timur","Aliya","Rinat","Ilnaz","Dinara","Marsel","Guzel","Ruslan","Leysan","Bulat"],"mothers":["Alfiya","Venera","Roza"],"fathers":["Ildar","Rafael","Damir"]},
+    {"id":"korean","weight":13,"names":["Viktoria Kim","Maksim Pak","Yuna Tsoy","Artur Li","Milana Khan","Stanislav Kim","Evelina Ten","Roman Tsoy"],"mothers":["Larisa Kim","Elena Pak","Tatyana Li"],"fathers":["Vladimir Tsoy","Gennady Kim","Eduard Pak"]},
+    {"id":"karakalpak","weight":5,"names":["Ayjan","Berdaq","Gulayim","Sultanbek","Jupargul","Arislan"],"mothers":["Bibigul","Aysuliu"],"fathers":["Ongarbay","Quwanish"]},
+    {"id":"uyghur","weight":3,"names":["Gulnigar","Arzu","Dilyar","Rena","Tursunjan","Polat"],"mothers":["Patima","Rizwan"],"fathers":["Abliz","Ismail"]},
+    {"id":"armenian","weight":2,"names":["Karen","Ani","Tigran","Lusine","Artur","Mariam"],"mothers":["Gayane","Anahit"],"fathers":["Ashot","Armen"]}
+  ],
+  "staff": ["Malika Yusupova","Denis Volkov","Aziza Karimova","Rinat Galimov","Yuna Kim","Jasur Toshmatov","Aigerim Sadykova","Sabina Rahmonova","Nilufar Ergasheva","Artur Pak","Kseniya Morozova","Otabek Juraev","Zebo Nazarova","Daniyar Akhmetov","Guzel Safina","Sardor Mirzaev","Polina Orlova","Kamila Usmanova","Timur Valiev","Lusine Petrosyan","Shahlo Qodirova","Komron Sharipov","Dana Omarova","Bekzod Nazarov","Ayjan Allambergenova","Vera Tsoy"]
 }

@@ -1,5 +1,6 @@
 import { MORE_EVENTS } from './events2';
 import { LIFE_EVENTS } from './events4';
+import { TEAM_EVENTS } from './events5';
 import { MARKET_EVENTS } from './events3';
 import type { ContactKind, Dept, Priority } from '../engine/types';
 
@@ -10,7 +11,7 @@ import type { ContactKind, Dept, Priority } from '../engine/types';
 export type Metric =
   | 'energy' | 'health' | 'family' | 'skill' | 'goodwill' | 'reputation' | 'trust' | 'satisfaction'
   | 'students' | 'waiting' | 'roomGroups' | 'onlineGroups' | 'month' | 'daysIn' | 'canTeach' | 'canAdvertise'
-  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks';
+  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants';
 
 export type Fx =
   | { op: 'cash'; amount: number; note: string }
@@ -33,6 +34,7 @@ export type Fx =
   | { op: 'progress'; by: number }
   | { op: 'standing'; by: number }
   | { op: 'rentTimes'; times: number }
+  | { op: 'staff'; mood?: number; skill?: number; off?: number; leaves?: boolean }
   | { op: 'contact'; kind: ContactKind; stance: number };
 
 export interface Outcome { text: string; fx: Fx[]; tone?: 'good' | 'bad' }
@@ -50,6 +52,8 @@ export interface EventDef {
   weight: number; cooldown?: number; once?: boolean; followUp?: boolean;
   subject?: 'any' | 'happy' | 'unhappy' | 'pupil' | 'adult';
   priority?: Priority;
+  /** The event is about one person on your team. Write {staff} for their name. */
+  staff?: 'any' | 'assistant' | 'teacher';
   when?: [Metric, '>=' | '<=', number][];
   why: string; major?: boolean;
   choices: EventChoice[];
@@ -336,4 +340,4 @@ const CORE: EventDef[] = [
   },
 ];
 
-export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS];
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS];

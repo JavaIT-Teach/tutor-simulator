@@ -8,14 +8,14 @@ import { Money, NumField, Section, Sheet } from './ui';
 export function Business({ w, apply }: { w: World; apply: (w: World) => void }) {
   const m = monthlyPicture(w), b = w.business, owed = unpaid(w);
   const [edit, setEdit] = useState<'price' | 'cash'>(), [n, setN] = useState<number>(), [show, setShow] = useState(30);
-  const lines: [string, number][] = ([['Fees from students', m.fees], ['Room hire', -m.room], ['Tax', -m.tax], ['Side work', m.side], ['Salary', m.salary], ['Living costs', -m.living]] as [string, number][]).filter(([, v]) => v);
+  const lines: [string, number][] = ([['Fees from students', m.fees], ['Room hire', -m.room], ['Your team', -m.wages], ['Tax', -m.tax], ['Side work', m.side], ['Salary', m.salary], ['Living costs', -m.living]] as [string, number][]).filter(([, v]) => v);
   const most = Math.max(1, ...lines.map(([, v]) => Math.abs(v)));
   const roomCost = b.lease?.monthly ?? roomCostPerMonth(w), need = Math.max(1, Math.ceil(roomCost / Math.max(1, b.price)));
   const ledger = w.ledger.filter((e) => e.paidOn && !e.void).sort((a, c) => (a.paidOn! < c.paidOn! ? 1 : a.paidOn! > c.paidOn! ? -1 : c.id - a.id));
   const open = (k: 'price' | 'cash') => { setN(k === 'price' ? b.price : Math.max(0, cash(w))); setEdit(k); };
   return (
     <main>
-      <h1>Business</h1>
+      <h1>Money</h1>
       <Section title="Registration">
         {b.registeredOn ? <p>Sole trader since {showDate(b.registeredOn, true)}. Taxes go out on day {num(w, 'tax.dueDay')} of each month.</p>
           : b.registerDoneOn ? <p>In progress. Ready on {showDate(b.registerDoneOn)}.</p>

@@ -1,0 +1,95 @@
+import peopleJson from '../data/people.json';
+import type { Role } from '../data/sops';
+import type { Cause, Group, Staff, World } from './types';
+import { canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, patternName, pick, post, rand, randInt, addToFactor } from './core';
+import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
+import { later } from './sim';
+
+export const usual = (w: World, role: Role) => num(w, role === 'assistant' ? 'staff.assistantMonth' : 'staff.teacherLesson');
+const round = (n: number, role: Role) => (role === 'assistant' ? Math.round(n / 50_000) * 50_000 : Math.round(n / 5_000) * 5_000);
+export const offers = (w: World, role: Role) => [0.85, 1, 1.25].map((k) => round(usual(w, role) * k, role));
+export const roleName = (r: Role) => (r === 'assistant' ? 'Assistant' : 'Teacher');
+const first = (s: Staff) => s.name.split(' ')[0]!;
+
+const ABOUT: Record<Role, string[]> = {
+  assistant: ['Two years at a phone shop', 'Studies in the mornings', 'Ran the front desk of a clinic', 'Worked in a big language center', 'First job after school', 'Sold tours for three summers'],
+  teacher: ['Just finished university', 'Four years at a state school', 'IELTS 8, never taught a group', 'Six years in a big center', 'Taught children at a summer camp', 'Taught adults online for two years'],
+};
+export const hiring = (w: World) => w.scheduled.find((s) => s.def === 'applicants') ?? w.inbox.find((c) => c.def === 'applicants');
+export const hireBlock = (w: World): string | undefined => (!isRegistered(w) ? 'Register as a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= 8 ? 'Eight people is all you can look after' : undefined);
+export const lookFor = (w0: World, role: Role, wage: number): World => {
+  if (hireBlock(w0)) return w0;
+  const w = clone(w0), k = wage / usual(w, role);
+  log(w, 'team', `You are looking for ${role === 'teacher' ? 'a teacher' : 'an assistant'}`, { detail: `You offer ${money(wage)} ${role === 'teacher' ? 'a lesson' : 'a month'}.` });
+  later(w, randInt(w, 3, k < 0.95 ? 12 : 7), 'applicants', { role, wage });
+  return w;
+};
+/** Three people who answered. What you offer decides who comes. */
+export function applicants(w: World, role: Role, wage: number) {
+  const k = wage / usual(w, role), taken = new Set([...w.staff, ...w.candidates].map((s) => s.name)), names = peopleJson.staff.filter((n) => !taken.has(n)), abouts = [...ABOUT[role]];
+  w.candidates = Array.from({ length: 3 }, () => {
+    const roll = () => clamp(22 + rand(w) * 62 + (k - 1) * 60, 8, 96), name = pick(w, names); names.splice(names.indexOf(name), 1);
+    const about = pick(w, abouts); abouts.splice(abouts.indexOf(about), 1);
+    return { id: newId(w), name, role, from: w.date, wage: round(wage * (0.96 + rand(w) * 0.12), role), owed: 0, skill: roll(), warm: roll(), loyal: clamp(30 + rand(w) * 60), mood: 68, minutes: 0, about };
+  });
+}
+export const trait = (n: number) => (n >= 75 ? 'very strong' : n >= 58 ? 'good' : n >= 40 ? 'fair' : 'weak');
+export function hire(w: World, s: Staff, causes: Cause[] = []) {
+  s.from = w.date; w.staff.push(s); w.candidates = [];
+  log(w, 'team', `${s.name} works for you now`, { detail: `${roleName(s.role)}, ${money(s.wage)} ${s.role === 'teacher' ? 'a lesson' : 'a month'}.`, causes, major: true, tone: 'good' });
+}
+/** Pay what is owed, then hand their groups to somebody who is free. */
+export function goodbye(w: World, s: Staff, title: string, causes: Cause[] = [], extra = 0) {
+  if (s.role === 'assistant') s.owed += Math.round(s.wage * Math.min(dayOf(w.date), daysBetween(s.from, w.date)) / daysInMonth(yearOf(w.date), monthOf(w.date)));
+  if (s.owed + extra) post(w, 'wages', -(s.owed + extra), `Last pay for ${s.name}`);
+  w.staff = w.staff.filter((x) => x !== s);
+  const mine = openGroups(w).filter((g) => g.teacher === s.id), left: string[] = [];
+  for (const g of mine) {
+    const next = w.staff.find((x) => x.role === 'teacher' && canTakeGroup(w, g.id, x.id));
+    if (next) g.teacher = next.id; else if (canTakeGroup(w, g.id)) delete g.teacher; else { g.teacher = -1; left.push(`${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${g.part}`); }
+    for (const x of membersOf(w, g.id)) addToFactor(x, 'Their teacher left', -4);
+  }
+  log(w, 'team', title, { detail: `${mine.length ? `${mine.length} ${mine.length === 1 ? 'group has' : 'groups have'} a new teacher.` : ''}${left.length ? ` Nobody can teach: ${left.join('; ')}.` : ''}`.trim(), causes, major: true, tone: 'bad' });
+}
+export const letGo = (w0: World, id: number): World => {
+  const w = clone(w0), s = w.staff.find((x) => x.id === id);
+  if (s) goodbye(w, s, `You let ${s.name} go`, [], s.role === 'assistant' ? Math.round(s.wage / 2) : s.wage * 6);
+  for (const x of w.staff) x.mood = clamp(x.mood - 7);
+  return w;
+};
+export const payMore = (w0: World, id: number, percent: number): World => {
+  const w = clone(w0), s = w.staff.find((x) => x.id === id)!;
+  s.wage = round(s.wage * (1 + percent / 100), s.role); s.mood = clamp(s.mood + percent * 1.1);
+  log(w, 'team', `${s.name} earns more now`, { detail: `${money(s.wage)} ${s.role === 'teacher' ? 'a lesson' : 'a month'}.` });
+  return w;
+};
+export const assign = (w0: World, gid: number, teacher?: number): World => {
+  if (!canTakeGroup(w0, gid, teacher)) return w0;
+  const w = clone(w0), g = w.groups.find((x) => x.id === gid)!, was = g.teacher;
+  if (was === teacher) return w0;
+  if (teacher) g.teacher = teacher; else delete g.teacher;
+  if (was !== -1) for (const s of membersOf(w, gid)) addToFactor(s, 'A new teacher', -2);
+  log(w, 'team', `${teacher ? first(w.staff.find((s) => s.id === teacher)!) : 'You'} took over a group`);
+  return w;
+};
+export const teacherOf = (w: World, g: Group) => w.staff.find((s) => s.id === g.teacher);
+
+/** On the first of the month: pay, and think about whether this job is worth it. */
+export function payday(w: World) {
+  for (const s of w.staff) {
+    if (s.role === 'assistant') { const all = daysInMonth(yearOf(w.date), monthOf(w.date)); s.owed += Math.round(s.wage * Math.min(1, daysBetween(s.from, w.date) / all)); }
+    if (s.owed) post(w, 'wages', -s.owed, `Pay for ${s.name}`);
+    s.owed = 0;
+  }
+}
+export function teamMonth(w: World): { quits?: Staff; causes: Cause[] } {
+  payday(w);
+  for (const s of w.staff) {
+    const pay = (s.wage / usual(w, s.role) - 1) * 22, groups = openGroups(w).filter((g) => g.teacher === s.id).length;
+    const load = s.role === 'teacher' ? (groups > 4 ? -(groups - 4) * 3 : groups ? 0 : -8) : s.minutes > num(w, 'staff.assistantHours') * 55 ? -4 : 0;
+    s.mood = clamp(s.mood + clamp(pay, -5, 4) + load + (s.loyal - 55) * 0.05 + (60 - s.mood) * 0.12);
+    if (s.mood < 42 && rand(w) < (42 - s.mood) / 40 + 0.1)
+      return { quits: s, causes: [...(pay < -1 ? [{ label: 'Others pay more for this work' }] : []), ...(load < 0 ? [{ label: s.role === 'teacher' && !groups ? 'No groups to teach' : 'Too much work' }] : []), { label: 'How they feel about the job' }] };
+  }
+  return { causes: [] };
+}

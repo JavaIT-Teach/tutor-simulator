@@ -9,18 +9,21 @@ import {
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent } from './effects';
 import { adultShare, channel, drawDistrict, newRivals, pull, rivalsMove, running, spread, standing, summer, viaOf } from './market';
-import { dealOn, meet, newMind, newParent, payerOf } from './people';
+import { delegate, monthlyReports, runLesson, start, workDay } from './sop';
+import { applicants, teamMonth } from './staff';
+import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf, remember } from './people';
 
 // ---------------- a new career ----------------
 export function newWorld(setup: Setup, seed: number): World {
   const w: World = {
-    schema: 3, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
+    schema: 4, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
     me: { energy: 74, health: 75, family: 62, skill: 50 + Math.min(setup.yearsTeaching, 10) * 2 },
     plan: { prep: 2, outreach: 2, family: 10 },
     job: { status: setup.hasJob ? 'employed' : 'left', salary: setup.hasJob ? setup.salary : 0, goodwill: 55 },
     business: { price: setup.price, reputation: 50, audience: 0, curriculum: 10, base: 'mirzo', space: 'cowork', thanks: 0 },
     campaigns: [], rivals: [], standing: {},
     frugal: false, loan: 0,
+    staff: [], candidates: [], sops: {}, runs: [],
     students: [], groups: [], contacts: [], talks: [], commitments: [], ledger: [], inbox: [], scheduled: [], seen: {}, log: [],
   };
   w.rivals = newRivals(num(w, 'price.market'));
@@ -45,17 +48,16 @@ export function newLead(w: World, source: string, trust = 0, o: { via?: string; 
   const market = num(w, 'price.market'), district = o.district ?? drawDistrict(w);
   const adult = chance(w, adultShare(w, district)), budget = Math.round(market * dist(w, district, 'income') * (0.7 + rand(w) * 0.8));
   const careful = budget < market * 0.9 || chance(w, clamp((dist(w, district, 'sens') - 1) * 0.8, 0, 1));
+  const folk = drawFolk(w);
   const s: Student = {
-    id: newId(w), name: pick(w, peopleJson.names), adult, goal: pick(w, peopleJson.goals),
+    id: newId(w), name: drawName(w, folk, new Set(w.students.filter((x) => x.status !== 'left').map((x) => x.name))), adult, goal: pick(w, peopleJson.goals),
     level: pick(w, [1, 2, 2, 3] as const), part: pick(w, ['morning', 'afternoon', 'afternoon', 'evening', 'evening'] as Part[]),
     status: 'lead', budget, onlineOk: chance(w, 0.5),
     reliability: clamp(1 - num(w, 'pay.lateShare') / 100 + (rand(w) - 0.5) * 0.3, 0.05, 1),
     trust: clamp(45 + trust + (standing(w, district) - 50) * 0.2 + (standing(w, adult ? 'adults' : 'pupils') - 50) * 0.1 + randInt(w, -8, 8)), satisfaction: 65,
     price: w.business.price, feeCount: 0, progress: randInt(w, 0, 25), mind: newMind(w, careful), district, via: o.via ?? viaOf(source), ...(o.campaign && { campaign: o.campaign }), source, factors: {}, attended: 0, missed: 0,
   };
-  if (!adult) s.parent = newParent(w);
-  const names = new Set(w.students.filter((x) => x.status !== 'left').map((x) => x.name));
-  if (names.has(s.name)) s.name = peopleJson.names.find((n) => !names.has(n)) ?? s.name;
+  if (!adult) s.parent = newParent(w, folk);
   w.students.push(s);
   return s;
 }
@@ -104,7 +106,7 @@ export function lessonParts(w: World, groupId: number): Cause[] {
   const levels = members.map((s) => s.level);
   const spread = levels.length ? Math.max(...levels) - Math.min(...levels) : 0;
   const group = w.groups.find((g) => g.id === groupId);
-  const parts: Cause[] = [
+  const parts: Cause[] = group?.teacher ? [] : [
     { label: ratio >= 0.7 ? 'Good preparation' : 'Too little preparation', points: (Math.min(ratio, 1.2) - 0.7) * 25 },
     { label: w.me.energy >= 60 ? 'A rested teacher' : 'A tired teacher', points: (w.me.energy - 60) * 0.3 },
     { label: 'Your teaching skill', points: (w.me.skill - 50) * 0.4 },
@@ -129,21 +131,25 @@ function teach(w: World) {
     if (!lessonDays(g.pattern, w.setup.lessonsPerWeek).includes(wd)) continue;
     const members = membersOf(w, g.id).filter((s) => s.status === 'active');
     if (!members.length) continue;
-    if (isOff(w)) { for (const s of members) addToFactor(s, 'Cancelled lessons', -1.5); continue; }
+    const who = g.teacher ? w.staff.find((x) => x.id === g.teacher) : undefined;
+    if (g.teacher && (!who || (who.offUntil && who.offUntil >= w.date))) { for (const s of members) addToFactor(s, who ? 'Cancelled lessons' : 'Nobody to teach them', who ? -1.5 : -3); continue; }
+    if (!who && isOff(w)) { for (const s of members) addToFactor(s, 'Cancelled lessons', -1.5); continue; }
     if (g.place === 'room') g.roomOwed += roomCostPerLesson(w);
-    const parts = lessonParts(w, g.id);
+    const common = lessonParts(w, g.id), theirs = who && runLesson(w, g, members, who);
     const noise = (rand(w) - 0.5) * 12;
     g.lessons++;
-    g.lastQuality = clamp(60 + noise + parts.reduce((s, p) => s + p.points!, 0));
-    w.me.skill = clamp(w.me.skill + 0.01, 0, 92);
+    g.lastQuality = clamp((theirs ? theirs.quality : 60) + noise + common.reduce((s, p) => s + p.points!, 0));
+    if (who) { who.owed += who.wage; who.minutes += w.setup.lessonMinutes; who.skill = clamp(who.skill + 0.03, 0, 90); } else w.me.skill = clamp(w.me.skill + 0.01, 0, 92);
     for (const s of members) {
       const far = g.place === 'room' ? Math.max(0, steps(s.district, w.business.base) - 1) : 0;
       const came = chance(w, clamp((num(w, 'attend.base') - busy(w, s)) / 100 - far * 0.015 + (s.satisfaction - 65) * 0.002, 0.3, 0.99));
-      if (!came) { s.missed++; continue; }
-      s.attended++;
+      if (!came) { s.missed++; s.streak = (s.streak ?? 0) + 1; if (s.streak === 2) start(w, 'absent', { sid: s.id, causes: [{ label: 'Two missed lessons in a row' }] }); continue; }
+      s.attended++; s.streak = 0;
+      const parts = theirs ? [...common, ...theirs.each.get(s.id)!] : common;
       for (const p of parts) addToFactor(s, p.label, p.points! * 0.04);
       addToFactor(s, 'How the lessons went on the day', noise * 0.04);
-      addToFactor(s, s.price > market ? 'A price above the usual' : 'A price below the usual', clamp(((market - s.price) / market) * 20, -15, 8) * 0.04);
+      const fair = g.place === 'online' ? market * num(w, 'price.online') / 100 : market;
+      addToFactor(s, s.price > fair ? g.place === 'online' ? 'A high price for online lessons' : 'A price above the usual' : 'A price below the usual', clamp(((fair - s.price) / fair) * 20, -15, 8) * 0.04);
       if (far) addToFactor(s, 'A long trip to your lessons', -0.05 * far);
       addToFactor(s, 'What people expect from any tutor', -0.12);
       s.trust = clamp(s.trust + (g.lastQuality - 58) * 0.01);
@@ -179,8 +185,14 @@ function fire(w: World, d: Scheduled) {
   if (d.def === 'sys:return') {
     if (s?.status !== 'left') return;
     s.status = 'lead'; s.progress = Math.min(s.progress, 60); s.source = 'Came back to you'; s.price = w.business.price; s.satisfaction = Math.max(60, s.satisfaction); s.factors = {}; delete s.groupId;
-    addCard(w, 'enquiry', { sid: s.id }, d.causes); return;
+    ask(w, 'enquiry', { sid: s.id }, d.causes); return;
   }
+  if (d.def === 'sys:promise') {
+    if (s?.status === 'active' && s.progress < 95) { addToFactor(s, 'A promise that was not kept', -14); s.trust = clamp(s.trust - 10); remember(w, s.mind, 'You promised results in three months', -10); log(w, 'students', `${payerOf(s)} remembers a promise`, { detail: `Your team promised ${s.name} would reach the goal in three months.`, tone: 'bad' }); }
+    return;
+  }
+  if (d.def === 'sys:nudge') { if (s?.status === 'active') addCard(w, 'missing', { sid: s.id }, d.causes); return; }
+  if (d.def === 'applicants') { applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage)); addCard(w, 'applicants', d.ctx, d.causes); return; }
   if (d.def === 'sys:price') {
     if (s && (s.status === 'active' || s.status === 'paused')) { s.price = Number(d.ctx.price); log(w, 'money', `${payerOf(s)}’s new price has started`, { detail: `${money(s.price)} a month.` }); }
     return;
@@ -188,18 +200,22 @@ function fire(w: World, d: Scheduled) {
   if (d.def === 'sys:back') { if (s?.status === 'paused') { s.status = 'active'; log(w, 'students', `${s.name} is back after a month off`, { tone: 'good' }); } return; }
   // someone who left in the meantime cannot have a problem with you
   if (s && s.status !== 'active' && d.def !== 'trial' && d.def !== 'late') return;
-  addCard(w, d.def, d.ctx, d.causes);
+  ask(w, d.def, d.ctx, d.causes);
 }
+/** Your team takes it if they have steps for it. Otherwise it comes to you. */
+function ask(w: World, def: string, ctx: Card['ctx'], causes: Cause[]) { if (!delegate(w, def, ctx, causes)) addCard(w, def, ctx, causes); }
 function enquiry(w: World, source: string, trust: number, causes: Cause[], o: Parameters<typeof newLead>[3] = {}) {
   const s = newLead(w, source, trust, o);
-  addCard(w, 'enquiry', { sid: s.id }, causes);
+  ask(w, 'enquiry', { sid: s.id }, causes);
 }
 
+/** Happy people talk, but many of them know the same people, so each one adds a little less. */
+const talkers = (w: World) => { const n = activeStudents(w).filter((s) => s.satisfaction >= 70).length, k = num(w, 'demand.circle'); return k * (1 - Math.exp(-n / k)); };
 export function enquiryRate(w: World): { rate: number; parts: { label: string; add: number }[] } {
   const parts = [
     { label: 'People asking around', add: num(w, 'demand.base') },
     { label: 'Your outreach hours', add: canAdvertise(w) ? w.plan.outreach * num(w, 'demand.perOutreachHour') : 0 },
-    { label: 'Happy students talking', add: activeStudents(w).filter((s) => s.satisfaction >= 70).length * num(w, 'demand.perHappyStudent') * (1 + Math.min(1, w.business.thanks / num(w, 'price.market') * 3)) },
+    { label: 'Happy students talking', add: talkers(w) * num(w, 'demand.perHappyStudent') * (1 + Math.min(1, w.business.thanks / num(w, 'price.market') * 3)) },
     { label: 'The school that recommends you', add: dealOn(w, 'school') ? num(w, 'deal.schoolRate') : 0 },
     { label: 'The tutor who sends you students', add: dealOn(w, 'tutor') ? num(w, 'deal.tutorRate') : 0 },
     { label: 'Your channel', add: canAdvertise(w) ? w.business.audience * num(w, 'demand.perFollower') : 0 },
@@ -209,6 +225,7 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
 }
 
 function weekly(w: World) {
+  for (const s of w.staff) s.minutes = 0;
   for (const c of w.commitments) if (c.weeklyPay) post(w, 'work', c.weeklyPay, c.label);
   for (const g of openGroups(w)) if (g.roomOwed) { post(w, 'room', -g.roomOwed, 'Room hire for the week'); g.roomOwed = 0; }
   const spare = Math.max(0, w.plan.prep - prepNeeded(w));
@@ -269,7 +286,7 @@ function fees(w: World) {
     if (x < r.own + r.summer + r.unhappy) {
       const why = x < r.own ? 'own' : x < r.own + r.summer ? 'summer' : 'unhappy';
       const label = { own: pick(w, ['A change in their schedule', 'A move to another part of the city', 'They feel they reached their goal']), summer: 'Summer plans', unhappy: 'They are not happy with the lessons' }[why];
-      addCard(w, 'leaving', { sid: s.id, why }, [{ label }, ...factorCauses(s, -1)]);
+      ask(w, 'leaving', { sid: s.id, why }, [{ label }, ...factorCauses(s, -1)]);
     } else chargeFee(w, s);
   }
 }
@@ -304,6 +321,8 @@ function monthReview(w: World) {
     w.business.reputation = clamp(w.business.reputation + clamp((avg - 60) * 0.05, -2, 2) * Math.min(1, active.length / 5) * (avg > 60 ? Math.min(1, (100 - w.business.reputation) / 50) : 1));
   }
   for (const s of active) spread(w, s, (s.satisfaction - 62) * 0.03);
+  const t = teamMonth(w);
+  if (t.quits) addCard(w, 'staffQuits', { wid: t.quits.id }, t.causes);
   const m = rivalsMove(w);
   if (m && (!w.seen.rivalMove || daysBetween(w.seen.rivalMove, w.date) > 75)) addCard(w, 'rivalMove', { rival: m.rival.id }, m.causes);
   if (daysIn(w) >= 10) addCard(w, 'month', { from: prevMonthStart(w.date), to: addDays(w.date, -1) });
@@ -338,6 +357,8 @@ export function tick(w: World) {
   }
   w.commitments = w.commitments.filter((c) => c.until >= w.date);
   runScheduled(w);
+  workDay(w);
+  if (dayOf(w.date) === 26) monthlyReports(w);
   teach(w);
   if (weekday(w.date) === 0) weekly(w);
   monthlyMoney(w);
@@ -367,7 +388,7 @@ export function tick(w: World) {
 function crisisCauses(w: World): Cause[] {
   const { by } = totals(w, addDays(w.date, -60), w.date);
   return Object.entries(by).filter(([, v]) => v! < 0).sort((a, b) => a[1]! - b[1]!).slice(0, 3)
-    .map(([k, v]) => ({ label: `${{ living: 'Living costs', room: 'Room hire', marketing: 'Marketing', tax: 'Tax', event: 'One-off costs', setup: 'Set-up costs', loan: 'Paying back family' }[k] ?? k} in the last 60 days: ${money(-v!)}` }));
+    .map(([k, v]) => ({ label: `${{ living: 'Living costs', room: 'Room hire', marketing: 'Marketing', wages: 'Pay for your team', tax: 'Tax', event: 'One-off costs', setup: 'Set-up costs', loan: 'Paying back family' }[k] ?? k} in the last 60 days: ${money(-v!)}` }));
 }
 
 /** Clone, move one day, return the new world. */
@@ -404,6 +425,7 @@ export function upcoming(w: World, days = 45): Upcoming[] {
     if (h) add(d, h, 'life');
     const day = dayOf(d), last = daysInMonth(yearOf(d), monthOf(d));
     const living = livingCharge(Math.round(w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1)), day);
+    if (day === 1 && w.staff.length) add(d, 'Pay your team', 'cost');
     if (day === 1 && w.business.lease) add(d, `Rent for your room ${money(w.business.lease.monthly)}`, 'cost');
     if (living) add(d, `Living costs ${money(living)}`, 'cost');
     if (day === Math.min(num(w, 'job.payDay'), last)) { const p = salaryFor(w, prevMonthStart(d)); if (p) add(d, `Salary ${money(p)}`, 'money'); }

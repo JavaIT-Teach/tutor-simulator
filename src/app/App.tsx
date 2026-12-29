@@ -14,12 +14,13 @@ import { Home } from './Home';
 import { People } from './People';
 import { Business } from './Business';
 import { CityTab } from './CityTab';
+import { TeamTab } from './TeamTab';
 import { Icon, Light } from './art';
 import { You } from './You';
 import { More, type Page } from './More';
 
-type Tab = 'home' | 'people' | 'city' | 'business' | 'you' | 'more';
-const TABS: [Tab, string][] = [['home', 'Home'], ['people', 'People'], ['city', 'City'], ['business', 'Business'], ['you', 'You']];
+type Tab = 'home' | 'people' | 'team' | 'city' | 'business' | 'you' | 'more';
+const TABS: [Tab, string][] = [['home', 'Home'], ['people', 'People'], ['team', 'Team'], ['city', 'City'], ['business', 'Money'], ['you', 'You']];
 interface Prefs { cur: Currency; seenNews: string }
 
 export function App() {
@@ -40,7 +41,7 @@ export function App() {
       try {
         const p = await read<Prefs>('prefs'); if (p) setPrefs(p);
         career = await read<World>('career');
-        if (career && career.schema !== 3) { const old = career; career = migrate(old); void write('before-upgrade', old).catch(() => {}); }
+        if (career && career.schema !== 4) { const old = career; career = migrate(old); void write('before-upgrade', old).catch(() => {}); }
       } catch { setProblem('This browser is blocking storage, so your career will not be saved. Private tabs often do this.'); }
       if (career) apply(applyWorldData(career, local));
       setData(local);
@@ -101,6 +102,7 @@ export function App() {
       <div className="view" key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
+        {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} />}
         {tab === 'city' && <CityTab w={w} apply={apply} />}
         {tab === 'business' && <Business w={w} apply={apply} />}
         {tab === 'you' && <You w={w} apply={apply} />}

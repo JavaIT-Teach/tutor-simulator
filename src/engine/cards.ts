@@ -1,15 +1,18 @@
 import peopleJson from '../data/people.json';
-import type { Card, CardView, Cause, ChoiceView, Group, Part, Result, Student, World } from './types';
+import type { Card, CardView, Cause, ChoiceView, Result, Student, World } from './types';
 import {
-  clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, freePattern, isRegistered, log, membersOf, money, newId, num, openGroups,
-  SPACES, districtName, groupMax, spaceNow, steps, type SpaceId, owe, partBusy, patternName, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
+  clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
+  SPACES, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
 } from './core';
 import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
 import { memoryOf, payerOf, remember } from './people';
 import { liftDistrict, placeBlock, setPlace, spread, startCampaign } from './market';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
-import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, subjectOf } from './effects';
+import { openPlace, placeOdds, placesFor, recommended } from './places';
+import { goodbye, hire, trait, usual } from './staff';
+import { runCauses, task } from './sop';
+import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
 
 const NOTHING: Result = { title: '', text: '', causes: [] };
@@ -25,31 +28,15 @@ function lost(w: World, s: Student, causes: Cause[], detail: string) {
   s.status = 'left';
   log(w, 'students', `${s.name} did not join`, { detail, causes });
 }
-const facts = (w: World, s: Student): [string, string][] => [
+const facts = (_: World, s: Student): [string, string][] => [
   ['level', LEVEL[s.level]], ['goal', s.goal], ['clock', `${s.part}s`], ['pin', districtName(s.district)], ['people', s.parent ? `${s.parent.relation}: ${s.parent.name}` : 'adult'],
-  ...(s.onlineOk && w.groups.some((g) => !g.closedOn && g.place === 'online') ? [['home', 'online is fine'] as [string, string]] : []),
+  ['home', s.onlineOk ? 'online is fine' : 'in person only'],
 ];
 function quoteOf(w: World, s: Student) {
   const r = s.budget / num(w, 'price.market');
   const pool = r < 0.92 ? peopleJson.tight : r < 1.22 ? peopleJson.normal : peopleJson.easy;
   return pool[s.id % pool.length];
 }
-const groupHint = (w: World, g: Group) => {
-  const m = membersOf(w, g.id);
-  return `${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${g.part}, ${g.place} · ${m.length} student${m.length === 1 ? '' : 's'} (${m.map((s) => LEVEL[s.level]).join(', ')})`;
-};
-
-function placeOdds(w: World, s: Student, part: Part, place: 'room' | 'online') {
-  const far = place === 'room' ? Math.max(0, steps(s.district, w.business.base) - 1) : 0;
-  if (part === s.part && place === 'room' && !far) return undefined; // exactly what they asked for
-  const mods = [];
-  if (part !== s.part) mods.push({ label: 'Not the time they asked for', add: -0.3 });
-  if (far) mods.push({ label: `They live in ${districtName(s.district)}, a long way off`, add: -0.12 * far });
-  if (place === 'online') mods.push(s.onlineOk ? { label: 'Online suits them', add: 0.1 } : { label: 'They want lessons in person', add: -0.45 });
-  mods.push({ label: 'How much they trust you', add: (s.trust - 50) * 0.006 });
-  return mods;
-}
-
 const H: Record<string, Handler> = {
   enquiry: {
     view(w, c) {
@@ -126,18 +113,9 @@ const H: Record<string, Handler> = {
   place: {
     view(w, c) {
       const s = subjectOf(w, c)!;
-      const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register as a sole trader first (Business tab)' : undefined;
-      const choices: ChoiceView[] = [];
-      const sure = (part: Part, place: 'room' | 'online') => (placeOdds(w, s, part, place) ? ' · They may refuse' : '');
-      for (const g of openGroups(w).filter((g) => membersOf(w, g.id).length < groupMax(w, g.place)).sort((a, b) => Number(b.part === s.part) - Number(a.part === s.part))) {
-        choices.push({ id: `g:${g.id}`, label: 'Add to an existing group', hint: groupHint(w, g) + sure(g.part, g.place), locked: lock });
-      }
-      const parts = freePattern(w, s.part) ? [s.part] : PARTS.filter((p) => freePattern(w, p));
-      for (const p of parts) {
-        const days = patternName(freePattern(w, p)!, w.setup.lessonsPerWeek);
-        choices.push({ id: `room:${p}`, label: `Open a room group, ${p}s`, hint: `${days} · ${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month`}${sure(p, 'room')}`, locked: lock });
-        choices.push({ id: `online:${p}`, label: `Open an online group, ${p}s`, hint: `${days} · No room cost${sure(p, 'online')}`, locked: lock });
-      }
+      const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register as a sole trader first (Money tab)' : undefined;
+      const list = placesFor(w, s), top = recommended(list);
+      const choices: ChoiceView[] = list.map((p) => ({ id: p.id, label: p.label, hint: p.hint + (p.sure ? '' : ' · They may refuse'), locked: lock, ...(p === top && !lock && { best: p.why }) }));
       choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: 'You can place them later from People' });
       const busy = partBusy(w, s.part) ? ` Your job fills your ${s.part}s.` : '';
       return { dept: 'space', title: `Where will ${s.name} study?`, body: busy.trim(), facts: [...facts(w, s), ['coin', `${money(s.price)} a month`]], choices };
@@ -145,9 +123,7 @@ const H: Record<string, Handler> = {
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
       if (id === 'wait') return { title: 'On the waiting list', text: `${s.name} will wait for now. Each week some people give up.`, causes: [] };
-      const [kind, arg] = id.split(':') as [string, string];
-      const g = kind === 'g' ? w.groups.find((x) => x.id === Number(arg))! : undefined;
-      const part = g?.part ?? (arg as Part), place = g?.place ?? (kind as 'room' | 'online');
+      const p = placesFor(w, s).find((x) => x.id === id)!, part = p.part, place = p.place;
       const odds = placeOdds(w, s, part, place);
       let causes: Cause[] = [];
       if (odds) {
@@ -159,11 +135,7 @@ const H: Record<string, Handler> = {
           return { title: `${s.name} would rather wait`, text: 'That option does not work for them. They stay on your list for now.', causes };
         }
       }
-      let gid = g?.id;
-      if (!gid) {
-        gid = newId(w);
-        w.groups.push({ id: gid, pattern: freePattern(w, part)!, part, place, openedOn: w.date, roomOwed: 0, lessons: 0 });
-      }
+      const gid = openPlace(w, id)!;
       joinGroup(w, s, gid, causes);
       const n = membersOf(w, gid).length;
       const income = membersOf(w, gid).reduce((t, x) => t + x.price, 0), room = roomCostPerMonth(w);
@@ -406,6 +378,95 @@ const H: Record<string, Handler> = {
     },
   },
 
+  applicants: {
+    view(w, c) {
+      const role = c.ctx.role as 'assistant', known = !!c.ctx.tested, test = num(w, 'staff.testDay') * w.candidates.length;
+      return {
+        dept: 'team', title: `${w.candidates.length} people want the job`, body: known ? 'You watched each of them work for a day.' : `You are choosing ${role === 'assistant' ? 'an assistant' : 'a teacher'}. You have seen a short letter from each.`,
+        choices: [
+          ...w.candidates.map((x) => ({ id: `hire:${x.id}`, label: x.name, hint: `${x.about} · ${money(x.wage)} ${x.role === 'assistant' ? 'a month' : 'a lesson'}${known ? ` · ${x.role === 'assistant' ? 'With people' : 'Teaching'}: ${trait(x.role === 'assistant' ? x.warm : x.skill)}` : ''}` })),
+          ...(known ? [] : [{ id: 'test', label: 'Pay each of them for a test day first', hint: `Costs ${money(test)}`, locked: cash(w) < test ? `You need ${money(test)}` : undefined }]),
+          { id: 'none', label: 'Say no to everyone' },
+        ],
+      };
+    },
+    resolve(w, c, id) {
+      if (id === 'none') { w.candidates = []; return { title: 'Not this time', text: 'Three polite messages. You can look again whenever you like.', causes: [] }; }
+      if (id === 'test') {
+        post(w, 'wages', -num(w, 'staff.testDay') * w.candidates.length, 'Test days');
+        for (const x of w.candidates) x.seen = true;
+        addCard(w, 'applicants', { ...c.ctx, tested: 1 }, c.causes); return NOTHING;
+      }
+      const x = w.candidates.find((k) => k.id === Number(id.slice(5)))!;
+      hire(w, x, c.causes);
+      return { title: `${x.name} joins you`, text: x.role === 'assistant' ? 'They do exactly what your steps say. Write some in the Team tab.' : 'Give them a group, and steps for a lesson, in the Team tab.', causes: [], tone: 'good' };
+    },
+  },
+  staffQuits: {
+    view(w, c) {
+      const x = w.staff.find((k) => k.id === c.ctx.wid);
+      if (!x) return { dept: 'team', title: 'A quiet morning', body: 'The person who wanted to talk has already gone.', choices: [{ id: 'ok', label: 'Carry on' }] };
+      const groups = openGroups(w).filter((g) => g.teacher === x.id).length;
+      return {
+        dept: 'team', title: `${x.name} wants to leave`, body: `“I have learned a lot here. I think it is time.”${groups ? ` They teach ${groups} of your groups.` : ''}`,
+        choices: [
+          { id: 'pay', label: `Offer ${money(Math.round(x.wage * 1.15 / 5000) * 5000)} ${x.role === 'assistant' ? 'a month' : 'a lesson'}`, hint: `${money(x.wage)} today · Not certain` },
+          { id: 'talk', label: 'Ask what would make them stay', hint: 'Takes time and energy · Not certain' },
+          { id: 'bye', label: 'Thank them and say goodbye' },
+        ],
+      };
+    },
+    resolve(w, c, id) {
+      const x = w.staff.find((k) => k.id === c.ctx.wid);
+      if (!x) return NOTHING;
+      if (id !== 'bye') {
+        if (id === 'talk') w.me.energy = clamp(w.me.energy - 4);
+        const under = 1 - x.wage / usual(w, x.role);
+        const r = roll(w, id === 'pay' ? 0.6 : 0.42, [{ label: 'How loyal they are', add: (x.loyal - 55) * 0.006 }, { label: under > 0.03 ? 'Others pay more' : 'Your pay is fair', add: id === 'pay' ? 0.05 : clamp(-under, -0.25, 0.12) }]);
+        if (r.ok) {
+          if (id === 'pay') x.wage = Math.round(x.wage * 1.15 / 5000) * 5000;
+          x.mood = clamp(x.mood + 26); log(w, 'team', `${x.name} decided to stay`, { causes: [...c.causes, ...r.causes], tone: 'good' });
+          return { title: `${x.name} stays`, text: id === 'pay' ? 'A handshake, and the calendar goes back on the wall.' : 'They wanted to be asked. Nobody had.', causes: r.causes, tone: 'good' };
+        }
+        goodbye(w, x, `${x.name} left your team`, [...c.causes, ...r.causes]);
+        return { title: `${x.name} leaves`, text: 'They had already said yes to someone else.', causes: r.causes, tone: 'bad' };
+      }
+      x.mood = 60; goodbye(w, x, `${x.name} left your team`, c.causes);
+      return { title: 'A good goodbye', text: 'They leave their notes in order, and a box of sweets on the desk.', causes: c.causes };
+    },
+  },
+  sopFailed: {
+    view(w, c) {
+      const r = w.runs.find((k) => k.id === c.ctx.rid), s = subjectOf(w, c), who = w.staff.find((x) => x.id === r?.staff)?.name ?? 'Your team';
+      const m = r?.marks.find((x) => x.step === r.bad);
+      return {
+        dept: 'team', title: r ? `It went wrong: ${task(r.task).name.toLowerCase()}` : 'Something went wrong', body: r ? `${who} followed your steps${s ? ` with ${s.name}` : ''}. ${r.end ?? ''}${m ? ` The trouble was step ${m.n}.` : ''}` : 'The details are gone.',
+        choices: [
+          ...(s && s.status !== 'left' ? [{ id: 'sorry', label: `Call ${payerOf(s)} yourself`, hint: 'Takes time and energy' }] : []),
+          { id: 'ok', label: 'Carry on' },
+        ],
+      };
+    },
+    resolve(w, c, id) {
+      const s = subjectOf(w, c);
+      if (id !== 'sorry' || !s) return NOTHING;
+      w.me.energy = clamp(w.me.energy - 3); s.trust = clamp(s.trust + 5); addToFactor(s, 'You called to put it right', 4); remember(w, s.mind, 'You called to put it right', 6);
+      return { title: 'You call', text: `${payerOf(s)} is cool for a minute, then not. It helps that it was you.`, causes: runCauses(w.runs.find((k) => k.id === c.ctx.rid) ?? { marks: [] }) };
+    },
+  },
+  missing: {
+    view(w, c) {
+      const s = subjectOf(w, c)!;
+      return { dept: 'students', title: `${s.name} missed two lessons`, body: `Your steps say to ask you. ${payerOf(s)} has not explained.`, choices: [{ id: 'call', label: 'Call and ask', hint: 'Takes time and energy' }, { id: 'home', label: 'Send what they missed' }, { id: 'none', label: 'Leave it' }] };
+    },
+    resolve(w, c, id) {
+      const s = subjectOf(w, c)!;
+      if (id === 'call') { w.me.energy = clamp(w.me.energy - 2); addToFactor(s, 'You asked why they were away', 4); s.trust = clamp(s.trust + 4); return { title: 'You call', text: 'A cough, a birthday, a broken phone. They are glad you noticed.', causes: [] }; }
+      if (id === 'home') { addToFactor(s, 'You sent what they missed', 2); s.progress = clamp(s.progress + 1, 0, 99); return { title: 'Sent', text: 'Two pages and a short voice note.', causes: [] }; }
+      return NOTHING;
+    },
+  },
+
   month: {
     view(w, c) {
       const from = String(c.ctx.from), to = String(c.ctx.to), t = totals(w, from, to);
@@ -414,7 +475,7 @@ const H: Record<string, Handler> = {
       return {
         dept: 'money', title: `${showMonth(from)} in review`,
         body: t.net >= 0 ? 'You ended the month with more than you started.' : 'You spent more than you earned this month.',
-        stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
+        stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ...(t.by.wages ? [['Your team', money(-t.by.wages)] as [string, string]] : []), ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
         choices: [{ id: 'ok', label: 'Carry on' }],
       };
     },
@@ -447,10 +508,10 @@ const loanSize = (w: World) => Math.ceil((Math.max(0, -cash(w)) + w.setup.monthl
 export function viewCard(w: World, c: Card): CardView {
   const def = findEvent(w, c.def);
   if (def) {
-    const s = subjectOf(w, c);
+    const s = subjectOf(w, c), who = staffOf(w, c);
     return {
-      dept: def.dept, title: fill(w, def.title, s), body: fill(w, def.body, s), quote: def.quote,
-      choices: def.choices.map((x) => ({ id: x.id, label: fill(w, x.label, s), hint: choiceHint(w, x), locked: choiceLock(w, x) })),
+      dept: def.dept, title: fill(w, def.title, s, who), body: fill(w, def.body, s, who), quote: def.quote,
+      choices: def.choices.map((x) => ({ id: x.id, label: fill(w, x.label, s, who), hint: choiceHint(w, x), locked: choiceLock(w, x) })),
     };
   }
   const h = H[c.def];
@@ -541,16 +602,6 @@ export const raiseGroup = (w0: World, gid: number, percent: number) => act(w0, (
     if (!r.ok) addCard(w, 'leaving', { sid: s.id, why: 'price' }, [{ label: 'The price rise', logId: e.id }, ...r.causes]);
   }
 });
-export function moveStudent(w0: World, sid: number, gid: number): { world: World; result: Result } {
-  const w = clone(w0), s = w.students.find((x) => x.id === sid)!, g = w.groups.find((x) => x.id === gid)!, from = w.groups.find((x) => x.id === s.groupId)!;
-  const mods = [{ label: 'How much they trust you', add: (s.trust - 50) * 0.008 }];
-  if (g.part !== from.part) mods.push({ label: 'A different time of day', add: -0.35 });
-  if (g.place === 'online' && from.place !== 'online' && !s.onlineOk) mods.push({ label: 'They want lessons in person', add: -0.4 });
-  const r = roll(w, 0.85, mods);
-  if (r.ok) { s.groupId = gid; log(w, 'students', `${s.name} changed group`); closeEmpty(w); }
-  else { s.trust = clamp(s.trust - 3); addToFactor(s, 'You asked them to change group', -2); }
-  return { world: w, result: { title: r.ok ? `${s.name} moves` : `${payerOf(s)} says no`, text: r.ok ? 'A new chair, new faces. They will settle in.' : '“We chose that time for a reason.”', causes: r.causes } };
-}
 export const meetContact = (w0: World, cid: number) => act(w0, (w) => {
   const c = w.contacts.find((x) => x.id === cid);
   if (!c || meetingBlock(w, c) || w.talks.length) return;

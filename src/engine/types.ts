@@ -1,4 +1,5 @@
 import type { SpaceId } from './core';
+import type { Role, TaskId } from '../data/sops';
 import type { EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
@@ -34,7 +35,7 @@ export interface Setup {
 }
 
 export interface Cause { label: string; points?: number; logId?: number }
-export type Dept = 'job' | 'students' | 'money' | 'life' | 'market' | 'legal' | 'teaching' | 'space';
+export type Dept = 'job' | 'students' | 'money' | 'life' | 'market' | 'legal' | 'teaching' | 'space' | 'team';
 
 export interface LogEntry {
   id: number; date: ISODate; dept: Dept; title: string; detail?: string;
@@ -42,7 +43,7 @@ export interface LogEntry {
 }
 
 export type MoneyCategory =
-  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'marketing' | 'event' | 'loan' | 'correction';
+  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'marketing' | 'wages' | 'event' | 'loan' | 'correction';
 
 export interface LedgerEntry {
   id: number; date: ISODate; category: MoneyCategory; amount: number; // whole sum; minus = money out
@@ -83,29 +84,54 @@ export interface Student {
   district: string;
   /** Where they heard of you: a marketing channel, or friends, people, follow, school, tutor, other. */
   via: string; campaign?: number;
+  /** When you last asked them to change group. */
+  movedAsk?: ISODate;
+  /** Lessons missed in a row. */
+  streak?: number;
   source: string; factors: Record<string, number>; attended: number; missed: number;
 }
 
 export interface Group {
   id: number; pattern: Pattern; part: Part; place: 'room' | 'online';
   openedOn: ISODate; closedOn?: ISODate; roomOwed: number; lessons: number; lastQuality?: number;
+  /** Who teaches it: a member of staff, -1 for nobody, or nothing for you. */
+  teacher?: number;
 }
 
 /** One paid push in one district. */
 export interface Campaign { id: number; channel: string; district: string; budget: number; from: ISODate; until: ISODate; expected: number }
 export interface Rival { id: string; name: string; district: string; price: number; strength: number; heat: number; lastMove?: string }
 
+export interface Staff {
+  id: number; name: string; role: Role; from: ISODate;
+  /** Sum a month for an assistant, sum a lesson for a teacher. */
+  wage: number; owed: number;
+  // hidden until you see them work
+  skill: number; warm: number; loyal: number; mood: number;
+  seen?: boolean; minutes: number; offUntil?: ISODate; about: string;
+}
+/** One block of an SOP. */
+export type Step = { id: number; t: 'do'; a: string } | { id: number; t: 'wait'; days: number } | { id: number; t: 'if'; c: string; yes: Step[]; no: Step[] };
+export interface SopVersion { n: number; from: ISODate; steps: Step[]; runs: number; ok: number; failed: number; passed: number; /** How often each block was where it went wrong. */ fails: Record<number, number> }
+export interface Sop { on: boolean; use: number; versions: SopVersion[] }
+export interface Mark { step: number; n: number; date: ISODate; text: string; points?: number; note?: string; gap?: boolean }
+export interface Run {
+  id: number; task: TaskId; v: number; staff: number; sid?: number; eid?: number; gid?: number;
+  from: ISODate; on: ISODate; pc: number; mood: number; min: number; know: string[]; marks: Mark[];
+  state: 'open' | 'ok' | 'failed' | 'boss'; end?: string; bad?: number; ctx: Record<string, string | number>; causes: Cause[];
+}
+
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
-export interface ChoiceView { id: string; label: string; hint?: string; locked?: string }
+export interface ChoiceView { id: string; label: string; hint?: string; locked?: string; /** Why this one fits best, if it does. */ best?: string }
 export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines'] }
 export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
 
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
 
 export interface World {
-  schema: 3;
+  schema: 4;
   seed: number; rng: number; nextId: number;
   date: ISODate;
   setup: Setup;
@@ -138,6 +164,12 @@ export interface World {
   rivals: Rival[];
   /** Your name in each district, and among pupils and adults. 50 is unknown. */
   standing: Record<string, number>;
+  staff: Staff[];
+  /** People who want to work for you, until you decide. */
+  candidates: Staff[];
+  sops: Partial<Record<TaskId, Sop>>;
+  /** The latest pieces of work done by your team, with every step. */
+  runs: Run[];
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

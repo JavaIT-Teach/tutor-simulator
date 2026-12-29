@@ -4,6 +4,7 @@ import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates'
 import { upcoming } from '../engine/sim';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
+import { Trace } from './Trace';
 import { Money, Short, T, Tags } from './ui';
 
 export function outlook(w: World): { word: string; text: string; tone: 'good' | 'mid' | 'bad' } {
@@ -14,9 +15,9 @@ export function outlook(w: World): { word: string; text: string; tone: 'good' | 
   return { word: d < 60 ? 'Tight' : d < 180 ? 'Watch it' : 'Fine for now', text: `At this pace, cash lasts until about ${showDate(end, true)}.`, tone: d < 60 ? 'bad' : 'mid' };
 }
 
-function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: number; onChoose: (id: string) => void }) {
+function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count: number; onChoose: (id: string) => void; go: (t: string) => void }) {
   const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
-  const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
+  const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? card.ctx.wid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
   return (
     <article className="card" key={card.id}>
       <header className="card-top">
@@ -27,10 +28,12 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
       {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
       {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
       {v.body && <p className={v.lines ? 'muted' : ''}>{v.lines ? <T>{v.body}</T> : <Short>{v.body}</Short>}</p>}
+      {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <><Trace run={w.runs.find((r) => r.id === card.ctx.rid)!} short /><button className="link" onClick={() => go('team')}>Open your steps</button></>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
         {v.choices.map((c) => (
-          <button key={c.id} disabled={!!c.locked} onClick={() => onChoose(c.id)}>
+          <button key={c.id} disabled={!!c.locked} className={c.best !== undefined ? 'best' : ''} onClick={() => onChoose(c.id)}>
+            {c.best !== undefined && <em className="ribbon"><Icon name="star" size={15} />Best fit{c.best && `: ${c.best}`}</em>}
             <span><T>{c.label}</T></span>
             {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}
           </button>
@@ -75,7 +78,7 @@ export function Home({ w, onChoose, go }: { w: World; onChoose: (card: number, i
   return (
     <main className="home">
       {card
-        ? <CardBox w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} />
+        ? <CardBox w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} go={go} />
         : <div className="stage"><Room w={w} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
       <section className="panel top">
         <div className="row"><p className="cash"><Money n={cash(w)} glide /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>

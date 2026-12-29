@@ -24,6 +24,6 @@ This repository is public. Never commit personal figures or exported careers (`*
 1. Engine, time, setup, money, home, first events, currency switch, weekly world update **(done)**
 2. Students, parents, contacts, negotiation, more events **(done)**
 3. Marketing, space, districts, seasons, rivals, glass look **(done)**
-4. SOP builder and hiring
+4. Hiring, a team, step-by-step instructions (SOPs), best-fit groups, asking people to move **(done)**
 5. Taxes, legal, supplies, money trouble
 6. Animation and polish

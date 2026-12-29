@@ -12,7 +12,7 @@ export function You({ w, apply }: { w: World; apply: (w: World) => void }) {
   const [sure, setSure] = useState(false);
   const k = week(w), all = num(w, 'time.available'), p = w.plan, restNeed = num(w, 'time.restNeed'), prep = prepNeeded(w);
   const room = (v: number) => v + Math.max(0, Math.floor(k.rest));
-  const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Extra work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['Rest', Math.max(0, k.rest), 'b7']];
+  const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Extra work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Messages and team', k.admin, 'b8'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['Rest', Math.max(0, k.rest), 'b7']];
   const now = cashRunsOut(w), end = noticeEnd(w), then = cashRunsOut(w, end);
   return (
     <main>

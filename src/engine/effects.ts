@@ -1,7 +1,8 @@
 import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric, type Rewrite } from '../data/events';
 import { liftDistrict, running, standing } from './market';
 import { meet, memoryOf, payerOf, remember } from './people';
-import type { Card, Cause, Result, Student, World } from './types';
+import { goodbye } from './staff';
+import type { Card, Cause, Result, Staff, Student, World } from './types';
 import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, districtName, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 
@@ -44,12 +45,16 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'ownRoom': return Number(!!w.business.lease);
     case 'standing': return standing(w, w.business.base);
     case 'thanks': return w.business.thanks;
+    case 'staff': return w.staff.length;
+    case 'teachers': return w.staff.filter((x) => x.role === 'teacher').length;
+    case 'assistants': return w.staff.filter((x) => x.role === 'assistant').length;
     case 'permit': return Number(!!w.permitOn);
   }
 }
 
-export const fill = (w: World, t: string, s?: Student) =>
-  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'base' ? districtName(w.business.base) : k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
+export const staffOf = (w: World, c: Card) => w.staff.find((x) => x.id === c.ctx.wid);
+export const fill = (w: World, t: string, s?: Student, who?: Staff) =>
+  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'staff' ? who?.name.split(' ')[0] ?? 'A colleague' : k === 'base' ? districtName(w.business.base) : k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
 
 const scaled = (w: World, n: number) => Math.round((n * num(w, 'events.costScale')) / 1000) * 1000;
 const cost = (w: World, fx: Fx[]) => -fx.reduce((s, f) => (f.op === 'cash' && f.amount < 0 ? s + scaled(w, f.amount) : s), 0);
@@ -117,6 +122,10 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
       case 'progress': if (s) s.progress = clamp(s.progress + f.by, 0, 99); break;
       case 'standing': liftDistrict(w, w.business.base, f.by); break;
       case 'rentTimes': if (w.business.lease) w.business.lease.monthly = Math.round(w.business.lease.monthly * f.times / 10_000) * 10_000; break;
+      case 'staff': { const x = staffOf(w, card); if (!x) break;
+        x.mood = clamp(x.mood + (f.mood ?? 0)); x.skill = clamp(x.skill + (f.skill ?? 0), 0, 95);
+        if (f.off) x.offUntil = addDays(w.date, f.off);
+        if (f.leaves) goodbye(w, x, `${x.name} left your team`, card.causes); break; }
       case 'contact': meet(w, f.kind, f.stance); break;
       case 'loan': w.loan += f.amount; post(w, 'loan', f.amount, 'Borrowed from family', { logId }); break;
     }
@@ -126,22 +135,22 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
 export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: string): Result {
   const c = def.choices.find((x) => x.id === choiceId);
   if (!c) throw new Error(`No choice ${choiceId} in ${def.id}`);
-  const s = subjectOf(w, card);
+  const s = subjectOf(w, card), who = staffOf(w, card);
   let out = c.ok, causes: Cause[] = [...card.causes];
   if (c.chance) {
     const r = roll(w, c.chance.base, c.chance.mods.map((m) => ({ label: m.label, add: (metric(w, m.metric, s) - m.from) * m.per })));
     if (!r.ok && c.fail) out = c.fail;
     causes = [...causes, ...r.causes];
   }
-  const title = fill(w, def.title, s), text = fill(w, out.text, s);
-  const e = log(w, def.dept, title, { detail: `You chose: ${fill(w, c.label, s)}. ${text}`, causes, major: def.major, tone: out.tone });
+  const title = fill(w, def.title, s, who), text = fill(w, out.text, s, who);
+  const e = log(w, def.dept, title, { detail: `You chose: ${fill(w, c.label, s, who)}. ${text}`, causes, major: def.major, tone: out.tone });
   applyFx(w, out.fx, card, e.id);
-  return { title: fill(w, c.label, s), text, causes, tone: out.tone };
+  return { title: fill(w, c.label, s, who), text, causes, tone: out.tone };
 }
 
 /** Pick one random event whose conditions match the world right now. */
 export function drawEvent(w: World): Card | undefined {
-  const options: { def: EventDef; s?: Student; weight: number }[] = [];
+  const options: { def: EventDef; s?: Student; who?: Staff; weight: number }[] = [];
   // variety: what is new to the player comes first, and one part of life does not fill the whole month
   const recent = Object.entries(w.seen).filter(([id]) => builtIn.has(id) || id.startsWith('w_')).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 3).map(([id]) => findEvent(w, id)?.dept);
   let total = 0;
@@ -150,6 +159,8 @@ export function drawEvent(w: World): Card | undefined {
     const last = w.seen[def.id];
     if (last && (def.once || daysBetween(last, w.date) < (def.cooldown ?? 120))) continue;
     const fits = (x?: Student) => (def.when ?? []).every(([m, op, n]) => (op === '>=' ? metric(w, m, x) >= n : metric(w, m, x) <= n));
+    const crew = def.staff ? w.staff.filter((x) => def.staff === 'any' || x.role === def.staff) : [];
+    if (def.staff && !crew.length) continue;
     let s: Student | undefined;
     if (def.subject) {
       const pool = activeStudents(w).filter((x) =>
@@ -159,11 +170,11 @@ export function drawEvent(w: World): Card | undefined {
       s = pick(w, pool);
     } else if (!fits()) continue;
     const weight = def.weight * (last ? 0.25 : def.id.startsWith('w_') ? 2 : 1) * (def.major ? 1 : 0.5) ** recent.filter((d) => d === def.dept).length;
-    options.push({ def, s, weight });
+    options.push({ def, s, weight, ...(crew.length && { who: pick(w, crew) }) });
     total += weight;
   }
   if (!options.length) return undefined;
   let r = rand(w) * total;
   const hit = options.find((o) => (r -= o.weight) < 0) ?? options[options.length - 1]!;
-  return { id: newId(w), def: hit.def.id, date: w.date, ctx: hit.s ? { sid: hit.s.id } : {}, causes: [{ label: fill(w, hit.def.why, hit.s) }] };
+  return { id: newId(w), def: hit.def.id, date: w.date, ctx: { ...(hit.s && { sid: hit.s.id }), ...(hit.who && { wid: hit.who.id }) }, causes: [{ label: fill(w, hit.def.why, hit.s, hit.who) }] };
 }

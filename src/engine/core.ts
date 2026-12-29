@@ -2,6 +2,7 @@ import assumptionsJson from '../data/assumptions.json';
 import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
+import { TASKS, type TaskId } from '../data/sops';
 import type { Assumption, Cause, Dept, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
@@ -64,10 +65,10 @@ function copy<X>(x: X): X {
   return o as X;
 }
 export function clone(w: World): World {
-  const { log: l, ledger, feed, students, ...rest } = w;
+  const { log: l, ledger, feed, students, runs, ...rest } = w;
   // people who left stay as they are, unless a card, a plan or a conversation still points at them
   const inUse = new Set<unknown>([...w.inbox.map((c) => c.ctx.sid), ...w.scheduled.map((c) => c.ctx.sid), ...w.talks.map((t) => t.sid)]);
-  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
+  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, runs: runs.map((r) => (r.state === 'open' ? copy(r) : r)), log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
 }
 
 // ---- history ----
@@ -130,10 +131,20 @@ export const membersOf = (w: World, gid: number) => w.students.filter((s) => s.g
 export const partBusy = (w: World, part: Part) => working(w) && w.setup.busyParts.includes(part);
 export const isOff = (w: World) => !!w.me.offUntil && w.date <= w.me.offUntil;
 
-export function freePattern(w: World, part: Part): Pattern | undefined {
-  if (partBusy(w, part)) return undefined;
-  return (['A', 'B'] as Pattern[]).find((p) => !openGroups(w).some((g) => g.part === part && g.pattern === p));
+/** A free slot for you, or for one of your teachers. One room holds one group at a time. */
+export function freePattern(w: World, part: Part, teacher?: number, place?: 'room' | 'online'): Pattern | undefined {
+  if (!teacher && partBusy(w, part)) return undefined;
+  const oneRoom = place === 'room' && (w.business.space === 'own' || w.business.space === 'classroom');
+  return (['A', 'B'] as Pattern[]).find((p) => !openGroups(w).some((g) => g.part === part && g.pattern === p && (g.teacher === teacher || (oneRoom && g.place === 'room'))));
 }
+/** Could this person take this group as well? */
+export const canTakeGroup = (w: World, gid: number, teacher?: number) => {
+  const g = w.groups.find((x) => x.id === gid)!;
+  return (!!teacher || !partBusy(w, g.part)) && !openGroups(w).some((x) => x.id !== gid && x.part === g.part && x.pattern === g.pattern && x.teacher === teacher);
+};
+export const teachers = (w: World) => w.staff.filter((s) => s.role === 'teacher');
+export const myGroups = (w: World) => openGroups(w).filter((g) => !g.teacher);
+export const lessonsAMonth = (w: World) => w.setup.lessonsPerWeek * 52 / 12;
 
 export const dist = (w: Pick<World, 'overrides' | 'feed'>, id: string, key: DistrictKey) => num(w, `dist.${id}.${key}`);
 export const spaceNow = (w: World) => SPACES.find((s) => s.id === w.business.space)!;
@@ -157,19 +168,25 @@ export const roomCostPerMonth = (w: World, space?: SpaceId, district?: string) =
 
 // ---- the week ----
 export function lessonHours(w: World): number {
-  return openGroups(w).reduce((h, g) =>
+  return myGroups(w).reduce((h, g) =>
     h + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60, 0);
 }
+const OFFICE = ['late', 'absent', 'progress', 'leaving'] as const;
+/** Is there somebody to do this task, with steps to follow? */
+export const onTask = (w: World, task: TaskId) => !!w.sops[task]?.on && w.staff.some((s) => s.role === TASKS.find((t) => t.id === task)!.role);
+/** Messages, payments and looking after your team. */
+export const adminHours = (w: World) =>
+  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + w.staff.length * num(w, 'time.perStaff');
 export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
   const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
   const lessons = lessonHours(w);
-  const { prep, outreach, family } = w.plan;
-  const rest = num(w, 'time.available') - job - extra - lessons - prep - outreach - family;
-  return { job, extra, lessons, prep, outreach, family, rest };
+  const { prep, outreach, family } = w.plan, admin = adminHours(w);
+  const rest = num(w, 'time.available') - job - extra - lessons - admin - prep - outreach - family;
+  return { job, extra, lessons, admin, prep, outreach, family, rest };
 }
 export function prepNeeded(w: World): number {
-  return openGroups(w).length * num(w, 'time.prepPerGroup') * (1 - w.business.curriculum / 200);
+  return myGroups(w).length * num(w, 'time.prepPerGroup') * (1 - w.business.curriculum / 200);
 }
 export function nextWeekday(d: ISODate, wd: number): ISODate {
   let x = addDays(d, 1);
@@ -183,10 +200,11 @@ export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w) + (w.business.lease?.monthly ?? 0);
   const tax = isRegistered(w) ? fees * num(w, 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
+  const wages = w.staff.reduce((s, x) => s + (x.role === 'assistant' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? w.job.salary : 0;
   const living = livingNow(w);
-  return { fees, room, tax, side, salary, living, business: Math.round(fees - room - tax), net: Math.round(fees + side + salary - room - tax - living) };
+  return { fees, room, tax, wages, side, salary, living, business: Math.round(fees - room - tax - wages), net: Math.round(fees + side + salary - room - tax - wages - living) };
 }
 /** Straight-line forecast: when does cash run out if nothing changes? */
 export function cashRunsOut(w: World, jobEnds: ISODate | undefined = w.job.endsOn): ISODate | undefined {
@@ -196,7 +214,7 @@ export function cashRunsOut(w: World, jobEnds: ISODate | undefined = w.job.endsO
     const d = addDays(w.date, i);
     const salary = working(w) && (!jobEnds || d <= jobEnds) ? m.salary : 0;
     const side = w.commitments.reduce((s, x) => s + (d <= x.until ? x.weeklyPay / 7 : 0), 0);
-    c += (salary + m.fees - m.room - m.tax - m.living) * 12 / 365 + side;
+    c += (salary + m.fees - m.room - m.tax - m.wages - m.living) * 12 / 365 + side;
     if (c < 0) return d;
   }
   return undefined;
