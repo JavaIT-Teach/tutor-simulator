@@ -1,9 +1,33 @@
 import assumptionsJson from '../data/assumptions.json';
+import districtsJson from '../data/districts.json';
+import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import type { Assumption, Cause, Dept, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
-export const ASSUMPTIONS = assumptionsJson as Assumption[];
+const FIELDS: Record<string, [string, string]> = {
+  density: ['How many people look for English', 'x normal'], income: ['What families can pay', 'x normal'], sens: ['How much price matters', 'x normal'],
+  rent: ['Room prices', 'x normal'], rivals: ['Other tutors and centers', 'x normal'], west: ['How modern habits are', 'out of 100'],
+};
+export type DistrictKey = 'density' | 'income' | 'sens' | 'rent' | 'rivals' | 'west';
+export interface District { id: string; name: string; col: number; row: number; look: string }
+export const DISTRICTS = districtsJson.districts as District[];
+export type SpaceId = 'cowork' | 'cafe' | 'classroom' | 'own';
+export interface Space { id: SpaceId; name: string; short: string; max: number; points: number; why: string }
+export const SPACES = spacesJson.spaces as Space[];
+export const ASSUMPTIONS: Assumption[] = [
+  ...(assumptionsJson as Assumption[]),
+  ...districtsJson.districts.flatMap((d) => Object.entries(d.values).map(([k, value]) => ({
+    id: `dist.${d.id}.${k}`, group: d.name, name: FIELDS[k]![0], value, unit: FIELDS[k]![1], label: 'guess' as const,
+    ...((d.facts as Record<string, object>)[k] ?? {}),
+  }))),
+];
+export const districtName = (id: string) => DISTRICTS.find((d) => d.id === id)?.name ?? id;
+/** Rough distance: how many districts you cross. */
+export function steps(a: string, b: string): number {
+  const x = DISTRICTS.find((d) => d.id === a), y = DISTRICTS.find((d) => d.id === b);
+  return x && y ? Math.abs(x.col - y.col) + Math.abs(x.row - y.row) : 0;
+}
 const defaults = new Map(ASSUMPTIONS.map((a) => [a.id, a.value]));
 
 /** Read one tunable number: the player's own figure first, then the weekly update, then the default. */
@@ -31,9 +55,19 @@ export const newId = (w: World) => w.nextId++;
  * A copy that is safe to change. History entries, paid ledger lines and feed events are never
  * edited after they are written, so those are shared instead of copied. This keeps long careers fast.
  */
+/** Deep copy of plain data. The world holds only plain objects, lists, text and numbers, so this is safe and about ten times faster than structuredClone. */
+function copy<X>(x: X): X {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) return x.map(copy) as X;
+  const o: Record<string, unknown> = {};
+  for (const k in x) o[k] = copy(x[k]);
+  return o as X;
+}
 export function clone(w: World): World {
-  const { log: l, ledger, feed, ...rest } = w;
-  return { ...structuredClone(rest), feed, log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
+  const { log: l, ledger, feed, students, ...rest } = w;
+  // people who left stay as they are, unless a card, a plan or a conversation still points at them
+  const inUse = new Set<unknown>([...w.inbox.map((c) => c.ctx.sid), ...w.scheduled.map((c) => c.ctx.sid), ...w.talks.map((t) => t.sid)]);
+  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
 }
 
 // ---- history ----
@@ -101,15 +135,25 @@ export function freePattern(w: World, part: Part): Pattern | undefined {
   return (['A', 'B'] as Pattern[]).find((p) => !openGroups(w).some((g) => g.part === part && g.pattern === p));
 }
 
-/** Cost of one lesson in a rented room, after rounding up to the billing block. */
-export function roomCostPerLesson(w: World): number {
+export const dist = (w: Pick<World, 'overrides' | 'feed'>, id: string, key: DistrictKey) => num(w, `dist.${id}.${key}`);
+export const spaceNow = (w: World) => SPACES.find((s) => s.id === w.business.space)!;
+export const ownRent = (w: World, district: string) => Math.round(num(w, 'space.ownMonth') * dist(w, district, 'rent') / 10_000) * 10_000;
+/** Most students one group can hold. */
+export const groupMax = (w: World, place: 'room' | 'online') => Math.min(num(w, 'group.max'), place === 'room' ? spaceNow(w).max : 99);
+
+/** Cost of one lesson where you teach now. Your own room costs nothing extra per lesson. */
+export function roomCostPerLesson(w: World, space: SpaceId = w.business.space, district = w.business.base): number {
+  const rent = dist(w, district, 'rent');
+  if (space === 'own') return 0;
+  if (space === 'cafe') return Math.round(num(w, 'space.cafeLesson') * rent);
+  if (space === 'classroom') return Math.round((w.setup.lessonMinutes / 60) * num(w, 'space.classroomHour') * rent);
   const step = num(w, 'room.billingStep');
   const minutes = Math.ceil(w.setup.lessonMinutes / step) * step;
   const d = w.business.roomDiscount;
   const off = d && w.date <= d.until ? d.share : 0;
-  return Math.round((minutes / 60) * num(w, 'room.hourly') * (1 - off));
+  return Math.round((minutes / 60) * num(w, 'room.hourly') * rent * (1 - off));
 }
-export const roomCostPerMonth = (w: World) => Math.round(roomCostPerLesson(w) * w.setup.lessonsPerWeek * 52 / 12);
+export const roomCostPerMonth = (w: World, space?: SpaceId, district?: string) => Math.round(roomCostPerLesson(w, space, district) * w.setup.lessonsPerWeek * 52 / 12);
 
 // ---- the week ----
 export function lessonHours(w: World): number {
@@ -137,7 +181,7 @@ export function nextWeekday(d: ISODate, wd: number): ISODate {
 const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
 export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
-  const room = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w);
+  const room = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w) + (w.business.lease?.monthly ?? 0);
   const tax = isRegistered(w) ? fees * num(w, 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? w.job.salary : 0;

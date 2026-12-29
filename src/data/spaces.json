@@ -1,0 +1,37 @@
+{
+ "note": "Kinds of teaching space. Prices are in assumptions.json.",
+ "spaces": [
+  {
+   "id": "cowork",
+   "name": "Coworking room",
+   "short": "Pay by the hour",
+   "max": 99,
+   "points": 0,
+   "why": "A coworking room"
+  },
+  {
+   "id": "cafe",
+   "name": "Caf\u00e9 table",
+   "short": "Cheap and noisy. Three students at most",
+   "max": 3,
+   "points": -7,
+   "why": "A noisy caf\u00e9"
+  },
+  {
+   "id": "classroom",
+   "name": "School classroom",
+   "short": "Cheap. Closed June to August",
+   "max": 99,
+   "points": 1,
+   "why": "A real classroom"
+  },
+  {
+   "id": "own",
+   "name": "Your own room",
+   "short": "Fixed rent, six months",
+   "max": 99,
+   "points": 4,
+   "why": "A room that is yours"
+  }
+ ]
+}

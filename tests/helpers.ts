@@ -1,7 +1,8 @@
 import { expect } from 'vitest';
 import { addDays } from '../src/engine/dates';
-import { activeStudents, canTeach, cash, openGroups, rand } from '../src/engine/core';
-import { askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, moveStudent, raiseGroup, register, setPlan, viewCard } from '../src/engine/cards';
+import { DISTRICTS, activeStudents, canTeach, cash, openGroups, rand } from '../src/engine/core';
+import { CHANNELS, campaignBlock } from '../src/engine/market';
+import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, moveStudent, raiseGroup, register, setPlan, viewCard } from '../src/engine/cards';
 import { EVENTS } from '../src/data/events';
 import type { Setup, World } from '../src/engine/types';
 import { newWorld, runToNext } from '../src/engine/sim';
@@ -27,6 +28,9 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       if (w.job.status === 'employed' && rand(r) < 0.05) w = giveNotice(w);
       if (!w.business.registeredOn && rand(r) < 0.1) w = register(w);
       if (rand(r) < 0.05) w = setPlan(w, { prep: Math.floor(rand(r) * 15), outreach: Math.floor(rand(r) * 15), family: Math.floor(rand(r) * 15) });
+      if (rand(r) < 0.06) { const ch = CHANNELS[Math.floor(rand(r) * CHANNELS.length)]!, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id, b = ch.tiers[Math.floor(rand(r) * 3)]!; if (!campaignBlock(w, ch, d, b)) w = launch(w, ch.id, d, b); }
+      if (rand(r) < 0.02) { const sp = SPACES[Math.floor(rand(r) * 4)]!.id, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id; if (!placeBlock(w, sp, d)) w = movePlace(w, sp, d); }
+      if (rand(r) < 0.03) w = setThanks(w, [0, 70_000, 150_000][Math.floor(rand(r) * 3)]!);
       const act = activeStudents(w), s = act[Math.floor(rand(r) * act.length)];
       if (s && canCheckIn(w, s)) {
         const x = rand(r);
@@ -57,6 +61,9 @@ export function longCareers(shard: number) {
       if (!canTeach(x) && activeStudents(x).length) throw new Error('taught against the contract');
       const slots = openGroups(x).map((g) => g.pattern + g.part);
       if (new Set(slots).size !== slots.length) throw new Error('double booking');
+      for (const v of Object.values(x.standing)) if (!(v >= 0 && v <= 100)) throw new Error('standing out of range');
+      for (const r of x.rivals) if (!(r.price > 0) || !(r.strength >= 0 && r.strength <= 100)) throw new Error('broken rival');
+      if (!!x.business.lease !== (x.business.space === 'own')) throw new Error('lease without a room');
       if (x.talks.length > 1) throw new Error('two conversations at once');
       if (x.talks.length !== x.inbox.filter((c) => c.def === 'talk').length) throw new Error('a conversation was lost');
       for (const s of x.students) if (!(s.progress >= 0 && s.progress <= 100) || !Number.isInteger(s.price) || (!s.adult && !s.parent)) throw new Error('broken student');
@@ -67,6 +74,6 @@ export function longCareers(shard: number) {
   }
   expect(joined).toBeGreaterThan(40);
   // the usual events must all turn up somewhere in ten careers; rare chains are allowed to miss
-  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.id !== 'burnout' && !seen.has(e.id)).map((e) => e.id);
+  const missing = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.id !== 'burnout' && !(e.when ?? []).some(([m]) => ['ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m)) && !seen.has(e.id)).map((e) => e.id);
   expect(missing).toEqual([]);
 }

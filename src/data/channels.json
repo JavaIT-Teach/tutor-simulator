@@ -1,0 +1,75 @@
+{
+ "note": "How each channel behaves. All guesses. Cost per enquiry is in assumptions.json.",
+ "channels": [
+  {
+   "id": "telegram",
+   "name": "Telegram ads",
+   "short": "Fast. Strangers.",
+   "lean": 0,
+   "tiers": [
+    500000,
+    1200000,
+    2500000
+   ],
+   "days": 21,
+   "hours": 1,
+   "trust": 0
+  },
+  {
+   "id": "instagram",
+   "name": "Instagram reels",
+   "short": "Shows how you teach.",
+   "lean": 0.5,
+   "tiers": [
+    400000,
+    1000000,
+    2000000
+   ],
+   "days": 28,
+   "hours": 4,
+   "trust": 4
+  },
+  {
+   "id": "leaflets",
+   "name": "School-gate leaflets",
+   "short": "Parents, in person.",
+   "lean": -0.3,
+   "tiers": [
+    200000,
+    450000,
+    900000
+   ],
+   "days": 14,
+   "hours": 5,
+   "trust": 1
+  },
+  {
+   "id": "mahalla",
+   "name": "Mahalla boards",
+   "short": "Neighbours ask neighbours.",
+   "lean": -0.7,
+   "tiers": [
+    100000,
+    250000,
+    400000
+   ],
+   "days": 28,
+   "hours": 4,
+   "trust": 8
+  },
+  {
+   "id": "openday",
+   "name": "Open lesson",
+   "short": "They meet you first.",
+   "lean": 0.1,
+   "tiers": [
+    400000,
+    800000,
+    1400000
+   ],
+   "days": 14,
+   "hours": 7,
+   "trust": 15
+  }
+ ]
+}

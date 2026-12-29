@@ -1,7 +1,8 @@
 import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric, type Rewrite } from '../data/events';
+import { liftDistrict, running, standing } from './market';
 import { meet, memoryOf, payerOf, remember } from './people';
 import type { Card, Cause, Result, Student, World } from './types';
-import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
+import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, districtName, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 
 const builtIn = new Map(EVENTS.map((e) => [e.id, e]));
@@ -39,12 +40,16 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'spare': return week(w).rest;
     case 'progress': return s?.progress ?? 0;
     case 'memory': return s ? memoryOf(w, s.mind) : 0;
+    case 'campaigns': return running(w).length;
+    case 'ownRoom': return Number(!!w.business.lease);
+    case 'standing': return standing(w, w.business.base);
+    case 'thanks': return w.business.thanks;
     case 'permit': return Number(!!w.permitOn);
   }
 }
 
 export const fill = (w: World, t: string, s?: Student) =>
-  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
+  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'base' ? districtName(w.business.base) : k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
 
 const scaled = (w: World, n: number) => Math.round((n * num(w, 'events.costScale')) / 1000) * 1000;
 const cost = (w: World, fx: Fx[]) => -fx.reduce((s, f) => (f.op === 'cash' && f.amount < 0 ? s + scaled(w, f.amount) : s), 0);
@@ -110,6 +115,8 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
         w.business.roomDiscount = { share: f.share, until: addDays(w.date, f.days) }; break;
       case 'remember': if (s) remember(w, s.mind, f.text, f.weight); break;
       case 'progress': if (s) s.progress = clamp(s.progress + f.by, 0, 99); break;
+      case 'standing': liftDistrict(w, w.business.base, f.by); break;
+      case 'rentTimes': if (w.business.lease) w.business.lease.monthly = Math.round(w.business.lease.monthly * f.times / 10_000) * 10_000; break;
       case 'contact': meet(w, f.kind, f.stance); break;
       case 'loan': w.loan += f.amount; post(w, 'loan', f.amount, 'Borrowed from family', { logId }); break;
     }

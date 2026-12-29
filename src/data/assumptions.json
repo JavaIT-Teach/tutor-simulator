@@ -7,8 +7,8 @@
 
   {"id":"price.market","group":"Demand","name":"Typical monthly fee, small-group English","value":700000,"unit":"sum","label":"guess","note":"Replace with real prices from tutors near you."},
   {"id":"demand.base","group":"Demand","name":"Enquiries a day with no effort","value":0.01,"unit":"a day","label":"guess"},
-  {"id":"demand.perOutreachHour","group":"Demand","name":"Extra enquiries per weekly outreach hour","value":0.006,"unit":"a day","label":"guess"},
-  {"id":"demand.perHappyStudent","group":"Demand","name":"Extra enquiries per happy student","value":0.003,"unit":"a day","label":"guess"},
+  {"id":"demand.perOutreachHour","group":"Demand","name":"Extra enquiries per weekly outreach hour","value":0.005,"unit":"a day","label":"guess"},
+  {"id":"demand.perHappyStudent","group":"Demand","name":"Extra enquiries per happy student","value":0.0025,"unit":"a day","label":"guess"},
   {"id":"demand.perFollower","group":"Demand","name":"Extra enquiries per channel follower","value":0.00015,"unit":"a day","label":"guess"},
   {"id":"demand.followersPerHour","group":"Demand","name":"Followers gained per outreach hour","value":2,"unit":"people","label":"guess"},
   {"id":"demand.waitLoss","group":"Demand","name":"Chance a waiting person gives up","value":6,"unit":"% a week","label":"guess"},
@@ -51,5 +51,18 @@
   {"id":"job.partTimePay","group":"Job","name":"Pay for part-time work","value":550000,"unit":"sum a week","label":"guess","note":"About 14 hours a week."},
 
   {"id":"events.perMonth","group":"Events","name":"Life events","value":3,"unit":"a month","label":"guess"},
-  {"id":"events.costScale","group":"Events","name":"Size of event costs and income","value":1,"unit":"x","label":"guess","note":"Every amount and chance written inside an event is a guess. This scales all the amounts at once."}
+  {"id":"events.costScale","group":"Events","name":"Size of event costs and income","value":1,"unit":"x","label":"guess","note":"Every amount and chance written inside an event is a guess. This scales all the amounts at once."},
+
+  {"id": "mk.telegram", "group": "Marketing", "name": "Telegram ads: cost of one enquiry", "value": 120000, "unit": "sum", "label": "guess", "note": "One story heard about $100 of ads and about 10 students in a month, partly from the ads. A story, not a benchmark."},
+  {"id": "mk.instagram", "group": "Marketing", "name": "Instagram: cost of one enquiry", "value": 140000, "unit": "sum", "label": "guess"},
+  {"id": "mk.leaflets", "group": "Marketing", "name": "Leaflets: cost of one enquiry", "value": 100000, "unit": "sum", "label": "guess"},
+  {"id": "mk.mahalla", "group": "Marketing", "name": "Mahalla boards: cost of one enquiry", "value": 70000, "unit": "sum", "label": "guess"},
+  {"id": "mk.openday", "group": "Marketing", "name": "Open lesson: cost of one enquiry", "value": 150000, "unit": "sum", "label": "guess"},
+  {"id": "mk.tired", "group": "Marketing", "name": "What is left of a channel when you repeat it at once", "value": 65, "unit": "%", "label": "guess", "note": "People stop noticing the same advert in the same place."},
+  {"id": "space.cafeLesson", "group": "Space", "name": "Café table, tea and snacks per lesson", "value": 70000, "unit": "sum", "label": "guess"},
+  {"id": "space.classroomHour", "group": "Space", "name": "School classroom after hours", "value": 60000, "unit": "sum an hour", "label": "guess"},
+  {"id": "space.ownMonth", "group": "Space", "name": "Your own room, rent and bills", "value": 6500000, "unit": "sum a month", "label": "guess"},
+  {"id": "space.ownSetup", "group": "Space", "name": "Desks, board and lamps for your own room", "value": 5000000, "unit": "sum", "label": "guess"},
+  {"id": "attend.exams", "group": "Students", "name": "Attendance lost by pupils in May and December", "value": 8, "unit": "points", "label": "guess", "note": "School exams get in the way."},
+  {"id": "attend.summer", "group": "Students", "name": "Attendance lost in June, July and August", "value": 6, "unit": "points", "label": "guess"}
 ]

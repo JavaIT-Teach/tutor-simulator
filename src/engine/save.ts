@@ -1,5 +1,7 @@
 import type { World } from './types';
 import { ASSUMPTIONS, PARTS, working } from './core';
+import { newRivals, viaOf } from './market';
+import { DISTRICTS, dist } from './core';
 import { meet, newMind, newParent } from './people';
 import { validDate } from './dates';
 import { viewCard } from './cards';
@@ -12,7 +14,7 @@ export const exportSave = (w: World) => JSON.stringify({ app: MARK, schema: w.sc
  * people only gain the personality, parents and progress that this version needs.
  */
 export function migrate(old: World): World {
-  if ((old.schema as number) === 2) return old;
+  if ((old.schema as number) === 3) return old;
   const w = structuredClone(old) as World;
   w.contacts ??= []; w.talks ??= [];
   // use a separate random stream, so upgrading does not change the career's own luck
@@ -23,9 +25,14 @@ export function migrate(old: World): World {
     if (!s.adult) s.parent ??= newParent(w);
     s.progress ??= Math.min(90, 10 + s.attended * 1.1);
   }
-  if (working(w)) { const n = w.log.length; meet(w, 'employer', 0); w.log.length = n; }
+  if ((old.schema as number) < 2 && working(w)) { const n = w.log.length; meet(w, 'employer', 0); w.log.length = n; }
+  // Stage 3: everyone gets a home district. The base has normal room prices, so costs stay the same.
+  w.business.base ??= 'mirzo'; w.business.space ??= 'cowork'; w.business.thanks ??= 0;
+  w.campaigns ??= []; w.rivals ??= newRivals(market); w.standing ??= {};
+  const near = ['mirzo', 'mirzo', 'yunusabad', 'yashnabad', 'mirabad'];
+  for (const s of w.students) { s.district ??= near[s.id % near.length]!; s.via ??= viaOf(s.source); }
   w.rng = luck;
-  w.schema = 2;
+  w.schema = 3;
   return w;
 }
 
@@ -36,7 +43,7 @@ export function importSave(text: string): World {
   const o = raw as { app?: string; world?: World };
   if (o?.app !== MARK || !o.world) throw new Error('This file is not a Tutor Simulator save.');
   let w = o.world;
-  if (![1, 2].includes(w.schema)) throw new Error('This save was made by a newer version. Update the app first.');
+  if (![1, 2, 3].includes(w.schema)) throw new Error('This save was made by a newer version. Update the app first.');
   const lists = [w.students, w.groups, w.commitments, w.ledger, w.inbox, w.scheduled, w.log];
   const numbers = [w.rng, w.nextId, w.me?.energy, w.me?.health, w.me?.family, w.me?.skill, w.business?.price, w.business?.reputation, w.job?.salary, w.setup?.monthlyExpenses, w.loan];
   const ok = lists.every(Array.isArray) && numbers.every(Number.isFinite) && validDate(w.date) && validDate(w.setup.startDate)
@@ -46,6 +53,7 @@ export function importSave(text: string): World {
   const known = new Set(ASSUMPTIONS.map((a) => a.id));
   if (!w.feed || !Array.isArray(w.feed.events) || !w.feed.values) w.feed = { updatedOn: w.date, values: {}, events: [] };
   w.overrides = Object.fromEntries(Object.entries(w.overrides ?? {}).filter(([k, v]) => known.has(k) && Number.isFinite(v)));
+  if (!DISTRICTS.some((d) => d.id === w.business.base) || !Number.isFinite(dist(w, w.business.base, 'rent'))) throw new Error('This save file is damaged, so it was not loaded.');
   try { for (const c of w.inbox) viewCard(w, c); } catch { throw new Error('This save file is damaged, so it was not loaded.'); }
   return w;
 }

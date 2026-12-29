@@ -18,7 +18,7 @@ export interface WorldData {
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
-const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit'];
+const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks'];
 const DEPTS = ['job', 'students', 'money', 'life', 'market', 'legal', 'teaching', 'space'];
 const builtIn = new Set(EVENTS.map((e) => e.id));
 
@@ -56,6 +56,8 @@ function checkFx(f: Fx, what: string, ids: Set<string>, hasSubject: boolean) {
     case 'roomDiscount': within(f.share, 0.01, 0.6, at); whole(f.days, 1, 365, at); break;
     case 'remember': need(hasSubject, `${at} needs an event with a subject`); text(f.text, at, 80); within(f.weight, -15, 12, at); break;
     case 'progress': need(hasSubject, `${at} needs an event with a subject`); within(f.by, -15, 15, at); break;
+    case 'standing': within(f.by, -12, 12, at); break;
+    case 'rentTimes': within(f.times, 0.7, 1.4, at); break;
     case 'contact': need(['school', 'company', 'landlord', 'employer', 'tutor'].includes(f.kind), at); within(f.stance, -25, 25, at); break;
     default: throw new Bad(`World data: ${what} uses an effect the engine does not have`);
   }

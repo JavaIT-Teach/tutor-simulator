@@ -2,11 +2,12 @@ import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Group, Part, Result, Student, World } from './types';
 import {
   clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, freePattern, isRegistered, log, membersOf, money, newId, num, openGroups,
-  owe, partBusy, patternName, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
+  SPACES, districtName, groupMax, spaceNow, steps, type SpaceId, owe, partBusy, patternName, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
 } from './core';
 import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
 import { memoryOf, payerLong, payerOf, remember } from './people';
+import { liftDistrict, placeBlock, setPlace, spread, startCampaign } from './market';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
@@ -25,7 +26,7 @@ function lost(w: World, s: Student, causes: Cause[], detail: string) {
   log(w, 'students', `${s.name} did not join`, { detail, causes });
 }
 function describe(s: Student) {
-  return `${s.parent ? `${payerLong(s)}, writes to you. ` : ''}${s.name} is ${s.adult ? 'an adult' : 'a school pupil'} at about ${LEVEL[s.level]} level and wants help with ${s.goal}. ${s.part[0]!.toUpperCase() + s.part.slice(1)}s suit them best.`;
+  return `${s.parent ? `${payerLong(s)}, writes to you. ` : ''}${s.name} is ${s.adult ? 'an adult' : 'a school pupil'} at about ${LEVEL[s.level]} level and wants help with ${s.goal}. ${s.part[0]!.toUpperCase() + s.part.slice(1)}s suit them best. Home: ${districtName(s.district)}.`;
 }
 function quoteOf(w: World, s: Student) {
   const r = s.budget / num(w, 'price.market');
@@ -37,10 +38,12 @@ const groupHint = (w: World, g: Group) => {
   return `${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${g.part}, ${g.place} · ${m.length} student${m.length === 1 ? '' : 's'} (${m.map((s) => LEVEL[s.level]).join(', ')})`;
 };
 
-function placeOdds(s: Student, part: Part, place: 'room' | 'online') {
-  if (part === s.part && place === 'room') return undefined; // exactly what they asked for
+function placeOdds(w: World, s: Student, part: Part, place: 'room' | 'online') {
+  const far = place === 'room' ? Math.max(0, steps(s.district, w.business.base) - 1) : 0;
+  if (part === s.part && place === 'room' && !far) return undefined; // exactly what they asked for
   const mods = [];
   if (part !== s.part) mods.push({ label: 'Not the time they asked for', add: -0.3 });
+  if (far) mods.push({ label: `They live in ${districtName(s.district)}, a long way off`, add: -0.12 * far });
   if (place === 'online') mods.push(s.onlineOk ? { label: 'Online suits them', add: 0.1 } : { label: 'They want lessons in person', add: -0.45 });
   mods.push({ label: 'How much they trust you', add: (s.trust - 50) * 0.006 });
   return mods;
@@ -124,20 +127,19 @@ const H: Record<string, Handler> = {
       const s = subjectOf(w, c)!;
       const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register as a sole trader first (Business tab)' : undefined;
       const choices: ChoiceView[] = [];
-      const max = num(w, 'group.max');
-      const sure = (part: Part, place: 'room' | 'online') => (placeOdds(s, part, place) ? ' · They may refuse' : '');
-      for (const g of openGroups(w).filter((g) => membersOf(w, g.id).length < max).sort((a, b) => Number(b.part === s.part) - Number(a.part === s.part))) {
+      const sure = (part: Part, place: 'room' | 'online') => (placeOdds(w, s, part, place) ? ' · They may refuse' : '');
+      for (const g of openGroups(w).filter((g) => membersOf(w, g.id).length < groupMax(w, g.place)).sort((a, b) => Number(b.part === s.part) - Number(a.part === s.part))) {
         choices.push({ id: `g:${g.id}`, label: 'Add to an existing group', hint: groupHint(w, g) + sure(g.part, g.place), locked: lock });
       }
       const parts = freePattern(w, s.part) ? [s.part] : PARTS.filter((p) => freePattern(w, p));
       for (const p of parts) {
         const days = patternName(freePattern(w, p)!, w.setup.lessonsPerWeek);
-        choices.push({ id: `room:${p}`, label: `Open a room group, ${p}s`, hint: `${days} · Room about ${money(roomCostPerMonth(w))} a month${sure(p, 'room')}`, locked: lock });
+        choices.push({ id: `room:${p}`, label: `Open a room group, ${p}s`, hint: `${days} · ${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month`}${sure(p, 'room')}`, locked: lock });
         choices.push({ id: `online:${p}`, label: `Open an online group, ${p}s`, hint: `${days} · No room cost${sure(p, 'online')}`, locked: lock });
       }
       choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: 'You can place them later from People' });
       const busy = partBusy(w, s.part) ? ` Your job fills your ${s.part}s.` : '';
-      return { dept: 'space', title: `Where will ${s.name} study?`, body: `${LEVEL[s.level]} level, prefers ${s.part}s, pays ${money(s.price)} a month.${busy}`, choices };
+      return { dept: 'space', title: `Where will ${s.name} study?`, body: `${LEVEL[s.level]} level, from ${districtName(s.district)}, prefers ${s.part}s, pays ${money(s.price)} a month.${busy}`, choices };
     },
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
@@ -145,7 +147,7 @@ const H: Record<string, Handler> = {
       const [kind, arg] = id.split(':') as [string, string];
       const g = kind === 'g' ? w.groups.find((x) => x.id === Number(arg))! : undefined;
       const part = g?.part ?? (arg as Part), place = g?.place ?? (kind as 'room' | 'online');
-      const odds = placeOdds(s, part, place);
+      const odds = placeOdds(w, s, part, place);
       let causes: Cause[] = [];
       if (odds) {
         const r = roll(w, 0.78, odds);
@@ -164,9 +166,9 @@ const H: Record<string, Handler> = {
       joinGroup(w, s, gid, causes);
       const n = membersOf(w, gid).length;
       const income = membersOf(w, gid).reduce((t, x) => t + x.price, 0), room = roomCostPerMonth(w);
-      const text = place === 'room'
+      const text = place === 'room' && w.business.space !== 'own'
         ? `${n} in the group now. It brings in ${money(income)} a month and the room costs about ${money(room)}.`
-        : `${n} in the group now, with no room to pay for.`;
+        : `${n} in the group now, with no extra cost for the room.`;
       return { title: `${s.name} starts`, text, causes, tone: 'good' };
     },
   },
@@ -305,6 +307,7 @@ const H: Record<string, Handler> = {
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
       w.business.reputation = clamp(w.business.reputation + (100 - w.business.reputation) / 35); // harder to improve near the top
+      spread(w, s, 6);
       const e = log(w, 'students', `${s.name} reached their goal`, { detail: `They came for ${s.goal}.`, causes: [{ label: `${s.attended} lessons attended, ${s.missed} missed` }, ...factorCauses(s, 1)], major: true, tone: 'good' });
       const trust = { label: 'How much they trust you', add: (s.trust - 50) * 0.008 }, mem = { label: 'What they remember about you', add: memoryOf(w, s.mind) * 0.01 };
       if (id === 'next') {
@@ -357,6 +360,51 @@ const H: Record<string, Handler> = {
     },
   },
 
+  classroomClosed: {
+    view: (w) => ({
+      dept: 'space', title: 'The school closes for summer', body: 'You have to be out by tonight. The classroom is free again in September.',
+      choices: [
+        { id: 'cowork', label: 'Book coworking rooms', hint: `Costs ${money(roomCostPerMonth(w, 'cowork'))} a month for each group` },
+        { id: 'online', label: 'Teach online until September', hint: 'Not everyone likes it' },
+        { id: 'cafe', label: 'Meet at a café', hint: `Costs ${money(roomCostPerMonth(w, 'cafe'))} a month for each group`, locked: openGroups(w).some((g) => g.place === 'room' && membersOf(w, g.id).length > 3) ? 'A group is too big for a café table' : undefined },
+      ],
+    }),
+    resolve(w, _c, id) {
+      w.business.space = id === 'cafe' ? 'cafe' : 'cowork';
+      if (id === 'online') for (const g of openGroups(w)) if (g.place === 'room') { g.place = 'online'; for (const s of membersOf(w, g.id)) addToFactor(s, 'Lessons moved online', s.onlineOk ? 0 : -6); }
+      return { title: 'Sorted', text: id === 'online' ? 'You send the link. Two people cannot find the button.' : 'New address, same lessons. You send everyone a pin on the map.', causes: [] };
+    },
+  },
+
+  rivalMove: {
+    view(w, c) {
+      const r = w.rivals.find((x) => x.id === c.ctx.rival)!, mine = activeStudents(w).filter((s) => s.district === r.district).length;
+      return {
+        dept: 'market', title: `${r.name} cuts its price`, body: `${money(r.price)} a month now, in ${districtName(r.district)}. ${mine ? `You teach ${mine} ${mine === 1 ? 'person' : 'people'} from there.` : 'You have nobody there yet.'}`,
+        choices: [
+          { id: 'visit', label: 'Go and meet the owner', hint: 'Takes time and energy · Not certain' },
+          { id: 'match', label: `Give your ${districtName(r.district)} students 10% off`, hint: 'They keep this price', locked: mine ? undefined : 'You have no students there' },
+          { id: 'proof', label: 'Show what your students achieved', hint: 'Takes time and energy', locked: canAdvertise(w) ? undefined : 'Your contract does not allow advertising' },
+          { id: 'ignore', label: 'Do nothing' },
+        ],
+      };
+    },
+    resolve(w, c, id) {
+      const r = w.rivals.find((x) => x.id === c.ctx.rival)!, mine = activeStudents(w).filter((s) => s.district === r.district), where = districtName(r.district);
+      if (id === 'visit') {
+        w.me.energy = clamp(w.me.energy - 5);
+        const k = roll(w, 0.35, [{ label: 'Your reputation', add: (w.business.reputation - 50) * 0.008 }, { label: 'How much you got in their way', add: -r.heat * 0.004 }]);
+        if (k.ok) { r.heat = 0; r.price = Math.round(r.price / 0.88 / 10_000) * 10_000; later(w, randInt(w, 30, 120), 'enquiry', { trust: 10, source: `${r.name}, when they were full` }, [{ label: `You made peace with ${r.name}` }]); return { title: 'Tea, then business', text: 'You agree there are enough students for two. The old price comes back.', causes: k.causes, tone: 'good' }; }
+        r.heat = clamp(r.heat + 15);
+        return { title: 'A short meeting', text: '“It is a free market.” They do not offer tea.', causes: k.causes };
+      }
+      if (id === 'match') { for (const s of mine) { s.price = Math.round(s.price * 0.9 / 10_000) * 10_000; addToFactor(s, 'You lowered their price', 4); } r.heat = clamp(r.heat + 8); return { title: 'You match them', text: `${mine.length} ${mine.length === 1 ? 'family pays' : 'families pay'} less from next month. ${r.name} will hear about it.`, causes: [] }; }
+      if (id === 'proof') { w.me.energy = clamp(w.me.energy - 4); const good = mine.filter((s) => s.progress > 40).length; liftDistrict(w, r.district, 2 + good * 1.5); return { title: 'You show your work', text: good ? 'Before and after recordings. People listen to the whole thing.' : 'You have little to show from this district yet. It helps a little.', causes: [{ label: `${good} students from ${where} with clear progress` }] }; }
+      for (const s of mine) if (s.mind.priority === 'price') addToFactor(s, 'A cheaper center nearby', -6);
+      return { title: 'You keep going', text: 'Some people notice the new poster. Most are busy with their lives.', causes: [] };
+    },
+  },
+
   month: {
     view(w, c) {
       const from = String(c.ctx.from), to = String(c.ctx.to), t = totals(w, from, to);
@@ -365,7 +413,7 @@ const H: Record<string, Handler> = {
       return {
         dept: 'money', title: `${showMonth(from)} in review`,
         body: t.net >= 0 ? 'You ended the month with more than you started.' : 'You spent more than you earned this month.',
-        stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Room hire', money(-(t.by.room ?? 0))], ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
+        stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
         choices: [{ id: 'ok', label: 'Carry on' }],
       };
     },
@@ -447,6 +495,10 @@ export const setPrice = (w0: World, price: number) => act(w0, (w) => {
   log(w, 'market', `You changed your price to ${money(price)}`, { detail: `It was ${money(w.business.price)}. Current students keep their price.` });
   w.business.price = Math.max(0, Math.round(price));
 });
+export const launch = (w0: World, ch: string, district: string, budget: number) => act(w0, (w) => startCampaign(w, ch, district, budget));
+export const movePlace = (w0: World, space: SpaceId, district: string) => act(w0, (w) => setPlace(w, space, district));
+export const setThanks = (w0: World, n: number) => act(w0, (w) => { w.business.thanks = n; });
+export { SPACES, placeBlock };
 export const setFrugal = (w0: World, on: boolean) => act(w0, (w) => { w.frugal = on; });
 export const repay = (w0: World, amount: number) => act(w0, (w) => {
   const n = Math.min(Math.round(amount), w.loan, Math.max(0, cash(w)));

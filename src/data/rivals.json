@@ -1,0 +1,40 @@
+{
+ "note": "Invented rivals. They are not real companies.",
+ "rivals": [
+  {
+   "id": "lantern",
+   "name": "Blue Lantern",
+   "district": "yunusabad",
+   "price": 0.95,
+   "strength": 60
+  },
+  {
+   "id": "owls",
+   "name": "Seven Owls",
+   "district": "chilanzar",
+   "price": 0.8,
+   "strength": 70
+  },
+  {
+   "id": "crane",
+   "name": "Paper Crane",
+   "district": "mirabad",
+   "price": 1.4,
+   "strength": 55
+  },
+  {
+   "id": "kettle",
+   "name": "Copper Kettle English",
+   "district": "mirzo",
+   "price": 1.1,
+   "strength": 50
+  },
+  {
+   "id": "apricot",
+   "name": "Apricot Lane",
+   "district": "sergeli",
+   "price": 0.7,
+   "strength": 40
+  }
+ ]
+}

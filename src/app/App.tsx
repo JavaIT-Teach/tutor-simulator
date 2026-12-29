@@ -38,7 +38,7 @@ export function App() {
       try {
         const p = await read<Prefs>('prefs'); if (p) setPrefs(p);
         career = await read<World>('career');
-        if (career && career.schema !== 2) { const old = career; career = migrate(old); void write('before-upgrade', old).catch(() => {}); }
+        if (career && career.schema !== 3) { const old = career; career = migrate(old); void write('before-upgrade', old).catch(() => {}); }
       } catch { setProblem('This browser is blocking storage, so your career will not be saved. Private tabs often do this.'); }
       if (career) apply(applyWorldData(career, local));
       setData(local);

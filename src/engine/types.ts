@@ -1,3 +1,4 @@
+import type { SpaceId } from './core';
 import type { EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
@@ -41,7 +42,7 @@ export interface LogEntry {
 }
 
 export type MoneyCategory =
-  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'event' | 'loan' | 'correction';
+  | 'opening' | 'salary' | 'fees' | 'work' | 'living' | 'room' | 'tax' | 'setup' | 'marketing' | 'event' | 'loan' | 'correction';
 
 export interface LedgerEntry {
   id: number; date: ISODate; category: MoneyCategory; amount: number; // whole sum; minus = money out
@@ -79,6 +80,9 @@ export interface Student {
   price: number; groupId?: number; joinedOn?: ISODate; nextFeeOn?: ISODate; feeCount: number; waitingSince?: ISODate;
   mind: Mind; parent?: { name: string; relation: 'mother' | 'father' };
   progress: number; prepaid?: number; talkedOn?: ISODate;
+  district: string;
+  /** Where they heard of you: a marketing channel, or friends, people, follow, school, tutor, other. */
+  via: string; campaign?: number;
   source: string; factors: Record<string, number>; attended: number; missed: number;
 }
 
@@ -86,6 +90,10 @@ export interface Group {
   id: number; pattern: Pattern; part: Part; place: 'room' | 'online';
   openedOn: ISODate; closedOn?: ISODate; roomOwed: number; lessons: number; lastQuality?: number;
 }
+
+/** One paid push in one district. */
+export interface Campaign { id: number; channel: string; district: string; budget: number; from: ISODate; until: ISODate; expected: number }
+export interface Rival { id: string; name: string; district: string; price: number; strength: number; heat: number; lastMove?: string }
 
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }
 
@@ -97,7 +105,7 @@ export interface Result { title: string; text: string; causes: Cause[]; tone?: '
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
 
 export interface World {
-  schema: 2;
+  schema: 3;
   seed: number; rng: number; nextId: number;
   date: ISODate;
   setup: Setup;
@@ -111,6 +119,11 @@ export interface World {
   business: {
     price: number; reputation: number; audience: number; curriculum: number;
     registeredOn?: ISODate; registerDoneOn?: ISODate;
+    /** Where your room lessons happen. */
+    base: string; space: SpaceId;
+    lease?: { monthly: number; deposit: number; until: ISODate };
+    /** Money off for a student who brings a friend. */
+    thanks: number;
     roomDiscount?: { share: number; until: ISODate };
   };
   frugal: boolean;
@@ -121,6 +134,10 @@ export interface World {
   talks: Talk[];
   /** Set when your employer agrees in writing to private teaching. */
   permitOn?: ISODate;
+  campaigns: Campaign[];
+  rivals: Rival[];
+  /** Your name in each district, and among pupils and adults. 50 is unknown. */
+  standing: Record<string, number>;
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

@@ -16,6 +16,7 @@ for (const f of changed) if (f !== FILE) why.push(`${f} changed. The weekly run 
 const raw = readFileSync(FILE, 'utf8');
 const now = JSON.parse(raw), old = JSON.parse(git('show', `origin/main:${FILE}`));
 const base = new Map(JSON.parse(readFileSync('src/data/assumptions.json', 'utf8')).map((a) => [a.id, a.value]));
+for (const d of JSON.parse(readFileSync('src/data/districts.json', 'utf8')).districts) for (const [k, v] of Object.entries(d.values)) base.set(`dist.${d.id}.${k}`, v);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const values = (d) => new Map(d.assumptions.map((a) => [a.id, a]));
@@ -33,7 +34,7 @@ for (const id of new Set([...e.keys(), ...f.keys()])) {
 }
 const fresh = [...e.keys()].filter((id) => !f.has(id));
 if (fresh.length > 3) why.push(`${fresh.length} new events. The most in one week is 3.`);
-const legal = new Set(['src/data/events.ts', 'src/data/events2.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
+const legal = new Set(['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
 const outcomes = (d) => new Map((d.rewrites ?? []).map((r) => [`${r.event} / ${r.choice}`, r]));
 const g = outcomes(now), h = outcomes(old);
 const moved = [...new Set([...g.keys(), ...h.keys()])].filter((k) => !same(g.get(k), h.get(k)));

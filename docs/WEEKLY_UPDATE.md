@@ -31,7 +31,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 4. **Decide if it matters.** Keep a finding only if it would change a decision in the game: price, demand, costs, rules, competition or timing. If nothing passes, change only the rate and `updatedOn`.
 5. **Turn findings into data** (format below). One finding can become a changed assumption, a new event, or only a changelog entry.
 6. **Review the game.** The game changes between runs, so look at it fresh every time.
-   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/talk.ts` and what `world.json` already holds.
+   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/talk.ts` and what `world.json` already holds.
    - Run `npm run review` (about a minute). It plays simulated careers, then replays the same moment with each choice. It lists what each choice led to, and flags events that never turn up and choices that beat the others at everything.
    - The replays are random play with few samples. Treat small differences as noise.
    - Look for: a choice that is always right; a choice with no lasting effect; a result that does not follow from what the player did; an opportunity that never costs anything; new features no event touches yet.
@@ -52,7 +52,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - `date`: the date of the news or rule, `YYYY-MM-DD`
 - `label`: `verified` (you read it in an official source), `estimate` (reliable press or a reasoned figure) or `guess`
 
-**`assumptions`**: replaces a default from `src/data/assumptions.json`. Use an existing `id` only, and keep its unit. Example:
+**`assumptions`**: replaces a default from `src/data/assumptions.json`. Use an existing `id` only, and keep its unit. District figures from `src/data/districts.json` have ids like `dist.mirabad.rent`; they are multipliers where 1 is a normal Tashkent district. Example:
 `{"id":"room.hourly","value":165000,"note":"Average of three listed prices.","label":"estimate","source":"https://…","date":"2027-01-04"}`
 
 **`events`**: a new challenge or opportunity.
