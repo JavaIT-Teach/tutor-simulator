@@ -7,18 +7,20 @@
  */
 export type TaskId = 'enquiry' | 'trial' | 'lesson' | 'late' | 'absent' | 'progress' | 'leaving';
 export type Role = 'assistant' | 'teacher';
-export interface Task { id: TaskId; name: string; role: Role; icon: string; start: string; ran: string; draft: string[] }
+export interface Task { id: TaskId; name: string; role: Role; icon: string; start: string; ran: string; basic: Basic[] }
+/** The ready steps every task begins with: a block, days to wait, or an If with both sides. */
+export type Basic = string | number | { if: string; yes: Basic[]; no: Basic[] }
 export interface Act { id: string; tasks: TaskId[]; kind: 'say' | 'do' | 'hand'; text: string; min: number; fx?: [number, string?][]; set?: string[]; need?: string[]; op?: string }
 export interface Cond { id: string; tasks: TaskId[]; text: string; need?: string; test: string }
 
 export const TASKS: Task[] = [
-  { id: 'enquiry', name: 'Answer a new enquiry', role: 'assistant', icon: 'people', start: 'Someone writes and asks about lessons', ran: 'The steps ended and nobody told them what happens next', draft: ['e_hi', 'e_price', 'h_trial'] },
-  { id: 'trial', name: 'Give a trial lesson', role: 'teacher', icon: 'goal', start: 'A trial lesson begins', ran: 'The trial ended and nobody asked them to join', draft: ['t_hello', 't_test', 'h_sell'] },
-  { id: 'lesson', name: 'Teach a lesson', role: 'teacher', icon: 'board', start: 'A lesson begins', ran: '', draft: ['c_review', 'c_explain', 'c_book', 'c_homework'] },
-  { id: 'late', name: 'Chase a late payment', role: 'assistant', icon: 'coin', start: 'A payment is a week late', ran: 'The steps ended and the money has not arrived', draft: ['l_soft'] },
-  { id: 'absent', name: 'Follow up missed lessons', role: 'assistant', icon: 'door', start: 'A student misses two lessons in a row', ran: '', draft: ['a_rule'] },
-  { id: 'progress', name: 'Report progress', role: 'assistant', icon: 'level', start: 'The 26th of each month, for each student', ran: '', draft: ['p_marks'] },
-  { id: 'leaving', name: 'Talk to someone who wants to stop', role: 'assistant', icon: 'moon', start: 'A student says they may stop', ran: 'The steps ended and nobody asked them to stay', draft: ['v_sorry', 'h_bye'] },
+  { id: 'enquiry', name: 'Answer a new enquiry', role: 'assistant', icon: 'people', start: 'Someone writes and asks about lessons', ran: 'The steps ended and nobody told them what happens next', basic: ['e_hi', 'e_goal', 'e_level', 'e_time', { if: 'fits', yes: ['e_price', 'h_trial'], no: ['h_wait'] }] },
+  { id: 'trial', name: 'Give a trial lesson', role: 'teacher', icon: 'goal', start: 'A trial lesson begins', ran: 'The trial ended and nobody asked them to join', basic: ['t_hello', 't_test', { if: 'exam', yes: ['t_real'], no: ['t_game'] }, 't_price', 'h_sell'] },
+  { id: 'lesson', name: 'Teach a lesson', role: 'teacher', icon: 'board', start: 'A lesson begins', ran: '', basic: ['c_review', 'c_explain', { if: 'mixed', yes: ['c_two'], no: ['c_pairs'] }, 'c_book', 'c_homework'] },
+  { id: 'late', name: 'Chase a late payment', role: 'assistant', icon: 'coin', start: 'A payment is a week late', ran: 'The steps ended and the money has not arrived', basic: ['l_soft', 5, 'l_check', { if: 'paid', yes: ['l_thanks'], no: ['h_boss'] }] },
+  { id: 'absent', name: 'Follow up missed lessons', role: 'assistant', icon: 'door', start: 'A student misses two lessons in a row', ran: '', basic: ['a_ask', { if: 'often', yes: ['h_boss'], no: ['a_home'] }] },
+  { id: 'progress', name: 'Report progress', role: 'assistant', icon: 'level', start: 'The 26th of each month, for each student', ran: '', basic: ['p_marks', { if: 'half', yes: ['p_good'], no: ['p_weak'] }, 'p_next'] },
+  { id: 'leaving', name: 'Talk to someone who wants to stop', role: 'assistant', icon: 'moon', start: 'A student says they may stop', ran: 'The steps ended and nobody asked them to stay', basic: ['v_why', { if: 'wsummer', yes: ['v_hold'], no: ['v_sorry'] }, 'h_keep'] },
 ];
 
 const E: TaskId[] = ['enquiry'], T: TaskId[] = ['trial'], C: TaskId[] = ['lesson'], L: TaskId[] = ['late'], A: TaskId[] = ['absent'], P: TaskId[] = ['progress'], V: TaskId[] = ['leaving'];
@@ -206,3 +208,18 @@ export const CONDS: Cond[] = [
   { id: 'video', tasks: C, text: 'the lesson is online', test: 'g:online' },
 ];
 export const WAITS = [1, 2, 3, 5, 7, 14];
+
+/**
+ * What the weekly review made of a step the player wrote. It lives in world.json, never on this page.
+ * `like` borrows everything from a ready-made block. Otherwise the fields mean the same as in Act and Cond.
+ * `often` is for an If the game cannot check: how often the answer is yes.
+ */
+export interface OwnStep { task: TaskId; kind: 'say' | 'do' | 'hand' | 'if'; text: string; like?: string; min?: number; fx?: [number, string?][]; set?: string[]; need?: string[]; op?: string; test?: string; often?: number; reason: string }
+const PERSON = ['price', 'results', 'care', 'status', 'quick', 'guarded', 'adult', 'pupil', 'poor', 'lvl1', 'lvl2', 'lvl3', 'exam', 'talker', 'online', 'unhappy', 'half', 'new', 'often'];
+/** The words a step or an If of this task may test. */
+export const wordsFor = (t: TaskId, kind: 'if' | 'step') => new Set([
+  ...(t === 'lesson' && kind === 'if' ? [] : PERSON),
+  ...(kind === 'if' ? [] : ACTS.filter((a) => a.tasks.includes(t)).flatMap((a) => a.fx ?? []).flatMap(([, q]) => q?.split(' ') ?? [])),
+  ...CONDS.filter((c) => c.tasks.includes(t) && (kind === 'if' || t !== 'lesson')).flatMap((c) => c.test.split(' ')),
+].map((x) => x.replace('!', '')));
+export const opsFor = (t: TaskId) => new Set(ACTS.filter((a) => a.tasks.includes(t)).flatMap((a) => a.op ?? []));

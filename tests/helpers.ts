@@ -63,6 +63,7 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
 }
 
 
+const OWN = 'Tell them a story about the city';
 /** Any mix of blocks the editor allows. */
 export function randomSteps(r: World, t: TaskId, id = { n: 0 }, deep = 0): Step[] {
   const acts = ACTS.filter((a) => a.tasks.includes(t)), conds = CONDS.filter((c) => c.tasks.includes(t));
@@ -70,16 +71,20 @@ export function randomSteps(r: World, t: TaskId, id = { n: 0 }, deep = 0): Step[
     const k = rand(r), n = ++id.n;
     if (k < 0.18 && deep < 2) return { id: n, t: 'if', c: conds[Math.floor(rand(r) * conds.length)]!.id, yes: randomSteps(r, t, id, deep + 1), no: rand(r) < 0.5 ? [] : randomSteps(r, t, id, deep + 1) };
     if (k < 0.28) return { id: n, t: 'wait', days: WAITS[Math.floor(rand(r) * WAITS.length)]! };
-    return { id: n, t: 'do', a: acts[Math.floor(rand(r) * acts.length)]!.id };
+    const a = acts[Math.floor(rand(r) * acts.length)]!.id, x = rand(r);
+    // the player's own words: some reviewed, some still waiting
+    if (x < 0.15) return { id: n, t: 'do', a: x < 0.07 ? a : '', text: rand(r) < 0.6 ? OWN : 'Words nobody has read' };
+    return { id: n, t: 'do', a };
   });
 }
 
+const reviewedOwn = (w: World): World => ({ ...w, feed: { ...w.feed, steps: TASKS.map((t) => ({ task: t.id, kind: 'do' as const, text: OWN, min: 5, fx: [[3], [-6, 'quick']] as [number, string?][], reason: 'Test.' })) } });
 /** Ten three-year careers in different conditions, checked after every step. */
 export function longCareers(shard: number) {
   const seen = new Set<string>(); let joined = 0;
   for (let i = shard * 10; i < shard * 10 + 10; i++) {
     let checked = 0;
-    const w = autoplay(world({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97), 1100, i, (x) => {
+    const w = autoplay(reviewedOwn(world({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97)), 1100, i, (x) => {
       for (const v of [x.me.energy, x.me.health, x.me.family, x.business.reputation, x.business.curriculum]) if (!(v >= 0 && v <= 100)) throw new Error(`out of range: ${v}`);
       if (!Number.isInteger(cash(x))) throw new Error('cash is not whole');
       for (; checked < x.ledger.length; checked++) if (!Number.isInteger(x.ledger[checked]!.amount)) throw new Error('not whole sum');

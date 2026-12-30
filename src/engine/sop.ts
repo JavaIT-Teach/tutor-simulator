@@ -1,4 +1,4 @@
-import { ACTS, CONDS, TASKS, type Act, type Role, type TaskId } from '../data/sops';
+import { ACTS, CONDS, TASKS, type Act, type Basic, type Cond, type OwnStep, type Role, type TaskId } from '../data/sops';
 import type { Card, Cause, Group, Mark, Run, Sop, SopVersion, Staff, Step, Student, World } from './types';
 import { addToFactor, chance, clamp, clone, districtName, groupMax, isRegistered, canTeach, log, membersOf, money, newId, num, openGroups, owe, post, rand, randInt, steps as distance, onTask } from './core';
 import { addDays, daysBetween } from './dates';
@@ -36,7 +36,44 @@ export function numbers(list: Step[]): Map<number, number> {
   walk(list);
   return m;
 }
-export const draft = (t: TaskId): Step[] => task(t).draft.map((a, i) => ({ id: i + 1, t: 'do', a }));
+/** The ready steps of a task. Pass the last used id, so that an old step and a new one never share a number. */
+export function basic(w: World, t: TaskId, last = 0): Step[] {
+  // a short lesson has no room for everything
+  const time = w.setup.lessonMinutes, skip = t !== 'lesson' || time >= 85 ? [] : time >= 60 ? ['c_book'] : ['c_book', 'c_explain'];
+  const make = (x: Basic): Step => { const id = ++last; return typeof x === 'string' ? { id, t: 'do', a: x } : typeof x === 'number' ? { id, t: 'wait', days: x } : { id, t: 'if', c: x.if, yes: x.yes.map(make), no: x.no.map(make) }; };
+  return task(t).basic.filter((x) => !skip.includes(x as string)).map(make);
+}
+export const all = (xs: Step[]): Step[] => xs.flatMap((s) => (s.t === 'if' ? [s, ...all(s.yes), ...all(s.no)] : [s]));
+
+// ---------------- the player's own words ----------------
+export const LONGEST = 140;
+/** Two texts are the same step when only capitals, spaces or signs differ. */
+export const plain = (x: string) => x.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
+/** What the weekly review made of this step, if it has seen it. */
+export const reviewed = (w: World, t: TaskId, s: Step): OwnStep | undefined => (s.t === 'wait' || !s.text ? undefined : w.feed.steps?.find((x) => x.task === t && (x.kind === 'if') === (s.t === 'if') && plain(x.text) === plain(s.text!)));
+export const waiting = (w: World, t: TaskId, s: Step) => s.t !== 'wait' && !!s.text && !reviewed(w, t, s);
+/** What a step really does today. Unreviewed words change nothing: the block they replaced still counts. */
+export function doing(w: World, t: TaskId, s: Extract<Step, { t: 'do' }>): Act | undefined {
+  const r = reviewed(w, t, s); if (!r) return act(s.a);
+  if (r.like) return { ...act(r.like)!, text: r.text };
+  return { id: `own:${plain(r.text)}`, tasks: [t], kind: r.kind as Act['kind'], text: r.text, min: r.min ?? 1, ...(r.fx?.length && { fx: r.fx }), ...(r.set && { set: r.set }), ...(r.need && { need: r.need }), ...(r.op && { op: r.op }) };
+}
+export function asking(w: World, t: TaskId, s: Extract<Step, { t: 'if' }>): (Cond & { often?: number }) | undefined {
+  const r = reviewed(w, t, s); if (!r) return cond(s.c);
+  if (r.like) return cond(r.like);
+  return { id: 'own', tasks: [t], text: r.text, test: r.test ?? '', ...(r.need && { need: r.need[0]! }), ...(r.often !== undefined && { often: r.often }) };
+}
+export interface Handed { key: string; task: TaskId; kind: OwnStep['kind']; was: string; text: string }
+/** Every step in use that the weekly review has not seen yet. */
+export function unread(w: World): Handed[] {
+  const out = new Map<string, Handed>();
+  for (const { id: t } of TASKS) for (const s of all(current(w.sops[t])?.steps ?? [])) {
+    if (s.t === 'wait' || !waiting(w, t, s)) continue;
+    const kind = s.t === 'if' ? 'if' : s.k ?? act(s.a)?.kind ?? 'do', key = `${t}:${s.t}:${plain(s.text!)}`;
+    if (!out.has(key)) out.set(key, { key, task: t, kind, was: s.t === 'if' ? s.c : s.a, text: s.text! });
+  }
+  return [...out.values()];
+}
 
 // ---------------- what is true about this person right now ----------------
 const EXAM = ['an IELTS exam', 'university entrance', 'school grades'], TALK = ['a job interview', 'moving abroad', 'everyday speaking'];
@@ -91,8 +128,11 @@ export const is = (c: Scene, words: string) => words.split(' ').every((x) => (x[
 const points = (c: Scene, a: Act) => (a.fx ?? []).reduce((t, [n, when]) => (!when || is(c, when) ? t + n : t), 0);
 
 export const say = (w: World, text: string) => text.replace('{price}', money(w.business.price)).replace('{base}', districtName(w.business.base));
-export const label = (w: World, s: Step) => (s.t === 'wait' ? `Wait ${s.days} ${s.days === 1 ? 'day' : 'days'}` : s.t === 'if' ? `If ${cond(s.c)?.text ?? 'something'}` : say(w, act(s.a)?.text ?? 'A step that no longer exists'));
-const NEED: Record<string, string> = { goal: 'their goal', level: 'their level', time: 'the time they want', payer: 'who the student is', district: 'where they live', budget: 'their budget', paid: 'if the money had arrived', why: 'the reason', price: 'the price', pupil: 'a parent to talk to' };
+export const label = (w: World, s: Step) => (s.t === 'wait' ? `Wait ${s.days} ${s.days === 1 ? 'day' : 'days'}` : s.t === 'if' ? `If ${s.text ?? cond(s.c)?.text ?? 'something'}` : say(w, s.text ?? act(s.a)?.text ?? 'A step that no longer exists'));
+/** The words that were really followed: the old ones until the review has read the new ones. */
+const followed = (w: World, t: TaskId, s: Step) => label(w, s.t !== 'wait' && waiting(w, t, s) && (s.t === 'if' ? s.c : s.a) ? { ...s, text: undefined } : s);
+const UNREAD = 'It waits for the weekly review';
+export const NEED: Record<string, string> = { goal: 'their goal', level: 'their level', time: 'the time they want', payer: 'who the student is', district: 'where they live', budget: 'their budget', paid: 'if the money had arrived', why: 'the reason', price: 'the price', pupil: 'a parent to talk to' };
 
 // ---------------- running it ----------------
 const isWork = (s: Staff, w: World) => !s.offUntil || s.offUntil < w.date;
@@ -126,7 +166,7 @@ export function advance(w: World, r: Run) {
   const v = w.sops[r.task]!.versions.find((x) => x.n === r.v)!, code = compile(v.steps), no = numbers(v.steps);
   const s = w.students.find((x) => x.id === r.sid)!, who = w.staff.find((x) => x.id === r.staff);
   const seen: string[] = r.know.filter((k) => k.startsWith('did:')).map((k) => k.slice(4));
-  const mark = (step: Step, o: Partial<Mark> = {}) => r.marks.push({ step: step.id, n: no.get(step.id)!, date: w.date, text: label(w, step), ...o });
+  const mark = (step: Step, o: Partial<Mark> = {}) => r.marks.push({ step: step.id, n: no.get(step.id)!, date: w.date, text: followed(w, r.task, step), ...o });
   if (!who || s.status === 'left') { finish(w, r, 'ok', who ? 'They left in the meantime' : 'Nobody was left to carry on'); return; }
   const scene = (): Scene => ({ w, s, run: { ...r, did: seen }, group: s.groupId ? membersOf(w, s.groupId) : [] });
   while (r.pc < code.length) {
@@ -139,14 +179,14 @@ export function advance(w: World, r: Run) {
       return;
     }
     if (op.op === 'if') {
-      const c = cond(op.step.c), known = !c?.need || r.know.includes(c.need);
-      const yes = !!c && known && is(scene(), c.test);
-      mark(op.step, known ? { note: yes ? 'Yes' : 'No' } : { gap: true, note: `Could not tell. Nobody had asked ${NEED[c!.need!]}, so it counted as no.` });
+      const c = asking(w, r.task, op.step), known = !c?.need || r.know.includes(c.need);
+      const yes = !!c && known && (c.often === undefined ? is(scene(), c.test) : chance(w, c.often));
+      mark(op.step, !c ? { note: `${UNREAD}, so it counted as no.` } : known ? { note: yes ? 'Yes' : 'No' } : { gap: true, note: `Could not tell. Nobody had asked ${NEED[c!.need!]}, so it counted as no.` });
       r.pc = yes ? r.pc + 1 : op.no;
       continue;
     }
-    const a = act(op.step.a); r.pc++;
-    if (!a) continue;
+    const a = doing(w, r.task, op.step); r.pc++;
+    if (!a) { if (op.step.text) mark(op.step, { note: `Skipped. ${UNREAD}.` }); continue; }
     r.min += a.min; who.minutes += a.min;
     const missing = (a.need ?? []).filter((n) => (n === 'pupil' ? s.adult : !r.know.includes(n)));
     if (missing.length) {
@@ -331,11 +371,11 @@ export function runLesson(w: World, g: Group, group: Student[], who: Staff): { e
     while (r.pc < code.length && !cut) {
       const op = code[r.pc]!;
       if (op.op === 'jump') { r.pc = op.to; continue; }
-      const base = { step: op.step.id, n: no.get(op.step.id)!, date: w.date, text: label(w, op.step) };
+      const base = { step: op.step.id, n: no.get(op.step.id)!, date: w.date, text: followed(w, 'lesson', op.step) };
       if (op.op === 'wait') { r.marks.push({ ...base, gap: true, note: 'Nobody can wait for days in a lesson. Skipped.' }); r.pc++; continue; }
-      if (op.op === 'if') { const c = cond(op.step.c), yes = !!c && is({ w, g, group }, c.test); r.marks.push({ ...base, note: yes ? 'Yes' : 'No' }); r.pc = yes ? r.pc + 1 : op.no; continue; }
-      const a = act(op.step.a); r.pc++;
-      if (!a) continue;
+      if (op.op === 'if') { const c = asking(w, 'lesson', op.step), yes = !!c && (c.often === undefined ? is({ w, g, group }, c.test) : chance(w, c.often)); r.marks.push({ ...base, note: !c ? `${UNREAD}, so it counted as no.` : yes ? 'Yes' : 'No' }); r.pc = yes ? r.pc + 1 : op.no; continue; }
+      const a = doing(w, 'lesson', op.step); r.pc++;
+      if (!a) { if (op.step.text) r.marks.push({ ...base, note: `Skipped. ${UNREAD}.` }); continue; }
       if (a.op === 'end') { r.marks.push(base); break; }
       if (r.min + a.min > length) { cut = op.step; r.marks.push({ ...base, gap: true, points: -6, note: `No time left. ${length - r.min} of ${a.min} minutes remained.` }); break; }
       r.min += a.min;
@@ -380,6 +420,8 @@ export const saveSop = (w0: World, t: TaskId, list: Step[]) => edit(w0, (w) => {
   sop.versions.push({ n, from: w.date, steps: list, runs: 0, ok: 0, failed: 0, passed: 0, fails: {} }); sop.use = n;
   log(w, 'team', `New steps for “${task(t).name.toLowerCase()}”`, { detail: `Version ${n}.` });
 });
-export const switchSop = (w0: World, t: TaskId, on: boolean) => edit(w0, (w) => { const s = w.sops[t]; if (s) s.on = on && !!current(s)?.steps.length; });
+/** Switching a task on for the first time uses the ready steps. */
+export const switchSop = (w0: World, t: TaskId, on: boolean) => edit(w0, (w) => { if (on && !w.sops[t]) w.sops[t] = { on: false, use: 1, versions: [{ n: 1, from: w.date, steps: basic(w, t), runs: 0, ok: 0, failed: 0, passed: 0, fails: {} }] }; const s = w.sops[t]; if (s) s.on = on && !!current(s)?.steps.length; });
 export const pickVersion = (w0: World, t: TaskId, n: number) => edit(w0, (w) => { const s = w.sops[t]; if (s?.versions.some((v) => v.n === n)) { s.use = n; log(w, 'team', `Back to version ${n} of “${task(t).name.toLowerCase()}”`); } });
+export const handIn = (w0: World, keys: string[]) => edit(w0, (w) => { w.asked = [...new Set([...(w.asked ?? []), ...keys])]; });
 export type { Role, TaskId };

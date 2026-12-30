@@ -1,5 +1,5 @@
 import type { SpaceId } from './core';
-import type { Role, TaskId } from '../data/sops';
+import type { Role, TaskId, OwnStep } from '../data/sops';
 import type { EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
@@ -124,7 +124,8 @@ export interface Staff {
   seen?: boolean; minutes: number; offUntil?: ISODate; about: string;
 }
 /** One block of an SOP. */
-export type Step = { id: number; t: 'do'; a: string } | { id: number; t: 'wait'; days: number } | { id: number; t: 'if'; c: string; yes: Step[]; no: Step[] };
+/** `text` holds the player's own words. Until the weekly review knows them, the ready-made block `a` or `c` still counts ('' when there is none). */
+export type Step = { id: number; t: 'do'; a: string; text?: string; k?: 'say' | 'do' | 'hand' } | { id: number; t: 'wait'; days: number } | { id: number; t: 'if'; c: string; text?: string; yes: Step[]; no: Step[] };
 export interface SopVersion { n: number; from: ISODate; steps: Step[]; runs: number; ok: number; failed: number; passed: number; /** How often each block was where it went wrong. */ fails: Record<number, number> }
 export interface Sop { on: boolean; use: number; versions: SopVersion[] }
 export interface Mark { step: number; n: number; date: ISODate; text: string; points?: number; note?: string; gap?: boolean }
@@ -151,7 +152,7 @@ export interface World {
   /** The player's own figures. World updates never touch these. */
   overrides: Record<string, number>;
   /** Figures and events from the weekly world update, copied in so the save works offline. */
-  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[] };
+  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[]; steps?: OwnStep[] };
   me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
   plan: { prep: number; outreach: number; family: number };
   job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };
@@ -184,6 +185,8 @@ export interface World {
   /** People who want to work for you, until you decide. */
   candidates: Staff[];
   sops: Partial<Record<TaskId, Sop>>;
+  /** The player's own steps that were already handed in for review. */
+  asked?: string[];
   /** The latest pieces of work done by your team, with every step. */
   runs: Run[];
   commitments: Commitment[];

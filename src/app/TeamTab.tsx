@@ -2,11 +2,12 @@ import { useState } from 'react';
 import type { Run, World } from '../engine/types';
 import { TASKS, type Role, type TaskId } from '../data/sops';
 import { num, onTask, openGroups, groupName } from '../engine/core';
-import { current, draft, pickVersion, saveSop, switchSop } from '../engine/sop';
+import { basic, current, pickVersion, saveSop, switchSop } from '../engine/sop';
 import { partingCost } from '../engine/office';
 import { hireBlock, hiring, letGo, lookFor, offers, payMore, roleName, trait } from '../engine/staff';
 import { daysBetween, showDate } from '../engine/dates';
 import { Figure, Icon } from './art';
+import { Review } from './Review';
 import { SopEditor } from './SopEditor';
 import { Trace } from './Trace';
 import { Money, Section, Sheet } from './ui';
@@ -26,10 +27,11 @@ export function TeamTab({ w, apply, home }: { w: World; apply: (w: World) => voi
           : block ? <p className="muted small">{block}.</p>
             : <div className="actions"><button onClick={() => setRole('assistant')}>Find an assistant</button><button onClick={() => setRole('teacher')}>Find a teacher</button></div>}
       </Section>
+      <Review w={w} apply={apply} />
       <Section title="Work and steps">
-        <ul className="list tasks">{TASKS.map((t) => { const s = w.sops[t.id], on = onTask(w, t.id), last = w.runs.filter((r) => r.task === t.id && r.state !== 'open').slice(-8), v = current(s); return (
+        <ul className="list tasks">{TASKS.map((t) => { const s = w.sops[t.id], on = onTask(w, t.id), last = w.runs.filter((r) => r.task === t.id && r.state !== 'open').slice(-8); return (
           <li key={t.id}><button className="rowbtn" onClick={() => { setOpen(t.id); scrollTo(0, 0); }}>
-            <span className="with"><i className={`bead ${on ? 'money' : 'idle'}`}><Icon name={t.icon} size={18} /></i><span>{t.name}<small>{on ? `Your ${t.role} does it` : s?.on ? `Waiting for ${t.role === 'teacher' ? 'a teacher' : 'an assistant'}` : v ? 'You do it. Steps are ready' : 'You do it'}</small></span></span>
+            <span className="with"><i className={`bead ${on ? 'money' : 'idle'}`}><Icon name={t.icon} size={18} /></i><span>{t.name}<small>{on ? `Your ${t.role} does it` : s?.on ? `Waiting for ${t.role === 'teacher' ? 'a teacher' : 'an assistant'}` : 'You do it. Steps are ready'}</small></span></span>
             <span className="last" role="img" aria-label={last.length ? `Last ${last.length}: ${last.filter((r) => r.state === 'ok').length} went well` : 'Not done yet'}>{last.map((r) => <i key={r.id} className={r.state} />)}</span></button></li>); })}</ul>
       </Section>
       {role && <Sheet title="Find someone" onClose={() => setRole(undefined)}>
@@ -51,25 +53,26 @@ export function TeamTab({ w, apply, home }: { w: World; apply: (w: World) => voi
 }
 
 function TaskPage({ w, t, apply, back }: { w: World; t: TaskId; apply: (w: World) => void; back: () => void }) {
-  const [edit, setEdit] = useState(false), [run, setRun] = useState<Run>();
-  const task = TASKS.find((x) => x.id === t)!, sop = w.sops[t], v = current(sop), runs = w.runs.filter((r) => r.task === t).slice(-12).reverse();
-  if (edit || !v) return <SopEditor w={w} t={t} start={v?.steps ?? []} example={draft(t)} back={v ? () => { setEdit(false); scrollTo(0, 0); } : back} save={(steps) => { apply(saveSop(w, t, steps)); setEdit(false); scrollTo(0, 0); }} />;
-  const nobody = !w.staff.some((s) => s.role === task.role), most = Math.max(1, ...sop!.versions.map((x) => x.runs));
+  const [edit, setEdit] = useState<number | true>(), [run, setRun] = useState<Run>();
+  const task = TASKS.find((x) => x.id === t)!, sop = w.sops[t], v = current(sop), steps = v?.steps ?? basic(w, t), runs = w.runs.filter((r) => r.task === t).slice(-12).reverse();
+  if (edit) return <SopEditor w={w} t={t} start={steps} first={edit === true ? undefined : edit} back={() => { setEdit(undefined); scrollTo(0, 0); }} save={(x) => { apply(saveSop(w, t, x)); setEdit(undefined); scrollTo(0, 0); }} />;
+  const nobody = !w.staff.some((s) => s.role === task.role), most = Math.max(1, ...(sop?.versions.map((x) => x.runs) ?? []));
   return (
     <main>
       <button className="link" onClick={back}>‹ Team</button>
       <h1>{task.name}</h1>
       <section className="panel">
-        <label className="row check"><span><b>{task.role === 'teacher' ? 'Teachers follow these steps' : 'Your assistant does this'}</b><small>{nobody ? `You have no ${task.role} yet` : sop!.on ? 'They follow your steps exactly' : 'Off: it comes to you'}</small></span><input type="checkbox" checked={sop!.on} onChange={(e) => apply(switchSop(w, t, e.target.checked))} /></label>
-        <SopEditor w={w} t={t} start={v.steps} view fails={v.fails} />
+        <label className="row check"><span><b>{task.role === 'teacher' ? 'Teachers follow these steps' : 'Your assistant does this'}</b><small>{nobody ? `You have no ${task.role} yet` : sop?.on ? 'They follow your steps exactly' : 'Off: it comes to you'}</small></span><input type="checkbox" checked={!!sop?.on} onChange={(e) => apply(switchSop(w, t, e.target.checked))} /></label>
+        <SopEditor w={w} t={t} start={steps} view fails={v?.fails} onPick={(id) => setEdit(id)} />
         <div className="actions"><button className="primary" onClick={() => { setEdit(true); scrollTo(0, 0); }}>Change the steps</button></div>
       </section>
-      <Section title="Versions">
-        <ul className="list versions">{sop!.versions.slice().reverse().map((x) => <li key={x.n}>
-          <div className="row"><span>Version {x.n}<small>{showDate(x.from, true)}, {x.runs} {x.runs === 1 ? 'time' : 'times'}</small></span>{x.n === sop!.use ? <i className="tag mine">in use</i> : <button className="link" onClick={() => apply(pickVersion(w, t, x.n))}>Use this one</button>}</div>
+      <Review w={w} apply={apply} />
+      {sop && <Section title="Versions">
+        <ul className="list versions">{sop.versions.slice().reverse().map((x) => <li key={x.n}>
+          <div className="row"><span>Version {x.n}<small>{showDate(x.from, true)}, {x.runs} {x.runs === 1 ? 'time' : 'times'}</small></span>{x.n === sop.use ? <i className="tag mine">in use</i> : <button className="link" onClick={() => apply(pickVersion(w, t, x.n))}>Use this one</button>}</div>
           <div className="split" role="img" aria-label={`${x.ok} went well, ${x.failed} went wrong, ${x.passed} passed to you`} style={{ width: `${Math.max(12, x.runs / most * 100)}%` }}><i className="ok" style={{ flexGrow: x.ok }} /><i className="boss" style={{ flexGrow: x.passed }} /><i className="failed" style={{ flexGrow: x.failed }} /></div>
           {x.runs > 0 && <small>{x.ok} went well, {x.failed} went wrong{x.passed > 0 && `, ${x.passed} came to you`}</small>}</li>)}</ul>
-      </Section>
+      </Section>}
       {runs.length > 0 && <Section title="Lately"><ul className="list">{runs.map((r) => <li key={r.id}><button className="rowbtn" onClick={() => setRun(r)}><span className="with"><i className={`dot ${r.state}`} /><span>{w.students.find((s) => s.id === r.sid)?.name ?? 'A lesson'}<small>{r.state === 'open' ? 'Still going' : r.end}</small></span></span><time>{showDate(r.on)}</time></button></li>)}</ul></Section>}
       {run && <Sheet title="What happened" onClose={() => setRun(undefined)}>
         <h2>{w.students.find((s) => s.id === run.sid)?.name ?? 'The lesson'}</h2>

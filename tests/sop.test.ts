@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { OwnStep } from '../src/data/sops';
+import { applyWorldData, parseWorldData, type Sourced, type WorldData } from '../src/engine/worldData';
 import type { Staff, Step, Student, World } from '../src/engine/types';
 import { ACTS, CONDS, TASKS, type TaskId } from '../src/data/sops';
 import { TEAM_EVENTS } from '../src/data/events5';
 import people from '../src/data/people.json';
 import { activeStudents, addToFactor, cash, openGroups, slotsIn, week } from '../src/engine/core';
 import { addCard, joinGroup, newLead, nextDay, runToNext, tick } from '../src/engine/sim';
-import { compile, current, draft, is, numbers, pickVersion, saveSop, start, switchSop } from '../src/engine/sop';
+import { all, basic, compile, current, is, numbers, plain, unread, waiting, pickVersion, runLesson, saveSop, start, switchSop } from '../src/engine/sop';
 import { applicants, assign, letGo, lookFor, offers } from '../src/engine/staff';
 import { askMove, openGroup, placesFor, recommended, suggested } from '../src/engine/places';
 import { importSave } from '../src/engine/save';
@@ -25,7 +27,7 @@ describe('the blocks', () => {
     expect(new Set(ACTS.map((a) => a.id)).size).toBe(ACTS.length); expect(new Set(CONDS.map((c) => c.id)).size).toBe(CONDS.length);
     const w = free(), s = seat(w, 900), group = [s], run = { know: [], did: [], from: w.date, eid: 1, ctx: {} };
     for (const words of [...ACTS.flatMap((a) => a.fx ?? []).flatMap(([, q]) => q ?? []), ...CONDS.map((c) => c.test)]) expect(typeof is({ w, s, group, g: w.groups[0], run }, words)).toBe('boolean');
-    for (const t of TASKS) { expect(ACTS.filter((a) => a.tasks.includes(t.id)).length, t.id).toBeGreaterThan(11); for (const a of t.draft) expect(ACTS.some((x) => x.id === a)).toBe(true); }
+    for (const t of TASKS) { expect(ACTS.filter((a) => a.tasks.includes(t.id)).length, t.id).toBeGreaterThan(11); for (const a of all(basic(w, t.id))) expect(a.t === 'wait' || (a.t === 'if' ? CONDS : ACTS).some((x) => x.id === (a.t === 'if' ? a.c : a.a) && x.tasks.includes(t.id)), t.id).toBe(true); }
   });
   it('are numbered from the top, and branches jump to the right place', () => {
     const steps: Step[] = [{ id: 7, t: 'do', a: 'e_hi' }, { id: 8, t: 'if', c: 'askprice', yes: [{ id: 9, t: 'do', a: 'e_price' }], no: [{ id: 10, t: 'do', a: 'e_goal' }] }, { id: 11, t: 'do', a: 'h_trial' }];
@@ -59,7 +61,7 @@ describe('an assistant', () => {
   });
   it('good and bad steps show up in results, through each step alone', () => {
     const rate = (steps: Step[]) => { let ok = 0; for (let i = 0; i < 150; i++) { let w = free(i); staff(w, 'assistant'); w = use(w, 'enquiry', steps); const s = newLead(w, 'x'); start(w, 'enquiry', { sid: s.id }); ok += w.runs[0]!.state === 'ok' ? 1 : 0; } return ok / 150; };
-    const good = rate(say('e_hi', 'e_goal', 'e_payer', 'e_three', 'e_time', 'e_photos', 'h_trial')), rough = rate(draft('enquiry')), poor = rate(say('e_budget', 'e_price', 'e_method', 'e_test', 'h_trial'));
+    const good = rate(say('e_hi', 'e_goal', 'e_payer', 'e_three', 'e_time', 'e_photos', 'h_trial')), rough = rate(basic(free(), 'enquiry')), poor = rate(say('e_budget', 'e_price', 'e_method', 'e_test', 'h_trial'));
     expect(good).toBeGreaterThan(0.8); expect(rough).toBeLessThan(good - 0.12); expect(poor).toBeLessThan(0.35); expect(poor).toBeLessThan(rough);
   });
   it('a failure names the step and reaches you as a card', () => {
@@ -70,7 +72,7 @@ describe('an assistant', () => {
   it('only takes work when there are steps, hours and a person', () => {
     let w = free(); const s = person(w); expect(start(w, 'enquiry', { sid: s.id })).toBe(false);
     const a = staff(w, 'assistant'); expect(start(w, 'enquiry', { sid: s.id })).toBe(false);
-    w = use(w, 'enquiry', draft('enquiry')); w.staff[0]!.minutes = 99_999; expect(start(w, 'enquiry', { sid: s.id })).toBe(false);
+    w = use(w, 'enquiry', basic(w, 'enquiry')); w.staff[0]!.minutes = 99_999; expect(start(w, 'enquiry', { sid: s.id })).toBe(false);
     w.staff[0]!.minutes = 0; expect(start(w, 'enquiry', { sid: s.id })).toBe(true); expect(a.role).toBe('assistant');
   });
   it('chases money, and splits a payment to the exact sum', () => {
@@ -81,7 +83,42 @@ describe('an assistant', () => {
   });
   it('gives you hours back', () => {
     let w = free(); for (let i = 0; i < 8; i++) seat(w, 900); const before = week(w).admin; staff(w, 'assistant');
-    for (const t of ['late', 'absent', 'progress', 'leaving'] as const) w = use(w, t, draft(t)); expect(before).toBe(3); expect(week(w).admin).toBe(2.5);
+    for (const t of ['late', 'absent', 'progress', 'leaving'] as const) w = use(w, t, basic(w, t)); expect(before).toBe(3); expect(week(w).admin).toBe(2.5);
+  });
+});
+
+describe('steps in your own words', () => {
+  const own = (o: Partial<OwnStep> & { text: string }): OwnStep & Sourced => ({ task: 'enquiry', kind: 'say', min: 1, fx: [], reason: 'Test.', source: 'AI review', label: 'guess', date: '2027-01-04', ...o });
+  const feed = (steps: (OwnStep & Sourced)[]): WorldData => { const d = JSON.parse(readFileSync('public/world/world.json', 'utf8')); return parseWorldData({ ...d, steps }); };
+  const go = (steps: Step[], known: (OwnStep & Sourced)[] = [], t: TaskId = 'enquiry') => { let w = applyWorldData(free(), feed(known)); staff(w, 'assistant'); w = use(w, t, steps); const s = person(w); start(w, t, { sid: s.id }); return { w, r: w.runs[0]! }; };
+  it('change nothing until the review has read them', () => {
+    const { w, r } = go([{ id: 1, t: 'do', a: 'e_goal', text: '“Why English, my friend?”' }, { id: 2, t: 'do', a: '', text: 'Send a poem', k: 'do' }, { id: 3, t: 'if', c: '', text: 'it rains', yes: say('h_no'), no: [] }, { id: 4, t: 'do', a: 'h_boss' }]);
+    expect(r.marks.map((m) => [m.step, m.points, m.text])).toEqual([[1, 6, '“What do you need English for?”'], [2, undefined, 'Send a poem'], [3, undefined, 'If it rains'], [4, undefined, 'Pass it to you']]);
+    expect(r.marks[1]!.note).toContain('weekly review'); expect(r.state).toBe('boss'); expect(r.know).toContain('goal');
+    expect(unread(w).map((x) => [x.kind, x.was])).toEqual([['say', 'e_goal'], ['do', ''], ['if', '']]);
+  });
+  it('come alive when the review brings their meaning, whatever the capitals and signs', () => {
+    const steps: Step[] = [{ id: 1, t: 'do', a: 'e_goal', text: 'WHY English  my friend' }, { id: 2, t: 'do', a: '', text: 'Send a poem!', k: 'do' }, { id: 3, t: 'if', c: '', text: 'it is a child', yes: say('h_boss'), no: [] }];
+    const known = [own({ text: '“Why English, my friend?”', like: 'e_goal', min: undefined, fx: undefined }), own({ text: 'Send a poem', kind: 'do', min: 4, fx: [[-9], [3, 'care']] }), own({ text: 'It is a child', kind: 'if', min: undefined, fx: undefined, test: 'pupil' })];
+    let { w, r } = go(steps, known); expect(r.marks.map((m) => m.points)).toEqual([6, -6, undefined, undefined]); expect(r.min).toBe(2 + 4 + 1); expect(r.state).toBe('boss'); expect(unread(w)).toEqual([]);
+    // the meaning stays with the player even if a later update drops it, and unused ones go
+    w = applyWorldData(w, feed([])); expect(w.feed.steps).toHaveLength(3); expect(waiting(w, 'enquiry', steps[0]!)).toBe(false);
+    expect(applyWorldData(free(), feed([])).feed.steps).toBeUndefined();
+  });
+  it('are refused when the engine could not carry them out', () => {
+    const bad: Parameters<typeof own>[0][] = [{ text: 'x', task: 'nope' as TaskId }, { text: 'x', fx: [[50]] }, { text: 'x', fx: [[2, 'moonlight']] }, { text: 'x', op: 'remind' }, { text: 'x', op: 'trial' }, { text: 'x', kind: 'hand' }, { text: 'x', like: 'l_soft', fx: undefined, min: undefined }, { text: 'x', kind: 'if' }, { text: 'x', need: ['money'] }, { text: 'x', set: ['paid'] }, { text: ' ' }, { text: 'x', task: 'lesson', kind: 'if', min: undefined, fx: undefined, test: 'adult' }];
+    for (const o of bad) expect(() => feed([own(o)]), JSON.stringify(o)).toThrow();
+    expect(() => feed([own({ text: 'Hello' }), own({ text: 'hello!' })])).toThrow(/twice/); expect(() => feed([{ ...own({ text: 'x' }), source: 'https://example.com' }])).toThrow(/AI review/);
+    expect(feed([own({ text: 'x', kind: 'hand', op: 'trial' })]).steps).toHaveLength(1);
+  });
+  it('work in a lesson too', () => {
+    let w = applyWorldData(free(), feed([own({ task: 'lesson', kind: 'do', text: 'Sing a song', min: 15, fx: [[5]] })])); const s0 = seat(w, 900), t = staff(w, 'teacher');
+    w = use(w, 'lesson', [{ id: 1, t: 'do', a: '', k: 'do', text: 'Sing a song' }, { id: 2, t: 'do', a: '', k: 'do', text: 'Draw a map' }, { id: 3, t: 'if', c: '', text: 'it is hot', yes: say('c_film'), no: [] }]);
+    runLesson(w, w.groups[0]!, [w.students.find((x) => x.id === s0.id)!], t); const m = w.runs.at(-1)!.marks; expect([m[0]!.points, m[1]!.points, m[2]!.note]).toEqual([5, undefined, expect.stringContaining('counted as no')]);
+  });
+  it('switching a task on for the first time uses the basic steps', () => {
+    for (const t of TASKS) { const w = switchSop(free(), t.id, true); expect(w.sops[t.id]!.on).toBe(true); expect(current(w.sops[t.id])!.steps).toEqual(basic(w, t.id)); expect(all(basic(w, t.id)).some((x) => x.t === 'if'), t.id).toBe(true); }
+    const ids = [...all(basic(free(), 'lesson')), ...all(basic(free(), 'lesson', 9))].map((x) => x.id); expect(new Set(ids).size).toBe(ids.length); expect(plain('“Don’t!”')).toBe('don t');
   });
 });
 

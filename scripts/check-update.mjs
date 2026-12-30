@@ -40,6 +40,8 @@ const g = outcomes(now), h = outcomes(old);
 const moved = [...new Set([...g.keys(), ...h.keys()])].filter((k) => !same(g.get(k), h.get(k)));
 if (moved.length > 5) why.push(`${moved.length} consequences changed. The most in one week is 5.`);
 for (const k of moved) if (legal.has(k.split(' / ')[0])) why.push(`${k} is about law.`);
+const steps = (d) => (d.steps ?? []).map((s) => JSON.stringify(s)), had = new Set(steps(old)), told = steps(now).filter((s) => !had.has(s));
+if (told.length > 60) why.push(`${told.length} steps are new or changed. The most in one week is 60.`);
 if (Math.abs(now.rate.uzsPerUsd / old.rate.uzsPerUsd - 1) > 0.15) why.push(`The rate moved from ${old.rate.uzsPerUsd} to ${now.rate.uzsPerUsd}. Check it.`);
 if (now.updatedOn < old.updatedOn) why.push('updatedOn went backwards.');
 if (/[\w.+-]+@[\w-]+\.\w+|\+998[\d\s-]{7,}/.test(raw)) why.push('The file holds an email address or phone number.');

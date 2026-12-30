@@ -1,9 +1,11 @@
 import type { EventDef, Fx, Rewrite } from '../data/events';
 import { EVENTS } from '../data/events';
+import { ACTS, CONDS, TASKS, opsFor, wordsFor, type OwnStep } from '../data/sops';
 import type { ISODate, Label, World } from './types';
 import { ASSUMPTIONS } from './core';
 import { validDate } from './dates';
 import { rewritten } from './effects';
+import { all, LONGEST, NEED, plain } from './sop';
 
 /** public/world/world.json: the only file the weekly update may edit. */
 export interface Sourced { source: string; date: ISODate; label: Label }
@@ -15,6 +17,8 @@ export interface WorldData {
   events: (EventDef & Sourced)[];
   /** New consequences for choices in built-in events. Written by the weekly review. */
   rewrites?: (Rewrite & Sourced & { reason: string })[];
+  /** What the steps written by the player do. Matched by their text. */
+  steps?: (OwnStep & Sourced)[];
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
@@ -106,6 +110,31 @@ function checkStory(e: EventDef, ids: Set<string>) {
   need(e.choices.some((c) => !c.lock && c.ok && !c.ok.fx.some((f) => f.op === 'cash' && f.amount < 0)), `${at} needs one choice that is free and always open`);
 }
 
+function checkStep(s: OwnStep & Sourced) {
+  text(s.text, 'a step', LONGEST);
+  const at = `step "${s.text}"`, isIf = s.kind === 'if';
+  need(TASKS.some((t) => t.id === s.task), `${at} has an unknown task`);
+  need(['say', 'do', 'hand', 'if'].includes(s.kind), `${at} has an unknown kind`);
+  need(s.source === AI, `${at} must have the source ${AI}`); sourced(s, at, true); text(s.reason, `${at} reason`, 200);
+  const words = (q: unknown) => { const ok = wordsFor(s.task, isIf ? 'if' : 'step'); need(typeof q === 'string' && q && q.split(' ').every((x) => ok.has(x.replace(/^!/, ''))), `${at} tests something the engine cannot read: ${q}`); };
+  const own = [s.min, s.fx, s.set, s.need, s.op, s.test, s.often].some((x) => x !== undefined);
+  if (s.like !== undefined) { need(!own, `${at}: "like" already says everything, so leave the other fields out`); need((isIf ? CONDS : ACTS).some((x) => x.id === s.like && x.tasks.includes(s.task)), `${at}: this task has no block called ${s.like}`); return; }
+  if (s.need !== undefined) need(Array.isArray(s.need) && s.need.length >= 1 && s.need.length <= (isIf ? 1 : 3) && s.need.every((x) => x in NEED && !(isIf && x === 'pupil')), `${at} needs something unknown`);
+  if (isIf) {
+    need([s.min, s.fx, s.set, s.op].every((x) => x === undefined), `${at}: an If only uses test, need and often`);
+    need((s.test === undefined) !== (s.often === undefined), `${at}: an If needs either test or often`);
+    if (s.often !== undefined) { within(s.often, 0.02, 0.98, `${at} often`); need(s.need === undefined, `${at}: often does not go with need`); } else words(s.test);
+    return;
+  }
+  need(s.test === undefined && s.often === undefined, `${at}: only an If uses test and often`);
+  whole(s.min, 0, 60, `${at} minutes`);
+  need(Array.isArray(s.fx) && s.fx.length <= 5, `${at} needs a list of up to 5 effects`);
+  for (const f of s.fx!) { need(Array.isArray(f) && f.length >= 1 && f.length <= 2, `${at} effects`); whole(f[0], -20, 10, `${at} effect`); if (f[1] !== undefined) words(f[1]); }
+  need(s.set === undefined || (Array.isArray(s.set) && s.set.length <= 5 && s.set.every((x) => ACTS.some((a) => a.tasks.includes(s.task) && a.set?.includes(x)))), `${at} finds out something unknown`);
+  need(s.op === undefined || opsFor(s.task).has(s.op), `${at}: this task has no action called ${s.op}`);
+  need((s.kind === 'hand') === (s.op !== undefined && ACTS.some((a) => a.kind === 'hand' && a.tasks.includes(s.task) && a.op === s.op)), `${at}: an action that finishes the work must have the kind hand, and hand needs such an action`);
+}
+
 /** Check everything before the app or a test uses it. Throws a readable error on the first problem. */
 export function parseWorldData(raw: unknown): WorldData {
   const d = raw as WorldData;
@@ -137,6 +166,9 @@ export function parseWorldData(raw: unknown): WorldData {
     sourced(r, at, true); text(r.reason, `${at} reason`, 300);
     checkStory(rewritten(def!, [r]), ids);
   }
+  need(d.steps === undefined || Array.isArray(d.steps), 'steps must be a list');
+  const own = new Set<string>();
+  for (const s of d.steps ?? []) { checkStep(s); const k = `${s.task}:${s.kind === 'if'}:${plain(s.text)}`; need(plain(s.text) && !own.has(k), `step "${s.text}" is empty or appears twice`); own.add(k); }
   for (const c of d.changelog) { sourced(c, `changelog "${c.title}"`, true); text(c.title, 'changelog title', 90); text(c.body, 'changelog body', 500); text(c.effect, 'changelog effect', 200); }
   return d;
 }
@@ -156,5 +188,9 @@ export function applyWorldData(w: World, d: WorldData): World {
   }
   const fresh = new Set(d.events.map((e) => e.id));
   const kept = w.feed.events.filter((e) => used.has(e.id) && !fresh.has(e.id)).map((e) => ({ ...e, followUp: true }));
-  return { ...w, feed: { updatedOn: d.updatedOn, values: Object.fromEntries(d.assumptions.map((a) => [a.id, a.value])), events: structuredClone([...d.events, ...kept]), rewrites: structuredClone(d.rewrites ?? []) } };
+  // a step the player still has keeps working, even if it was dropped upstream
+  const same = (a: OwnStep, b: OwnStep) => a.task === b.task && (a.kind === 'if') === (b.kind === 'if') && plain(a.text) === plain(b.text);
+  const mine = new Set(Object.entries(w.sops).flatMap(([t, s]) => s!.versions.flatMap((v) => all(v.steps).flatMap((x) => (x.t !== 'wait' && x.text ? `${t}:${plain(x.text)}` : [])))));
+  const steps = [...(d.steps ?? []), ...(w.feed.steps ?? []).filter((x) => mine.has(`${x.task}:${plain(x.text)}`) && !d.steps?.some((y) => same(x, y)))];
+  return { ...w, feed: { updatedOn: d.updatedOn, values: Object.fromEntries(d.assumptions.map((a) => [a.id, a.value])), events: structuredClone([...d.events, ...kept]), rewrites: structuredClone(d.rewrites ?? []), ...(steps.length && { steps: structuredClone(steps) }) } };
 }
