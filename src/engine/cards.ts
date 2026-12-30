@@ -2,7 +2,7 @@ import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Result, Student, World } from './types';
 import {
   canTakeGroup, groupName, clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
-  SPACES, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
+  SPACES, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance,
 } from './core';
 import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
@@ -132,7 +132,7 @@ const H: Record<string, Handler> = {
       const s = subjectOf(w, c)!;
       if (id === 'wait') return { title: 'On the waiting list', text: `${s.name} will wait for now. Each week some people give up.`, causes: [] };
       const p = placesFor(w, s).find((x) => x.id === id)!, part = p.part, place = p.place;
-      const odds = placeOdds(w, s, part, place);
+      const odds = placeOdds(w, s, part, place, p.at);
       let causes: Cause[] = [];
       if (odds) {
         const r = roll(w, 0.78, odds);
@@ -146,8 +146,8 @@ const H: Record<string, Handler> = {
       const gid = openPlace(w, id)!;
       joinGroup(w, s, gid, causes);
       const n = membersOf(w, gid).length;
-      const income = membersOf(w, gid).reduce((t, x) => t + x.price, 0), room = roomCostPerMonth(w);
-      const text = place === 'room' && w.business.space !== 'own'
+      const income = membersOf(w, gid).reduce((t, x) => t + x.price, 0), at = w.groups.find((g) => g.id === gid)!.at, room = roomCostAt(w, at);
+      const text = place === 'room' && siteOf(w, at).space !== 'own'
         ? `${n} in the group now. It brings in ${money(income)} a month and the room costs about ${money(room)}.`
         : `${n} in the group now, with no extra cost for the room.`;
       return { title: `${s.name} starts`, text, causes, tone: 'good' };
@@ -361,12 +361,12 @@ const H: Record<string, Handler> = {
       choices: [
         { id: 'cowork', label: 'Book coworking rooms', hint: `Costs ${money(roomCostPerMonth(w, 'cowork'))} a month for each group` },
         { id: 'online', label: 'Teach online until September', hint: 'Not everyone likes it' },
-        { id: 'cafe', label: 'Meet at a café', hint: `Costs ${money(roomCostPerMonth(w, 'cafe'))} a month for each group`, locked: openGroups(w).some((g) => g.place === 'room' && membersOf(w, g.id).length > 3) ? 'A group is too big for a café table' : undefined },
+        { id: 'cafe', label: 'Meet at a café', hint: `Costs ${money(roomCostPerMonth(w, 'cafe'))} a month for each group`, locked: openGroups(w).some((g) => g.place === 'room' && !g.at && membersOf(w, g.id).length > 3) ? 'A group is too big for a café table' : undefined },
       ],
     }),
     resolve(w, _c, id) {
       w.business.space = id === 'cafe' ? 'cafe' : 'cowork';
-      if (id === 'online') for (const g of openGroups(w)) if (g.place === 'room') { g.place = 'online'; for (const s of membersOf(w, g.id)) addToFactor(s, 'Lessons moved online', s.onlineOk ? 0 : -6); }
+      if (id === 'online') for (const g of openGroups(w)) if (g.place === 'room' && !g.at) { g.place = 'online'; for (const s of membersOf(w, g.id)) addToFactor(s, 'Lessons moved online', s.onlineOk ? 0 : -6); }
       return { title: 'Sorted', text: id === 'online' ? 'You send the link. Two people cannot find the button.' : 'New address, same lessons. You send everyone a pin on the map.', causes: [] };
     },
   },
@@ -631,10 +631,10 @@ export const meetContact = (w0: World, cid: number) => act(w0, (w) => {
 });
 export { meetingBlock };
 
-export const moveGroup = (w0: World, gid: number, place: 'room' | 'online') => act(w0, (w) => {
+export const moveGroup = (w0: World, gid: number, place: 'room' | 'online', at?: number) => act(w0, (w) => {
   const g = w.groups.find((x) => x.id === gid);
-  if (!g || g.closedOn || g.place === place) return;
-  setGroupPlace(w, g, place);
+  if (!g || g.closedOn || (g.place === place && g.at === at)) return;
+  setGroupPlace(w, g, place, 'You', at);
 });
 export const closeGroup = (w0: World, gid: number) => act(w0, (w) => {
   for (const s of membersOf(w, gid)) {

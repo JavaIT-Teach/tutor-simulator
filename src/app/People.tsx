@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
-import { districtName, activeStudents, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
+import { districtName, activeStudents, allSites, roomWord, siteOf, sitesOf, spotTaken, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
 import { teacherParts } from '../engine/team';
@@ -42,7 +42,7 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         const m = membersOf(w, x.id), sum = groupMoney(w, x), left = sum.left;
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
-            <p className="muted small">{cap(x.part)}, {x.place === 'room' ? 'in a room' : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'No teacher'}` : ''} · <b className={left < 0 ? 'bad' : 'good'}>{left > 0 && '+'}<Money n={left} /></b> a month</p>
+            <p className="muted small">{cap(x.part)}, {x.place === 'room' ? roomWord(w, x.at).replace('In', 'in') : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'No teacher'}` : ''} · <b className={left < 0 ? 'bad' : 'good'}>{left > 0 && '+'}<Money n={left} /></b> a month</p>
             {left < 0 && <button className="link warnline" onClick={() => setGid(x.id)}><Icon name="warn" size={16} />Has {sum.count}, needs {sum.need}</button>}
             <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelOf(q)}</small></button>)}</div>
           </Section>
@@ -102,11 +102,12 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         <dl className="stats"><div><dt>They pay</dt><dd><Money n={money1!.fees} /></dd></div><div><dt>Room{money1!.pay > 0 && ' and teacher'}</dt><dd><Money n={money1!.room + money1!.pay} /></dd></div><div><dt>Left for you</dt><dd className={money1!.left < 0 ? 'bad' : 'good'}><Money n={money1!.left} /></dd></div></dl>
         {money1!.left < 0 && !ask && <div className="fixes"><h3>What would help</h3>
           {mergeTargets(w, g).map((x) => <button key={x.to.id} disabled={mergeLocked(w, g)} onClick={() => { close(); report(mergeInto(w, g.id, x.to.id)); }}><b>Join it with {name(x.to)}</b><small>{mergeLocked(w, g) ? 'You asked them not long ago. Wait two weeks' : <>You ask {x.n === 1 ? 'one person' : `${x.n} people`}{x.saves > 0 && <>, and save <Money n={x.saves} /> a month</>}{x.worry.length > 0 && `. For them: ${x.worry.join(', ')}`}</>}</small></button>)}
-          {g.place === 'room' && w.business.space !== 'own' && <button onClick={() => { apply(moveGroup(w, g.id, 'online')); close(); }}><b>Teach it online</b><small>Saves <Money n={money1!.room} /> a month. Those who want a room will be unhappy</small></button>}
-          <p className="muted small">Or fill it: it needs {Math.max(1, money1!.need - money1!.count)} more {money1!.need - money1!.count === 1 ? 'student' : 'students'} to stop losing money{money1!.need > groupMax(w, g.place) ? ', which is more than fit in' : ''}.</p></div>}
+          {g.place === 'room' && siteOf(w, g.at).space !== 'own' && <button onClick={() => { apply(moveGroup(w, g.id, 'online')); close(); }}><b>Teach it online</b><small>Saves <Money n={money1!.room} /> a month. Those who want a room will be unhappy</small></button>}
+          <p className="muted small">Or fill it: it needs {Math.max(1, money1!.need - money1!.count)} more {money1!.need - money1!.count === 1 ? 'student' : 'students'} to stop losing money{money1!.need > groupMax(w, g.place, g.at) ? ', which is more than fit in' : ''}.</p></div>}
         {membersOf(w, g.id).length > 0 && !ask && <><h3>Move someone</h3><div className="faces">{membersOf(w, g.id).map((q) => { const best = recommended(placesFor(w, q)), better = q.status === 'active' && best && best.fit > 40 && misfit(q); return <button key={q.id} disabled={q.status !== 'active'} onClick={() => { setGid(undefined); setSid(q.id); setAsk(q.movedAsk && daysBetween(q.movedAsk, w.date) < 14 ? undefined : 'move'); }}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} size={56} /><span>{q.name}</span><small>{levelName(q.level)}{better && <b className="tag mine">better fit</b>}</small></button>; })}</div></>}
         {!ask && <div className="actions">
-          <button onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : 'Move it into a room'}</button>
+          <button onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : sitesOf(w).length ? `Move it to ${districtName(w.business.base)}` : 'Move it into a room'}</button>
+          {sitesOf(w).length > 0 && allSites(w).filter((at) => (g.place === 'room' ? at !== g.at : !!at)).map((at) => { const no = membersOf(w, g.id).length > groupMax(w, 'room', at) || spotTaken(w, { ...g, slot: g.slot ?? 0 }, undefined, 'room', at) === 'room'; return <button key={at ?? 0} disabled={no} onClick={() => { apply(moveGroup(w, g.id, 'room', at)); close(); }}>Move it to {districtName(siteOf(w, at).base)}{no && ', no room then'}</button>; })}
           {(teachers(w).length > 0 || g.teacher) && <button onClick={() => setAsk('teacher')}>Change the teacher</button>}
           <button disabled={busy} onClick={() => setAsk('raise')}>Raise everyone’s price</button>
           <button className="quiet" onClick={() => setAsk('close')}>Close this group</button>

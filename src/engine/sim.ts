@@ -4,7 +4,7 @@ import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, W
 import {
   clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
-  spaceNow, steps, totals, waiting, week, working,
+  farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working,
 } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent } from './effects';
@@ -121,7 +121,7 @@ export function lessonParts(w: World, groupId: number): Cause[] {
   ];
   if (spread) parts.push({ label: 'Mixed levels in one group', points: -6 * spread });
   if (members.length > 6) parts.push({ label: 'A crowded group', points: -3 * (members.length - 6) });
-  if (group?.place === 'room' && spaceNow(w).points) parts.push({ label: spaceNow(w).why, points: spaceNow(w).points });
+  if (group?.place === 'room' && spaceNow(w, group.at).points) parts.push({ label: spaceNow(w, group.at).why, points: spaceNow(w, group.at).points });
   if (group) parts.push(...kitParts(w, group.place));
   if (group?.place === 'online') parts.push({ label: 'Lessons are online', points: -4 });
   return parts;
@@ -142,14 +142,14 @@ function teach(w: World) {
     const who = g.teacher ? w.staff.find((x) => x.id === g.teacher) : undefined;
     if (g.teacher && (!who || (who.offUntil && who.offUntil >= w.date))) { for (const s of members) addToFactor(s, who ? 'Cancelled lessons' : 'Nobody to teach them', who ? -1.5 : -3); continue; }
     if (!who && isOff(w)) { for (const s of members) addToFactor(s, 'Cancelled lessons', -1.5); continue; }
-    if (g.place === 'room') g.roomOwed += roomCostPerLesson(w);
+    if (g.place === 'room') { const x = siteOf(w, g.at); g.roomOwed += roomCostPerLesson(w, x.space, x.base); }
     const common = lessonParts(w, g.id), theirs = who && teacherParts(who);
     const noise = (rand(w) - 0.5) * 12;
     g.lessons++;
     g.lastQuality = clamp(60 + noise + [...common, ...(theirs ?? [])].reduce((s, p) => s + p.points!, 0));
     if (who) { who.owed += who.wage; who.minutes += w.setup.lessonMinutes; who.skill = clamp(who.skill + 0.03, 0, 90); } else w.me.skill = clamp(w.me.skill + 0.01, 0, 92);
     for (const s of members) {
-      const far = g.place === 'room' ? Math.max(0, steps(s.district, w.business.base) - 1) : 0;
+      const far = g.place === 'room' ? farFrom(w, s, g.at) : 0;
       const came = chance(w, clamp((num(w, 'attend.base') - busy(w, s)) / 100 - far * 0.015 + (s.satisfaction - 65) * 0.002, 0.3, 0.99));
       if (!came) { s.missed++; s.streak = (s.streak ?? 0) + 1; if (s.streak === 2) missed(w, s); continue; }
       s.attended++; s.streak = 0;
@@ -215,9 +215,12 @@ function enquiry(w: World, source: string, trust: number, causes: Cause[], o: Pa
 
 /** Happy people talk, but many of them know the same people, so each one adds a little less. */
 const talkers = (w: World) => { const n = activeStudents(w).filter((s) => s.satisfaction >= 70).length, k = num(w, 'demand.circle'); return k * (1 - Math.exp(-n / k)); };
+/** Other places people can see working: at least one group meets there. */
+const livelySites = (w: World) => sitesOf(w).filter((x) => openGroups(w).some((g) => g.place === 'room' && g.at === x.id));
 export function enquiryRate(w: World): { rate: number; parts: { label: string; add: number }[] } {
   const parts = [
     { label: 'People asking around', add: num(w, 'demand.base') },
+    { label: 'People near your other places', add: livelySites(w).reduce((s, x) => s + pull(w, x.base), 0) / pull(w, w.business.base) * num(w, 'demand.base') * num(w, 'demand.otherPlace') / 100 },
     { label: 'Your outreach hours', add: canAdvertise(w) ? w.plan.outreach * num(w, 'demand.perOutreachHour') : 0 },
     { label: 'Happy students talking', add: talkers(w) * num(w, 'demand.perHappyStudent') * (1 + Math.min(1, w.business.thanks / num(w, 'price.market') * 3)) },
     { label: 'Results people talk about', add: Math.min(0.06, Math.max(0, record(w).met - (record(w).all - record(w).met) * 0.7) * num(w, 'demand.perResult')) },
@@ -266,6 +269,7 @@ function monthlyMoney(w: World) {
   const living = livingCharge(Math.round(w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1)), dayOf(w.date));
   if (living) post(w, 'living', -living, 'Living costs');
   if (w.business.lease && dayOf(w.date) === 1) post(w, 'room', -w.business.lease.monthly, 'Rent for your room');
+  if (dayOf(w.date) === 1) for (const x of sitesOf(w)) if (x.lease) post(w, 'room', -x.lease.monthly, `Rent, ${districtName(x.base)}`);
   const prev = prevMonthStart(w.date), prevEnd = addDays(w.date.slice(0, 8) + '01', -1);
   if (onDay(w, num(w, 'job.payDay'))) {
     const pay = salaryFor(w, prev);
@@ -373,14 +377,14 @@ export function tick(w: World) {
   if (!w.inbox.length) contacts(w);
   if (openGroups(w).some((g) => g.place === 'room' && g.lessons === 6) && !w.contacts.some((c) => c.kind === 'landlord')) meet(w, 'landlord', 0);
   if (dayOf(w.date) === 1) monthReview(w);
-  if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room')) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
+  if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room' && !g.at)) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
   campaignDay(w);
   if (chance(w, Math.min(0.6, enquiryRate(w).rate))) {
     const { parts } = enquiryRate(w);
     let r = rand(w) * parts.reduce((s, p) => s + p.add, 0);
     const from = parts.find((p) => (r -= p.add) < 0) ?? parts[0]!;
     const friend = from.label === 'Happy students talking' ? pick(w, activeStudents(w).filter((s) => s.satisfaction >= 70)) : undefined;
-    enquiry(w, from.label, from.label === 'Happy students talking' ? 14 : from.label === 'Your channel' ? 7 : from.label.startsWith('The ') ? 12 : 0, [{ label: from.label }], friend ? { district: friend.district } : {});
+    enquiry(w, from.label, from.label === 'Happy students talking' ? 14 : from.label === 'Your channel' ? 7 : from.label.startsWith('The ') ? 12 : 0, [{ label: from.label }], friend ? { district: friend.district } : from.label === 'People near your other places' ? { district: drawDistrict(w, pick(w, livelySites(w)).base) } : {});
   }
   if (!w.inbox.length && (daysIn(w) === 2 || chance(w, num(w, 'events.perMonth') / 30))) {
     const c = drawEvent(w);
@@ -425,6 +429,7 @@ export function upcoming(w: World, days = 45): Upcoming[] {
   for (const c of w.commitments) add(c.until, `${c.label} ends`, 'life');
   if (w.me.offUntil) add(addDays(w.me.offUntil, 1), 'Back to work', 'life');
   if (w.business.lease) add(w.business.lease.until, 'You can leave your room freely', 'key');
+  for (const x of sitesOf(w)) if (x.lease) add(x.lease.until, `You can leave ${districtName(x.base)} freely`, 'key');
   if (w.business.roomDiscount) add(w.business.roomDiscount.until, 'Room discount ends', 'cost');
   for (const s of w.students) if (s.status === 'active') add(s.nextFeeOn, `${s.name} pays ${money(s.price)}`, 'money');
   for (const s of w.scheduled) if (s.def === 'trial') add(s.on, `Trial lesson: ${w.students.find((x) => x.id === s.ctx.sid)?.name ?? ''}`, 'key');
@@ -437,6 +442,7 @@ export function upcoming(w: World, days = 45): Upcoming[] {
     if (day === 1 && w.staff.length) add(d, 'Pay your team', 'cost');
     if (day === DEBT_DAY && w.debts.length) add(d, `Debts ${money(w.debts.reduce((n, x) => n + Math.min(x.left, x.monthly), 0))}`, 'cost');
     if (day === 1 && w.business.lease) add(d, `Rent for your room ${money(w.business.lease.monthly)}`, 'cost');
+    if (day === 1) for (const x of sitesOf(w)) if (x.lease) add(d, `Rent, ${districtName(x.base)} ${money(x.lease.monthly)}`, 'cost');
     if (living) add(d, `Living costs ${money(living)}`, 'cost');
     if (day === Math.min(num(w, 'job.payDay'), last)) { const p = salaryFor(w, prevMonthStart(d)); if (p) add(d, `Salary ${money(p)}`, 'money'); }
     if (isRegistered(w) && day === Math.min(num(w, 'tax.dueDay'), last)) add(d, 'Taxes due', 'cost');

@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { addDays } from '../src/engine/dates';
-import { DISTRICTS, activeStudents, canTeach, cash, freeSpot, isRegistered, openGroups, rand } from '../src/engine/core';
+import { DISTRICTS, activeStudents, canTeach, cash, freeSpot, isRegistered, openGroups, rand, daysIn, sitesOf } from '../src/engine/core';
 import { CHANNELS, campaignBlock } from '../src/engine/market';
 import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, raiseGroup, register, setLeave, setPlan, viewCard } from '../src/engine/cards';
 import { EVENTS } from '../src/data/events';
@@ -8,6 +8,7 @@ import { askMove, openGroup, placesFor, starters } from '../src/engine/places';
 import { assign, hireBlock, letGo, lookFor, offers, payMore } from '../src/engine/staff';
 import { KINDS, aheadBlock, bankBlock, buyKit, findMoney, payOff, sendNotice, setAgreement, setFiles, setPaper, setReceipts } from '../src/engine/office';
 import type { Setup, World } from '../src/engine/types';
+import { closeSite, openSite, siteBlock } from '../src/engine/sites';
 import { newWorld, runToNext } from '../src/engine/sim';
 export const SETUP: Setup = {
   name: '', startDate: '2027-01-01', yearsTeaching: 3, monthlyExpenses: 5_000_001, savings: 8_000_000, hasJob: true, salary: 6_000_000, jobHours: 40,
@@ -33,6 +34,7 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       if (rand(r) < 0.05) w = setPlan(w, { prep: Math.floor(rand(r) * 15), outreach: Math.floor(rand(r) * 15), family: Math.floor(rand(r) * 15) });
       if (rand(r) < 0.06) { const ch = CHANNELS[Math.floor(rand(r) * CHANNELS.length)]!, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id, b = ch.tiers[Math.floor(rand(r) * 3)]!; if (!campaignBlock(w, ch, d, b)) w = launch(w, ch.id, d, b); }
       if (rand(r) < 0.02) { const sp = SPACES[Math.floor(rand(r) * 4)]!.id, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id; if (!placeBlock(w, sp, d)) w = movePlace(w, sp, d); }
+      if (daysIn(w) % 23 === 0 && !siteBlock(w, 'cowork', DISTRICTS[daysIn(w) % 12]!.id)) { const sp = (['own', 'cowork', 'cafe'] as const)[daysIn(w) % 3]!, d = DISTRICTS[daysIn(w) % 12]!.id; if (sitesOf(w).length > 2) w = closeSite(w, sitesOf(w)[0]!.id); else w = openSite(w, sp, d).world; }
       if (rand(r) < 0.03) w = setThanks(w, [0, 70_000, 150_000][Math.floor(rand(r) * 3)]!);
       // papers, things, debts
       if (rand(r) < 0.02) w = [() => buyKit(w, KINDS[Math.floor(rand(r) * KINDS.length)]!.id, ['used', 'plain', 'good'][Math.floor(rand(r) * 3)]!), () => setPaper(w, Math.floor(rand(r) * 3) as 0), () => setReceipts(w), () => sendNotice(w), () => setAgreement(w, (['none', 'short', 'strict'] as const)[Math.floor(rand(r) * 3)]!), () => setFiles(w, rand(r) < 0.5 ? 'me' : 'accountant'), () => (bankBlock(w) ? w : findMoney(w, 'bank').world), () => (aheadBlock(w) ? w : findMoney(w, 'ahead').world), () => (w.debts[0] ? payOff(w, w.debts[0].id) : w)][Math.floor(rand(r) * 9)]!();
@@ -75,6 +77,8 @@ export function longCareers(shard: number) {
       for (const v of Object.values(x.standing)) if (!(v >= 0 && v <= 100)) throw new Error('standing out of range');
       for (const r of x.rivals) if (!(r.price > 0) || !(r.strength >= 0 && r.strength <= 100)) throw new Error('broken rival');
       if (!!x.business.lease !== (x.business.space === 'own')) throw new Error('lease without a room');
+      for (const p of sitesOf(x)) if (!!p.lease !== (p.space === 'own') || p.base === x.business.base) throw new Error('broken place');
+      for (const g of openGroups(x)) if (g.at && (g.place !== 'room' || !sitesOf(x).some((p) => p.id === g.at))) throw new Error('a group in a place that is closed');
       for (const m of x.staff) if (!(m.mood >= 0 && m.mood <= 100) || !Number.isInteger(m.owed) || !Number.isInteger(m.wage)) throw new Error('broken staff');
       for (const g of openGroups(x)) if (g.teacher && g.teacher !== -1 && !x.staff.some((m) => m.id === g.teacher)) throw new Error('a group with a teacher who is gone');
       for (const d of x.debts) if (!(d.left > 0) || !Number.isInteger(d.left) || !Number.isInteger(d.monthly)) throw new Error('broken debt');

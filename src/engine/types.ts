@@ -118,11 +118,16 @@ export interface Student {
   source: string; factors: Record<string, number>; attended: number; missed: number;
 }
 
+export interface Lease { monthly: number; deposit: number; until: ISODate }
+/** Another place where you teach, next to the first one. */
+export interface Site { id: number; base: string; space: SpaceId; lease?: Lease; openedOn: ISODate }
 export interface Group {
   id: number; pattern: Pattern; part: Part; place: 'room' | 'online';
   openedOn: ISODate; closedOn?: ISODate; roomOwed: number; lessons: number; lastQuality?: number;
   /** First, second or third lesson in that part of the day. Missing means first. */
   slot?: number;
+  /** Which other place its room is in. Missing means your first place. */
+  at?: number;
   /** When it last changed between a room and online. */
   movedOn?: ISODate;
   /** Who teaches it: a member of staff, -1 for nobody, or nothing for you. */
@@ -173,7 +178,7 @@ export interface World {
     registeredOn?: ISODate; registerDoneOn?: ISODate;
     /** Where your room lessons happen. */
     base: string; space: SpaceId;
-    lease?: { monthly: number; deposit: number; until: ISODate };
+    lease?: Lease;
     /** Money off for a student who brings a friend. */
     thanks: number;
     roomDiscount?: { share: number; until: ISODate };
@@ -185,6 +190,7 @@ export interface World {
   sold: number;
   students: Student[];
   groups: Group[];
+  sites?: Site[];
   contacts: Contact[];
   talks: Talk[];
   /** Set when your employer agrees in writing to private teaching. */

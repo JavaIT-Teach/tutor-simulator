@@ -3,7 +3,7 @@ import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import { paperCost } from './office';
-import type { Assumption, Cause, Dept, Group, ISODate, Job, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, World } from './types';
+import type { Assumption, Cause, Dept, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
@@ -140,16 +140,16 @@ export const groupName = (w: World, g: Pick<Group, 'pattern' | 'part' | 'slot'>)
 
 export interface Spot { pattern: Pattern; part: Part; slot: number }
 /** What stops this teacher (you, if none is named) from teaching here at this time. One room holds one group at a time. */
-export function spotTaken(w: World, spot: Spot, teacher?: number, place?: 'room' | 'online'): 'job' | 'teacher' | 'room' | undefined {
+export function spotTaken(w: World, spot: Spot, teacher?: number, place?: 'room' | 'online', at?: number): 'job' | 'teacher' | 'room' | undefined {
   if (!teacher && partBusy(w, spot.part)) return 'job';
   const then = openGroups(w).filter((g) => g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot);
   if (then.some((g) => g.teacher === teacher)) return 'teacher';
-  const oneRoom = place === 'room' && (w.business.space === 'own' || w.business.space === 'classroom');
-  return oneRoom && then.some((g) => g.place === 'room') ? 'room' : undefined;
+  const { space } = siteOf(w, at), oneRoom = place === 'room' && (space === 'own' || space === 'classroom');
+  return oneRoom && then.some((g) => g.place === 'room' && g.at === at) ? 'room' : undefined;
 }
 /** The first free time in one part of the day. */
-export function freeSpot(w: World, part: Part, teacher?: number, place?: 'room' | 'online'): Spot | undefined {
-  for (let slot = 0; slot < slotsIn(w); slot++) for (const pattern of ['A', 'B'] as Pattern[]) if (!spotTaken(w, { pattern, part, slot }, teacher, place)) return { pattern, part, slot };
+export function freeSpot(w: World, part: Part, teacher?: number, place?: 'room' | 'online', at?: number): Spot | undefined {
+  for (let slot = 0; slot < slotsIn(w); slot++) for (const pattern of ['A', 'B'] as Pattern[]) if (!spotTaken(w, { pattern, part, slot }, teacher, place, at)) return { pattern, part, slot };
   return undefined;
 }
 /** Could this person take this group as well? */
@@ -162,10 +162,19 @@ export const myGroups = (w: World) => openGroups(w).filter((g) => !g.teacher);
 export const lessonsAMonth = (w: World) => w.setup.lessonsPerWeek * 52 / 12;
 
 export const dist = (w: Pick<World, 'overrides' | 'feed'>, id: string, key: DistrictKey) => num(w, `dist.${id}.${key}`);
-export const spaceNow = (w: World) => SPACES.find((s) => s.id === w.business.space)!;
+export const sitesOf = (w: World) => w.sites ?? [];
+/** Your first place, or the other one with this number. */
+export const siteOf = (w: World, at?: number): { base: string; space: SpaceId; lease?: Lease } => (at ? sitesOf(w).find((x) => x.id === at) : undefined) ?? w.business;
+/** Every place you teach. Undefined is the first one. */
+export const allSites = (w: World): (number | undefined)[] => [undefined, ...sitesOf(w).map((x) => x.id)];
+/** Steps between somebody's home and a place. Next door does not count. */
+export const farFrom = (w: World, s: Student, at?: number) => Math.max(0, steps(s.district, siteOf(w, at).base) - 1);
+/** "In a room", or the name of the district when you have several places. */
+export const roomWord = (w: World, at?: number) => (sitesOf(w).length ? `In ${districtName(siteOf(w, at).base)}` : 'In a room');
+export const spaceNow = (w: World, at?: number) => SPACES.find((s) => s.id === siteOf(w, at).space)!;
 export const ownRent = (w: World, district: string) => Math.round(num(w, 'space.ownMonth') * dist(w, district, 'rent') / 10_000) * 10_000;
 /** Most students one group can hold. */
-export const groupMax = (w: World, place: 'room' | 'online') => Math.min(num(w, 'group.max'), place === 'room' ? spaceNow(w).max : 99);
+export const groupMax = (w: World, place: 'room' | 'online', at?: number) => Math.min(num(w, 'group.max'), place === 'room' ? spaceNow(w, at).max : 99);
 
 /** Cost of one lesson where you teach now. Your own room costs nothing extra per lesson. */
 export function roomCostPerLesson(w: World, space: SpaceId = w.business.space, district = w.business.base): number {
@@ -180,6 +189,9 @@ export function roomCostPerLesson(w: World, space: SpaceId = w.business.space, d
   return Math.round((minutes / 60) * num(w, 'room.hourly') * rent * (1 - off));
 }
 export const roomCostPerMonth = (w: World, space?: SpaceId, district?: string) => Math.round(roomCostPerLesson(w, space, district) * w.setup.lessonsPerWeek * 52 / 12);
+
+/** The same for one of your places. */
+export const roomCostAt = (w: World, at?: number) => { const x = siteOf(w, at); return roomCostPerMonth(w, x.space, x.base); };
 
 // ---- the week ----
 export function lessonHours(w: World): number {
@@ -217,7 +229,7 @@ export function nextWeekday(d: ISODate, wd: number): ISODate {
 const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
 export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
-  const room = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w) + (w.business.lease?.monthly ?? 0);
+  const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
   const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
   const wages = w.staff.reduce((s, x) => s + (x.role === 'assistant' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);

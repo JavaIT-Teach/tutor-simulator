@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
-import { DISTRICTS, SPACES, activeStudents, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
+import { DISTRICTS, SPACES, activeStudents, allSites, siteOf, sitesOf, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
 import { CHANNELS, campaignBlock, channel, sayLift, expectedLeads, moveCost, placeBlock, pull, running, standing } from '../engine/market';
+import { closeSite, hereAlready, openSite, siteAdvice, siteBlock, siteCost, siteMoney, siteNeeds } from '../engine/sites';
 import { gotText, shareable } from '../engine/results';
 import { adAdvice } from '../engine/advice';
 import { Verdict } from './Advice';
@@ -14,9 +15,9 @@ import { Money, Section, Sheet } from './ui';
 type Lens = 'name' | 'pay' | 'rent' | 'rivals' | 'demand';
 const LENS: [Lens, string][] = [['demand', 'Demand'], ['name', 'Your name'], ['pay', 'Budgets'], ['rent', 'Room prices'], ['rivals', 'Rivals']];
 
-export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => void; report: (r: { world: World; result: Result }) => void }) {
+export function CityTab({ w, apply, report, go }: { w: World; go: (t: string) => void; apply: (w: World) => void; report: (r: { world: World; result: Result }) => void }) {
   const [page, setPage] = useState<'map' | 'ads'>('map'), [say, setSay] = useState<'price' | number | undefined>(() => shareable(w).at(-1)?.id);
-  const [lens, setLens] = useState<Lens>('demand'), [sel, setSel] = useState(w.business.base), [open, setOpen] = useState<'ads' | 'place'>(), [ch, setCh] = useState('telegram'), [tier, setTier] = useState(0);
+  const [lens, setLens] = useState<Lens>('demand'), [sel, setSel] = useState(w.business.base), [open, setOpen] = useState<'ads' | 'place' | 'new' | number>(), [ch, setCh] = useState('telegram'), [tier, setTier] = useState(0);
   const raw = (l: Lens, d: string) => ({ name: standing(w, d) / 100, pay: dist(w, d, 'income') / 1.6, rent: dist(w, d, 'rent') / 1.5, rivals: dist(w, d, 'rivals') / 1.6, demand: pull(w, d) * dist(w, d, 'density') / 2 })[l];
   const spreadOut = (l: Lens, d: string) => { const all = DISTRICTS.map((x) => raw(l, x.id)), lo = Math.min(...all), hi = Math.max(...all); return l === 'name' ? raw(l, d) : hi - lo < 0.001 ? 0.5 : 0.08 + 0.92 * (raw(l, d) - lo) / (hi - lo); };
   const mine = (d: string) => activeStudents(w).filter((s) => s.district === d).length;
@@ -25,19 +26,23 @@ export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => v
   const stories = shareable(w).slice(-4).reverse();
   return (
     <main>
-      <h1>City</h1>
+      <div className="row head"><h1>City</h1><button onClick={() => { setPage('map'); setOpen('new'); }}><Icon name="plus" size={19} />New location</button></div>
       <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'map'} onClick={() => setPage('map')}><Icon name="pin" size={18} />Map</button><button aria-pressed={page === 'ads'} onClick={() => setPage('ads')}><Icon name="level" size={18} />Marketing</button></div>
       {page === 'ads' ? <Marketing w={w} apply={apply} report={report} advertise={() => setOpen('ads')} /> : <>
       <div className="chips" role="group" aria-label="What the height shows">{LENS.map(([id, t]) => <button key={id} aria-pressed={lens === id} onClick={() => setLens(id)}>{t}</button>)}</div>
       <City sel={sel} onSel={setSel} words={(d) => `${districtName(d)}, ${LENS.find(([l]) => l === lens)![1]} ${Math.round(spreadOut(lens, d) * 100)} out of 100, ${mine(d)} students`}
-        towers={DISTRICTS.map((d) => ({ id: d.id, v: spreadOut(lens, d.id), pins: mine(d.id), base: d.id === w.business.base, rival: w.rivals.some((r) => r.district === d.id), live: live.some((x) => x.district === d.id) }))} />
+        towers={DISTRICTS.map((d) => ({ id: d.id, v: spreadOut(lens, d.id), pins: mine(d.id), base: hereAlready(w, d.id), rival: w.rivals.some((r) => r.district === d.id), live: live.some((x) => x.district === d.id) }))} />
       <section className="panel" aria-live="polite">
-        <header className="row"><h2>{here.name}</h2>{sel === w.business.base && <i className="tag mine">you teach here</i>}</header>
+        <header className="row"><h2>{here.name}</h2>{hereAlready(w, sel) && <i className="tag mine">you teach here</i>}</header>
         <p className="muted small">{here.look}</p>
         <div className="bars">{LENS.map(([l, t]) => <div key={l} role="img" aria-label={`${t}: ${Math.round(spreadOut(l, sel) * 100)} out of 100`}><span>{t}</span><i><b className={l === 'rent' || l === 'rivals' ? 'warm' : ''} style={{ transform: `scaleX(${spreadOut(l, sel)})` }} /></i></div>)}</div>
         {rivals.map((r) => <p key={r.id} className="row small"><span><i className="cube" />{r.name}</span><b className={r.price < w.business.price ? 'bad' : 'good'}><Money n={r.price} /></b></p>)}
-        <div className="actions"><button className="primary" onClick={() => setOpen('ads')}>Advertise</button><button onClick={() => setOpen('place')}>Teach here</button></div>
+        <div className="actions"><button className="primary" onClick={() => setOpen('ads')}>Advertise</button>{!hereAlready(w, sel) && <button onClick={() => setOpen('new')}>Open here too</button>}{(sel === w.business.base || !hereAlready(w, sel)) && <button className="quiet" onClick={() => setOpen('place')}>{sel === w.business.base ? 'Change the room' : 'Move here'}</button>}</div>
       </section>
+
+      <Section title={sitesOf(w).length ? `Your ${sitesOf(w).length + 1} locations` : 'Your location'}>
+        <ul className="list">{allSites(w).map((at) => { const m = siteMoney(w, at); return <li key={at ?? 0}><button className="rowbtn" onClick={() => setOpen(at ?? 0)}><span>{districtName(siteOf(w, at).base)}<small>{spaceNow(w, at).name}, {m.groups} {m.groups === 1 ? 'group' : 'groups'}</small></span><span className={m.left < 0 ? 'bad' : 'good'}>{m.left > 0 && '+'}<Money n={m.left} /></span></button></li>; })}</ul>
+      </Section>
 
       <Section title="The year"><Year values={season} month={monthOf(w.date)} /></Section>
 
@@ -58,19 +63,53 @@ export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => v
         <div className="actions"><button className="primary" disabled={!!block} onClick={() => { apply(launch(w, ch, sel, budget, say)); setOpen(undefined); }}>{block ?? <>Start for <Money n={budget} /></>}</button></div>
       </Sheet>}
 
-      {open === 'place' && <Sheet title="Teach here" onClose={() => setOpen(undefined)}>
-        <h2>Teach in {here.name}</h2>
+      {open === 'place' && <Sheet title="Move here" onClose={() => setOpen(undefined)}>
+        <h2>{sel === w.business.base ? 'Change the room' : `Move to ${here.name}`}</h2>
         <p className="muted">Now: {spaceNow(w).name.toLowerCase()} in {districtName(w.business.base)}.</p>
         <PlaceList w={w} d={sel} onPick={(s) => { apply(movePlace(w, s, sel)); setOpen(undefined); }} />
       </Sheet>}
+
+      {open === 'new' && <NewPlace w={w} from={sel} go={go} close={() => setOpen(undefined)} report={report} advertise={() => setOpen('ads')} />}
+      {typeof open === 'number' && <OnePlace w={w} at={open || undefined} close={() => setOpen(undefined)} apply={apply} />}
     </main>
   );
 }
 
+/** One more place to teach. It needs a student and an assistant. */
+function NewPlace({ w, from, go, close, report, advertise }: { w: World; from: string; go: (t: string) => void; close: () => void; report: (r: { world: World; result: Result }) => void; advertise: () => void }) {
+  const lives = (id: string) => w.students.filter((s) => s.district === id && (s.status === 'active' || s.status === 'waiting')).length, free = DISTRICTS.filter((d) => !hereAlready(w, d.id)), most = [...free].sort((a, b) => lives(b.id) - lives(a.id))[0], [d, setD] = useState(free.some((x) => x.id === from) ? from : most?.id ?? from), [kind, setKind] = useState<SpaceId>('own');
+  const has = siteNeeds(w), ready = has.student && has.assistant, block = siteBlock(w, kind, d), cost = siteCost(w, kind, d);
+  return <Sheet title="New location" onClose={close}>
+    <h2>Open another location</h2>
+    {!ready ? <>
+      <p className="muted">First you need:</p>
+      <ul className="list">{([['One student', has.student], ['One assistant', has.assistant]] as const).map(([t, ok]) => <li key={t} className="row"><span>{t}</span><b className={ok ? 'good' : 'bad'}>{ok ? 'Yes' : 'Not yet'}</b></li>)}</ul>
+      <div className="actions">{!has.assistant && <button className="primary" onClick={() => go('team')}>Hire an assistant</button>}{!has.student && <button className={has.assistant ? 'primary' : ''} onClick={advertise}>Find a student</button>}</div>
+    </> : <>
+      <h3>Where?</h3><select className="where" aria-label="District" value={d} onChange={(e) => setD(e.target.value)}>{free.map((x) => <option key={x.id} value={x.id}>{x.name}, {lives(x.id)} of your people</option>)}</select>
+      <h3>What kind?</h3>
+      <div className="picks">{SPACES.filter((s) => s.id !== 'classroom').sort((a) => (a.id === 'own' ? -1 : 0)).map((s) => <button key={s.id} aria-pressed={kind === s.id} onClick={() => setKind(s.id)}>{s.name}</button>)}</div>
+      <p className="muted small">{SPACES.find((s) => s.id === kind)!.short}. {kind === 'own' ? 'One rent for all groups.' : 'You pay for each group.'}</p>
+      <Verdict a={siteAdvice(w, kind, d)} />
+      <div className="actions"><button className="primary" disabled={!!block} onClick={() => { close(); report(openSite(w, kind, d)); }}>{block ?? (cost ? <>Open for <Money n={cost} /></> : 'Open it')}</button></div>
+    </>}
+  </Sheet>;
+}
+function OnePlace({ w, at, close, apply }: { w: World; at?: number; close: () => void; apply: (w: World) => void }) {
+  const [sure, setSure] = useState(false), x = siteOf(w, at), m = siteMoney(w, at), early = x.lease && x.lease.until > w.date;
+  return <Sheet title="Location" onClose={close}>
+    <h2>{districtName(x.base)}</h2>
+    <p>{spaceNow(w, at).name}{at ? '' : ', your first location'}.{x.lease && <> Rent <Money n={x.lease.monthly} /> a month.</>}</p>
+    <dl className="stats"><div><dt>Groups</dt><dd className="num">{m.groups}</dd></div><div><dt>Students</dt><dd className="num">{m.students}</dd></div><div><dt>Left a month</dt><dd className={m.left < 0 ? 'bad' : 'good'}><Money n={m.left} /></dd></div></dl>
+    {at && !sure && <div className="actions"><button className="quiet" onClick={() => setSure(true)}>Close this location</button></div>}
+    {at && sure && <div className="note">{early && <p className="bad">You leave early and lose the deposit, <Money n={x.lease!.deposit} />.</p>}<p>{m.groups ? 'Its groups go to your first location, or online if there is no room.' : 'It has no groups.'}</p><div className="actions"><button className="danger" onClick={() => { apply(closeSite(w, at)); close(); }}>Close it</button><button className="quiet" onClick={() => setSure(false)}>Cancel</button></div></div>}
+  </Sheet>;
+}
+
 function PlaceList({ w, d, onPick }: { w: World; d: string; onPick: (s: SpaceId) => void }) {
   const [sure, setSure] = useState<SpaceId>();
-  const room = w.groups.filter((g) => !g.closedOn && g.place === 'room').map((g) => g.id), far = activeStudents(w).filter((s) => room.includes(s.groupId!) && steps(s.district, d) > steps(s.district, w.business.base)).length;
-  const groups = w.groups.filter((g) => !g.closedOn && g.place === 'room').length, total = (s: SpaceId, at: string) => (s === 'own' ? ownRent(w, at) : roomCostPerMonth(w, s, at) * groups);
+  const room = w.groups.filter((g) => !g.closedOn && g.place === 'room' && !g.at).map((g) => g.id), far = activeStudents(w).filter((s) => room.includes(s.groupId!) && steps(s.district, d) > steps(s.district, w.business.base)).length;
+  const groups = w.groups.filter((g) => !g.closedOn && g.place === 'room' && !g.at).length, total = (s: SpaceId, at: string) => (s === 'own' ? ownRent(w, at) : roomCostPerMonth(w, s, at) * groups);
   const early = w.business.lease && w.business.lease.until > w.date;
   return (
     <ul className="list spaces">{SPACES.map((s) => { const block = placeBlock(w, s.id, d), first = moveCost(w, s.id, d); return (

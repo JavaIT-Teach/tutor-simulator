@@ -1,7 +1,7 @@
 import type { Cause, World } from './types';
 import { ASSUMPTIONS, PARTS, working } from './core';
 import { newRivals, viaOf } from './market';
-import { DISTRICTS, dist } from './core';
+import { DISTRICTS, SPACES, dist } from './core';
 import { meet, newMind, newParent } from './people';
 import { validDate } from './dates';
 import { viewCard } from './cards';
@@ -75,6 +75,7 @@ export function importSave(text: string): World {
   if (!w.feed || !Array.isArray(w.feed.events) || !w.feed.values) w.feed = { updatedOn: w.date, values: {}, events: [] };
   w.overrides = Object.fromEntries(Object.entries(w.overrides ?? {}).filter(([k, v]) => known.has(k) && Number.isFinite(v)));
   if (!DISTRICTS.some((d) => d.id === w.business.base) || !Number.isFinite(dist(w, w.business.base, 'rent'))) throw new Error('This save file is damaged, so it was not loaded.');
+  if (w.sites) w.sites = Array.isArray(w.sites) ? w.sites.filter((x) => DISTRICTS.some((d) => d.id === x.base) && SPACES.some((s) => s.id === x.space)) : [];
   try { for (const c of w.inbox) viewCard(w, c); } catch { throw new Error('This save file is damaged, so it was not loaded.'); }
   return w;
 }

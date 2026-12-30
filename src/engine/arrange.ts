@@ -6,7 +6,7 @@
 import type { Cause, Group, Staff, Student, World } from './types';
 import { groupMoney } from './advice';
 import { handled, mayPlace, queuePlans } from './auto';
-import { PARTS, addToFactor, canTakeGroup, canTeach, freeSpot, groupMax, groupName, isRegistered, log, membersOf, num, openGroups, spotTaken, teachers, waiting, week } from './core';
+import { PARTS, addToFactor, allSites, districtName, farFrom, roomWord, siteOf, sitesOf, canTakeGroup, canTeach, freeSpot, groupMax, groupName, isRegistered, log, membersOf, num, openGroups, spotTaken, teachers, waiting, week } from './core';
 import { daysBetween } from './dates';
 import { roll } from './effects';
 import { gather, mergeLocked, mergeTargets, moveAll, movePerson, placeOdds, placesFor, setGroupPlace, type NewGroup } from './places';
@@ -17,21 +17,38 @@ const since = (w: World, d?: string) => (d ? daysBetween(d, w.date) : 999);
 const lately = (w: World, s: Student) => since(w, s.movedAsk) < 30;
 export const roomFrom = (w: World) => num(w, 'rule.room');
 export const teacherFrom = (w: World) => num(w, 'rule.teacher');
+const roomMax = (w: World) => Math.max(...allSites(w).map((at) => groupMax(w, 'room', at)));
 /** The place a group of this size should have. A room you rent by the month is paid anyway, so nobody is sent home from it. */
-export function rightPlace(w: World, n: number, now?: 'room' | 'online'): 'room' | 'online' {
-  if (n < roomFrom(w)) return now === 'room' && w.business.space === 'own' ? 'room' : 'online';
-  return n <= groupMax(w, 'room') ? 'room' : 'online';
+export function rightPlace(w: World, n: number, now?: 'room' | 'online', at?: number): 'room' | 'online' {
+  if (n < roomFrom(w)) return now === 'room' && siteOf(w, at).space === 'own' ? 'room' : 'online';
+  return n <= (now === 'room' ? groupMax(w, 'room', at) : roomMax(w)) ? 'room' : 'online';
 }
 /** Do you still have the energy to teach one more group yourself? */
 const iCan = (w: World) => week(w).rest - w.setup.lessonsPerWeek * w.setup.lessonMinutes / 60 - num(w, 'time.prepPerGroup') >= num(w, 'time.restNeed') - 5;
-const pays = (w: World, g: Group, o: Partial<Pick<Group, 'place' | 'teacher'>>) => groupMoney(w, { id: g.id, place: g.place, teacher: g.teacher, ...o }).left > 0;
+const pays = (w: World, g: Group, o: Partial<Pick<Group, 'place' | 'teacher' | 'at'>>) => groupMoney(w, { id: g.id, place: g.place, at: g.at, teacher: g.teacher, ...o }).left > 0;
+/** What a trip across the city is worth to them, in sum a month for each step. */
+const TRIP = 40_000;
+const worth = (w: World, g: Pick<Group, 'teacher'> & { id?: number }, who: Student[], more: Student[], at?: number) => groupMoney(w, { id: g.id, teacher: g.teacher, place: 'room', at }, more).left - TRIP * who.reduce((n, s) => n + farFrom(w, s, at), 0);
+/** The best of your places for this group: free then, big enough, and it pays. */
+function roomFor(w: World, g: Group, more: Student[] = []): { at?: number; v: number } | undefined {
+  const who = [...membersOf(w, g.id), ...more], spot = { ...g, slot: g.slot ?? 0 };
+  return allSites(w).filter((at) => who.length <= groupMax(w, 'room', at) && ((g.place === 'room' && g.at === at) || spotTaken(w, spot, undefined, 'room', at) !== 'room') && groupMoney(w, { id: g.id, place: 'room', teacher: g.teacher, at }, more).left > 0).map((at) => ({ at, v: worth(w, g, who, more, at) })).sort((a, b) => b.v - a.v)[0];
+}
+/** Groups go where the room is cheaper or closer, once you have more than one place. */
+function relocate(w: World, by: string) {
+  if (sitesOf(w).length) for (const g of openGroups(w)) {
+    const m = membersOf(w, g.id); if (g.place !== 'room' || g.teacher === -1 || !m.length || since(w, g.movedOn) < 28) continue;
+    const to = roomFor(w, g); if (!to || to.at === g.at || to.v - worth(w, g, m, [], g.at) < 300_000) continue;
+    setGroupPlace(w, g, 'room', by, to.at); handled(w, 'room', false, `${groupName(w, g)}: now in ${districtName(siteOf(w, to.at).base)}`);
+  }
+}
 const suits = (s: Student, m: Student[]) => m.every((x) => Math.abs(x.level - s.level) <= 1);
 
 /** Offer someone from the waiting list a free chair in a running group. */
 export function offerSeat(w: World, s: Student, causes: Cause[] = []): boolean {
   const x = mayPlace(w) && !lately(w, s) ? w.staff.find((k) => k.role === 'assistant') : undefined; if (!x) return false;
   const p = placesFor(w, s).find((k) => k.gid && k.part === s.part && (k.place === 'room' || s.onlineOk) && suits(s, membersOf(w, k.gid)) && k.fit >= 10); if (!p) return false;
-  const odds = placeOdds(w, s, p.part, p.place);
+  const odds = placeOdds(w, s, p.part, p.place, p.at);
   if (odds) { const r = roll(w, 0.8, odds); if (!r.ok) { s.movedAsk = w.date; log(w, 'students', `${s.name} waits for another group`, { detail: `${first(x)} offered a place, and they said no.`, causes: r.causes }); return false; } causes = [...causes, ...r.causes]; }
   joinGroup(w, s, p.gid!, [...causes, { label: `${first(x)} chose the group: ${p.why || 'it had a free place'}` }]);
   handled(w, 'place'); return true;
@@ -52,9 +69,9 @@ function settle(w: World, by: string) {
     const m = membersOf(w, g.id), n = m.length; if (!n) continue;
     // somebody has to teach it
     if (g.teacher === -1) { if (canTakeGroup(w, g.id) && iCan(w)) give(w, g, undefined, by); else { const t = helper(w, g); if (t) give(w, g, t.id, by); } }
-    const to = rightPlace(w, n, g.place);
-    if (to !== g.place && since(w, g.movedOn) >= 28 && (to === 'online' || (pays(w, g, { place: 'room' }) && spotTaken(w, { ...g, slot: g.slot ?? 0 }, undefined, 'room') !== 'room'))) {
-      setGroupPlace(w, g, to, by); handled(w, to, false, `${groupName(w, g)}: ${to === 'room' ? 'now in a room' : 'now online'}, ${n} ${n === 1 ? 'student' : 'students'}`);
+    const to = rightPlace(w, n, g.place, g.at), room = to === 'room' && g.place !== 'room' ? roomFor(w, g) : undefined;
+    if (to !== g.place && since(w, g.movedOn) >= 28 && (to === 'online' || room)) {
+      setGroupPlace(w, g, to, by, room?.at); handled(w, to, false, `${groupName(w, g)}: ${to === 'room' ? `now ${roomWord(w, g.at).replace('In', 'in')}` : 'now online'}, ${n} ${n === 1 ? 'student' : 'students'}`);
     }
     if (!g.teacher && n >= teacherFrom(w)) { const t = helper(w, g); if (t) give(w, g, t.id, by); }
     // a hired teacher who costs more than the group brings: you take it back, if you can
@@ -72,10 +89,11 @@ function crowds(w: World): Student[][] {
 /** A small online group and the people who want a room can fill a room together. */
 function fillRoom(w: World, by: string): boolean {
   for (const g of openGroups(w)) {
-    const m = membersOf(w, g.id), max = groupMax(w, 'room'); if (g.place !== 'online' || g.teacher === -1 || since(w, g.movedOn) < 28 || !m.length) continue;
+    const m = membersOf(w, g.id), max = roomMax(w); if (g.place !== 'online' || g.teacher === -1 || since(w, g.movedOn) < 28 || !m.length) continue;
     const more = waiting(w).filter((s) => !lately(w, s) && s.part === g.part && suits(s, m)).filter((s, _i, l) => suits(s, l)).slice(0, max - m.length), n = m.length + more.length;
-    if (!more.length || n > max || rightPlace(w, n) !== 'room' || spotTaken(w, { ...g, slot: g.slot ?? 0 }, undefined, 'room') === 'room' || groupMoney(w, { id: g.id, place: 'room', teacher: g.teacher }, more).left <= 0) continue;
-    setGroupPlace(w, g, 'room', by); handled(w, 'room', false, `${groupName(w, g)}: now in a room, with ${more.length} more`);
+    if (!more.length || n > max || rightPlace(w, n) !== 'room') continue;
+    const to = roomFor(w, g, more); if (!to) continue;
+    setGroupPlace(w, g, 'room', by, to.at); handled(w, 'room', false, `${groupName(w, g)}: now ${roomWord(w, g.at).replace('In', 'in')}, with ${more.length} more`);
     for (const s of more) { joinGroup(w, s, g.id, [{ label: `${by} filled a room` }]); handled(w, 'place'); }
     return true;
   }
@@ -84,14 +102,14 @@ function fillRoom(w: World, by: string): boolean {
 /** The most useful group the waiting list can fill, and who would teach it. */
 function bestNew(w: World): { g: NewGroup; ids: number[]; tired: boolean } | undefined {
   const found: { g: NewGroup; ids: number[]; tired: boolean; left: number }[] = [];
-  for (const who of crowds(w)) for (const place of ['room', 'online'] as const) {
-    const l = who.filter((s) => place === 'room' || s.onlineOk).slice(0, groupMax(w, place)), part = who[0]!.part;
-    if (!l.length || (place === 'online' && l.length < 2 && since(w, l[0]!.waitingSince) < 21) || rightPlace(w, l.length, place) !== place) continue;
-    const mine = freeSpot(w, part, undefined, place), full = l.length >= teacherFrom(w), can = iCan(w);
-    const ts = teachers(w).filter((t) => freeSpot(w, part, t.id, place) && openGroups(w).filter((x) => x.teacher === t.id).length < 5);
+  for (const who of crowds(w)) for (const [place, at] of [...allSites(w).map((x) => ['room', x] as const), ['online', undefined] as const]) {
+    const l = who.filter((s) => place === 'room' || s.onlineOk).slice(0, groupMax(w, place, at)), part = who[0]!.part;
+    if (!l.length || (place === 'online' && l.length < 2 && since(w, l[0]!.waitingSince) < 21) || rightPlace(w, l.length, place, at) !== place) continue;
+    const mine = freeSpot(w, part, undefined, place, at), full = l.length >= teacherFrom(w), can = iCan(w);
+    const ts = teachers(w).filter((t) => freeSpot(w, part, t.id, place, at) && openGroups(w).filter((x) => x.teacher === t.id).length < 5);
     for (const t of [...(full || !mine || !can ? ts.map((x) => x.id) : []), ...(mine ? [undefined] : [])]) {
-      const left = groupMoney(w, { place, teacher: t }, l).left; if (left <= 0) continue;
-      found.push({ g: { place, teacher: t, spot: freeSpot(w, part, t, place)! }, ids: l.map((s) => s.id), tired: !t && !can, left }); break;
+      const left = groupMoney(w, { place, teacher: t, at }, l).left; if (left <= 0) continue;
+      found.push({ g: { place, teacher: t, ...(at && { at }), spot: freeSpot(w, part, t, place, at)! }, ids: l.map((s) => s.id), tired: !t && !can, left: left - (place === 'room' ? TRIP * l.reduce((n, s) => n + farFrom(w, s, at), 0) : 0) }); break;
     }
   }
   return found.sort((a, b) => Number(a.tired) - Number(b.tired) || b.ids.length - a.ids.length || b.left - a.left)[0];
@@ -131,5 +149,5 @@ export function arrange(w: World) {
     const n = p.ids.length, r = gather(w, p.g, p.ids, by); if (!r || r.tone !== 'good') break;
     handled(w, 'open', false, `${groupName(w, p.g.spot)}: a new ${p.g.place} group for ${n}`);
   }
-  join(w); shuffle(w); settle(w, by);
+  join(w); shuffle(w); settle(w, by); relocate(w, by);
 }

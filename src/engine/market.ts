@@ -1,9 +1,10 @@
 import channelsJson from '../data/channels.json';
 import rivalsJson from '../data/rivals.json';
 import type { Campaign, Cause, ISODate, LedgerEntry, Rival, Student, World } from './types';
-import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, post, rand, spaceNow, steps, type SpaceId } from './core';
+import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, post, rand, sitesOf, spaceNow, steps, type SpaceId } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 import { contactOf } from './people';
+import { endLease } from './sites';
 
 export interface Channel { id: string; name: string; short: string; lean: number; tiers: number[]; days: number; hours: number; trust: number; /** What it costs to be seen by 1,000 people. */ thousand: number }
 export const CHANNELS = channelsJson.channels as Channel[];
@@ -12,7 +13,7 @@ export const ORGANIC: Record<string, string> = { friends: 'Friends of students',
 /** How careers from older versions, and events, name their sources. */
 export function viaOf(source: string): string {
   if (source === 'Happy students talking' || source === 'Results people talk about' || /family|friend/i.test(source)) return 'friends';
-  return { 'People asking around': 'people', 'Your outreach hours': 'outreach', 'Your channel': 'follow', 'The school that recommends you': 'school', 'The tutor who sends you students': 'tutor' }[source] ?? 'other';
+  return { 'People asking around': 'people', 'People near your other places': 'people', 'Your outreach hours': 'outreach', 'Your channel': 'follow', 'The school that recommends you': 'school', 'The tutor who sends you students': 'tutor' }[source] ?? 'other';
 }
 export const newRivals = (market: number): Rival[] => rivalsJson.rivals.map((r) => ({ ...r, price: Math.round(r.price * market / 10_000) * 10_000, heat: 0 }));
 
@@ -121,10 +122,12 @@ export function judge(r: AdRow, ended?: number): { word: string; tone: 'good' | 
 }
 
 // ---------------- where you teach ----------------
-const roomGroups = (w: World) => openGroups(w).filter((g) => g.place === 'room');
+/** Room groups in your first place. */
+const roomGroups = (w: World) => openGroups(w).filter((g) => g.place === 'room' && !g.at);
 export const summer = (w: World) => [6, 7, 8].includes(monthOf(w.date));
 export function placeBlock(w: World, space: SpaceId, d: string): string | undefined {
   if (space === w.business.space && d === w.business.base) return 'You are here now';
+  if (sitesOf(w).some((x) => x.base === d)) return 'You have another place here';
   if (space === 'classroom') {
     const c = contactOf(w, 'school');
     if (!c || (c.stance < 40 && !(c.dealUntil && c.dealUntil >= w.date))) return 'You need a school that knows you well';
@@ -139,10 +142,7 @@ export const moveCost = (w: World, space: SpaceId, d: string) => (space === 'own
 export function setPlace(w: World, space: SpaceId, d: string) {
   if (placeBlock(w, space, d)) return;
   const b = w.business, old = b.base, was = spaceNow(w);
-  if (b.lease) {
-    if (b.lease.until <= w.date) post(w, 'room', b.lease.deposit, 'Deposit returned');
-    else log(w, 'space', 'You left your room early', { detail: `The owner kept the deposit of ${money(b.lease.deposit)}.`, major: true, tone: 'bad' });
-  }
+  if (b.lease) endLease(w, b.lease, 'your room');
   const rent = ownRent(w, d), setup = Math.round(moveCost(w, space, d) - rent * 2);
   delete b.lease;
   b.base = d; b.space = space;

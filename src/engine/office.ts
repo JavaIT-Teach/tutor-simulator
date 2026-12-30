@@ -1,11 +1,12 @@
 import supplies from '../data/supplies.json';
 import type { Card, CardView, Cause, Debt, Kit, Result, Staff, World } from './types';
-import { activeStudents, addToFactor, canTeach, cash, clamp, clone, isRegistered, log, membersOf, money, newId, num, openGroups, post, rand, lessonsAMonth, totals, week } from './core';
+import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, isRegistered, log, membersOf, money, newId, num, openGroups, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
 import { addDays, addMonths, dayOf, daysBetween, monthOf, showDate, yearOf } from './dates';
 import { addCard, later, studentLeaves } from './sim';
 import { roll } from './effects';
 import { payerOf, remember } from './people';
 import { goodbye } from './staff';
+import { shutSite } from './sites';
 
 type Act = (w: World) => void;
 const act = (w0: World, f: Act): World => { const w = clone(w0); f(w); return w; };
@@ -85,10 +86,11 @@ function payTax(w: World, b: ReturnType<typeof taxBill>, name: string) {
   if (b.staff) post(w, 'tax', -b.staff, 'Social tax for your team, a year');
 }
 
+const hasRoom = (w: World) => w.business.space === 'own' || sitesOf(w).some((x) => x.space === 'own');
 const INSPECT = {
   receipts: { is: (w: World) => !w.law.receipts, label: 'Payments with no receipts', cost: (w: World) => num(w, 'tax.receiptFine'), fix: receipts },
   staff: { is: (w: World) => w.staff.some((s) => s.papers === 'none'), label: 'People working without papers', cost: (w: World) => num(w, 'law.staffFine') * w.staff.filter((s) => s.papers === 'none').length, fix: (w: World) => { for (const s of w.staff) if (s.papers === 'none') s.papers = 'full'; } },
-  notice: { is: (w: World) => !w.law.notice && (w.business.space === 'own' || w.staff.some((s) => s.role === 'teacher')), label: 'Courses the ministry never heard about', cost: (w: World) => num(w, 'law.noticeFine'), fix: notice },
+  notice: { is: (w: World) => !w.law.notice && (hasRoom(w) || w.staff.some((s) => s.role === 'teacher')), label: 'Courses the ministry never heard about', cost: (w: World) => num(w, 'law.noticeFine'), fix: notice },
   books: { is: (w: World) => have(w, 'books')?.grade === 'used', label: 'Copied books', cost: () => 1_000_000, fix: (w: World) => { w.kit = w.kit.filter((k) => !(k.kind === 'books' && k.grade === 'used')); } },
 };
 export const findings = (w: World) => Object.values(INSPECT).filter((f) => f.is(w));
@@ -166,7 +168,7 @@ export function officeDay(w: World) {
   if (day === DEBT_DAY) payDebts(w);
   if (day % 7 === 0) wear(w);
   if (isRegistered(w) && !w.law.big && yearFees(w) > num(w, 'tax.limit')) { w.law.big = w.date; w.law.files = 'accountant'; addCard(w, 'outgrown', {}, [{ label: `${money(yearFees(w))} in fees this year` }]); }
-  if (day === 20 && isRegistered(w) && activeStudents(w).length && (!w.law.checkedOn || daysBetween(w.law.checkedOn, w.date) > 150) && rand(w) < num(w, 'tax.check') / 100 * (1 + activeStudents(w).length / 25 + (w.business.space === 'own' ? 1 : 0))) inspect(w, [{ label: 'You are easier to notice now' }]);
+  if (day === 20 && isRegistered(w) && activeStudents(w).length && (!w.law.checkedOn || daysBetween(w.law.checkedOn, w.date) > 150) && rand(w) < num(w, 'tax.check') / 100 * (1 + activeStudents(w).length / 25 + (hasRoom(w) ? 1 : 0))) inspect(w, [{ label: 'You are easier to notice now' }]);
 }
 
 /** Hit the bottom: many short months in a row. */
@@ -175,6 +177,7 @@ export const crisisCard = (w: World) => sinking(w) && (!w.seen.bottom || daysBet
 export const practiceValue = (w: World) => Math.round(activeStudents(w).reduce((n, s) => n + s.price * (0.35 + s.satisfaction / 200), 0) / 100_000) * 100_000;
 const drop = (w: World) => { // costs that stop when you start again
   if (w.business.lease) { addDebt(w, 'room', 'Rent you still owe', w.business.lease.monthly, 4, 0); delete w.business.lease; w.business.space = 'cowork'; }
+  for (const x of [...sitesOf(w)]) { if (x.lease) { addDebt(w, 'room', `Rent you still owe, ${districtName(x.base)}`, x.lease.monthly, 4, 0); delete x.lease; } shutSite(w, x.id); }
   for (const s of [...w.staff]) { const n = partingCost(w, s); if (n) addDebt(w, 'staff', `Last pay for ${s.name}`, n, 4, 0); goodbye(w, s, `You let ${s.name} go`, [{ label: 'You could not pay them' }]); }
   w.law.files = w.law.big ? 'accountant' : 'me'; w.frugal = true;
 };

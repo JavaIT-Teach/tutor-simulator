@@ -6,6 +6,7 @@
   {"id":"time.prepPerGroup","group":"Time and energy","name":"Preparation each group needs","value":2.5,"unit":"hours a week","label":"guess","note":"Falls by up to half as your own materials build up."},
   {"id":"price.market","group":"Demand","name":"Typical monthly fee, small-group English","value":700000,"unit":"sum","label":"guess","note":"Replace with real prices from tutors near you."},
   {"id":"demand.base","group":"Demand","name":"Enquiries a day with no effort","value":0.01,"unit":"a day","label":"guess"},
+  {"id":"demand.otherPlace","group":"Demand","name":"People who ask near another location, compared with your first","value":70,"unit":"%","label":"guess"},
   {"id":"demand.perOutreachHour","group":"Demand","name":"Extra enquiries per weekly outreach hour","value":0.005,"unit":"a day","label":"guess"},
   {"id":"demand.perHappyStudent","group":"Demand","name":"Extra enquiries per happy student","value":0.0025,"unit":"a day","label":"guess"},
   {"id":"demand.perFollower","group":"Demand","name":"Extra enquiries per channel follower","value":0.00015,"unit":"a day","label":"guess"},

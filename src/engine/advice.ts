@@ -1,6 +1,6 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
-import { activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostPerMonth, waiting, week } from './core';
+import { activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week } from './core';
 import { adResults, studentWorth } from './market';
 import { hiring, usual } from './staff';
 import { showDate, addDays } from './dates';
@@ -13,17 +13,17 @@ const cashLine = (w: World, net: number) => { const m = lasts(w, net); return m 
 
 // ---------------- groups ----------------
 /** What one group brings and costs in a month, before tax. */
-export function groupMoney(w: World, g: Pick<Group, 'place' | 'teacher'> & { id?: number }, extra: Student[] = []) {
+export function groupMoney(w: World, g: Pick<Group, 'place' | 'teacher' | 'at'> & { id?: number }, extra: Student[] = []) {
   const m = [...(g.id === undefined ? [] : membersOf(w, g.id).filter((s) => s.status === 'active')), ...extra], fees = m.reduce((t, s) => t + s.price, 0);
-  const room = g.place === 'room' ? roomCostPerMonth(w) : 0, t = w.staff.find((s) => s.id === g.teacher), pay = t ? t.wage * lessonsAMonth(w) : 0, each = m.length ? fees / m.length : w.business.price;
+  const room = g.place === 'room' ? roomCostAt(w, g.at) : 0, t = w.staff.find((s) => s.id === g.teacher), pay = t ? t.wage * lessonsAMonth(w) : 0, each = m.length ? fees / m.length : w.business.price;
   return { fees, room, pay, left: Math.round(fees - room - pay), count: m.length, need: Math.max(1, Math.ceil((room + pay) / Math.max(1, each))) };
 }
-export function groupAdvice(w: World, place: 'room' | 'online', teacher: number | undefined, who: Student[]): Advice {
-  const m = groupMoney(w, { place, teacher }, who), hours = teacher ? 0 : w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60 + num(w, 'time.prepPerGroup');
-  const tired = hours > 0 && week(w).rest - hours < num(w, 'time.restNeed') - 5, full = m.need > groupMax(w, place), moved = who.filter((s) => s.status === 'active').length;
+export function groupAdvice(w: World, place: 'room' | 'online', teacher: number | undefined, who: Student[], at?: number): Advice {
+  const m = groupMoney(w, { place, teacher, at }, who), hours = teacher ? 0 : w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60 + num(w, 'time.prepPerGroup');
+  const tired = hours > 0 && week(w).rest - hours < num(w, 'time.restNeed') - 5, full = m.need > groupMax(w, place, at), moved = who.filter((s) => s.status === 'active').length;
   const lines = [m.room + m.pay ? `It costs ${money(m.room + m.pay)} a month and needs ${people(m.need)} to break even. You chose ${who.length}.` : 'It costs nothing to run.', ...(who.length ? [m.left >= 0 ? `It would leave ${money(m.left)} a month.` : `It would lose ${money(-m.left)} a month.`] : []), ...(moved ? [`${moved} of them pay you already, so they bring nothing new.`] : []), ...(tired ? ['You would have too little rest.'] : [])];
   const nums: Advice['nums'] = [['Costs', money(m.room + m.pay)], ['Needs', people(m.need)], ['Left for you', money(m.left)]];
-  if (full) return { tone: 'bad', word: 'Bad idea', nums, key: 'Even a full group loses money.', lines: [`Even a full group of ${groupMax(w, place)} would lose money here.`, ...lines] };
+  if (full) return { tone: 'bad', word: 'Bad idea', nums, key: 'Even a full group loses money.', lines: [`Even a full group of ${groupMax(w, place, at)} would lose money here.`, ...lines] };
   if (m.left < 0) return { tone: m.need - who.length <= 1 ? 'mid' : 'bad', word: m.need - who.length <= 1 ? 'Nearly there' : 'Not yet', nums, key: place === 'room' ? 'Wait for more people, or go online.' : 'Wait for more people.', lines: [...lines, place === 'room' ? 'Wait for more people, or start online.' : 'Wait for more people.'] };
   return tired ? { tone: 'mid', word: 'Pays, but tires you', nums, lines } : { tone: 'good', word: 'Good idea', nums, lines };
 }
@@ -56,7 +56,7 @@ export function hireAdvice(w: World, role: Role, wage: number, hours = num(w, 's
 
 // ---------------- adverts ----------------
 /** Chairs that cost nothing extra to fill. */
-export const freeSeats = (w: World) => openGroups(w).filter((g) => g.teacher !== -1).reduce((t, g) => t + Math.max(0, groupMax(w, g.place) - membersOf(w, g.id).length), 0);
+export const freeSeats = (w: World) => openGroups(w).filter((g) => g.teacher !== -1).reduce((t, g) => t + Math.max(0, groupMax(w, g.place, g.at) - membersOf(w, g.id).length), 0);
 export function adAdvice(w: World, leads: number, budget: number): Advice {
   const all = adResults(w).total, known = all.asked >= 8, share = known ? all.joined / all.asked : 0.4, worth = studentWorth(w)?.paid ?? w.business.price * 3, join = leads * share, back = join * worth, seats = freeSeats(w);
   const lines = [known ? `So far ${all.joined} of ${all.asked} who asked have joined.` : 'You have too few results yet, so this assumes 4 in 10 join.', `Expect about ${join < 1 ? '1 new student, or none' : people(Math.round(join))}, worth ${money(back)} over time for ${money(budget)}.`];
@@ -85,8 +85,10 @@ export function advise(w: World): Note[] {
     if (helped && !hired && !hiring(w) && (big ? hireAdvice(w, 'teacher', usual(w, 'teacher')).tone !== 'bad' : waiting(w).length > 2 && week(w).rest < num(w, 'time.restNeed'))) out.push({ tone: 'good', go: 'team', text: big ? `A group has ${membersOf(w, big.id).length} students. A teacher could take it` : `${waiting(w).length} people wait and your week is full. Hire a teacher` });
     const ads = adResults(w).total; if (ads.asked >= 8 && ads.joined / ads.asked < 0.25) out.push({ tone: 'mid', go: 'city', text: `Only ${ads.joined} of ${ads.asked} from adverts joined` });
     if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const half = num(w, 'staff.assistantHours') / 2, a = hireAdvice(w, 'assistant', usual(w, 'assistant', half), half); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An assistant would save you ${h1(assistantGain(w, half))} a week` }); }
-    const hall = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w), own = ownRent(w, w.business.base);
+    const hall = openGroups(w).filter((g) => g.place === 'room' && !g.at).length * roomCostPerMonth(w), own = ownRent(w, w.business.base);
     if (w.business.space === 'cowork' && hall > own * 1.4 && cash(w) > own * 3 + num(w, 'space.ownSetup')) out.push({ tone: 'good', go: 'city', text: `Room hire costs ${money(hall)} a month. Your own room costs about ${money(own)}` });
+    const empty = sitesOf(w).find((x) => x.lease && x.openedOn < addDays(w.date, -45) && !openGroups(w).some((g) => g.at === x.id));
+    if (empty) out.push({ tone: 'bad', go: 'city', text: `Your place in ${districtName(empty.base)} is empty and costs ${money(empty.lease!.monthly)} a month` });
     const spare = week(w).rest - num(w, 'time.restNeed'); if (spare >= 8 && net < w.setup.monthlyExpenses) out.push({ tone: 'mid', go: 'you', text: `You have ${h1(Math.floor(spare))} free each week` });
   }
   return out;
