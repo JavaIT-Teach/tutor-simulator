@@ -1,5 +1,5 @@
 import type { Group, Part, Result, Student, World } from './types';
-import { PARTS, addToFactor, canTeach, cash, clamp, clone, districtName, freeSpot, groupMax, groupName, isRegistered, num, prepNeeded, spotTaken, week, type Spot, log, membersOf, money, newId, openGroups, post, roomCostPerMonth, spaceNow, steps, teachers } from './core';
+import { PARTS, addToFactor, canTeach, cash, clamp, clone, districtName, freeSpot, groupMax, groupName, isRegistered, num, prepNeeded, spotTaken, week, type Spot, log, membersOf, money, newId, openGroups, post, roomCostPerMonth, steps, teachers } from './core';
 import { daysBetween } from './dates';
 import { roll } from './effects';
 import { payerOf } from './people';
@@ -46,7 +46,7 @@ export function placesFor(w: World, s: Student): Place[] {
   for (const g of openGroups(w)) {
     const m = membersOf(w, g.id).filter((x) => x.id !== s.id);
     if (g.id === s.groupId || g.teacher === -1 || m.length >= groupMax(w, g.place)) continue;
-    add({ id: `g:${g.id}`, gid: g.id, part: g.part, place: g.place, teacher: g.teacher, label: `Join the group on ${groupName(w, g)}`, hint: `${g.part[0]!.toUpperCase() + g.part.slice(1)} · ${g.place === 'room' ? 'In a room' : 'Online'}${names(g.teacher)} · ${m.length} student${m.length === 1 ? '' : 's'} (${m.map((x) => LEVEL[x.level]).join(', ')})` }, m, false);
+    add({ id: `g:${g.id}`, gid: g.id, part: g.part, place: g.place, teacher: g.teacher, label: `Join ${groupName(w, g)}`, hint: `${g.place === 'room' ? 'In a room' : 'Online'}${names(g.teacher)} · ${m.length} student${m.length === 1 ? '' : 's'} (${[...new Set(m.map((x) => LEVEL[x.level]))].sort().join(', ')})` }, m, false);
   }
   // the time they asked for; other times too when there is no room left then
   const all = [undefined, ...teachers(w).map((t) => t.id)];
@@ -54,8 +54,7 @@ export function placesFor(w: World, s: Student): Place[] {
     // you first, then the first teacher who is free
     const who = all.filter((t) => freeSpot(w, part, t, place)).slice(0, 2);
     for (const t of who) {
-      const days = groupName(w, freeSpot(w, part, t, place)!);
-      add({ id: `${place}:${part}${t ? `:${t}` : ''}`, part, place, teacher: t, label: `Open a new ${place === 'room' ? 'room' : 'online'} group, ${part}s${names(t)}`, hint: `${days} · ${place === 'online' ? 'No room cost' : `${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month, needs ${Math.ceil(roomCostPerMonth(w) / Math.max(1, s.price))} students to pay for itself`}`}` }, [], true);
+      add({ id: `${place}:${part}${t ? `:${t}` : ''}`, part, place, teacher: t, label: `New ${place === 'room' ? 'room' : 'online'} group, ${part}s${names(t)}`, hint: `${place === 'online' ? 'No room cost' : `${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month · Needs ${Math.ceil(roomCostPerMonth(w) / Math.max(1, s.price))} students`}`}` }, [], true);
     }
   }
   return out.sort((a, b) => b.fit - a.fit);

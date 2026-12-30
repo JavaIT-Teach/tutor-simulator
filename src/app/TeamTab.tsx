@@ -15,7 +15,7 @@ import { TeamMonth, Verdict } from './Advice';
 import { hireAdvice } from '../engine/advice';
 import { setLeave } from '../engine/cards';
 import { ReportBox, Trace } from './Trace';
-import { Money, Section, Sheet, T } from './ui';
+import { Fold, Money, Section, Sheet, T } from './ui';
 
 export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskId; step?: number }; w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
   const [open, setOpen] = useState<TaskId | undefined>(at?.task), [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [half, setHalf] = useState(true), [sure, setSure] = useState(false);
@@ -24,12 +24,11 @@ export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskI
   const jobs = (x: (typeof w.staff)[number]) => (x.role === 'teacher' ? openGroups(w).filter((g) => g.teacher === x.id).length : TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length);
   const Hiring = () => (
     <div className="hiring">
-      {busy && <><p><b>{post ? `Your job post for ${forWho} is out.` : 'Three people want the job.'}</b><small>{post ? `Nobody is hired yet. People answer by ${showDate(post.on)}. Press Continue until then.` : 'Nobody is hired until you choose one.'}</small></p>
+      {busy && <><p><b>{post ? `Your job post for ${forWho} is out.` : 'Three people want the job.'}</b><small>{post ? `Answers by ${showDate(post.on)}` : ''}</small></p>
         <ol className="hire"><li className="done">Job posted</li><li className={post ? 'on' : 'done'}>People answer</li><li className={post ? '' : 'on'}>You choose</li><li>They start</li></ol>
         {!post && <div className="actions"><button className="primary" onClick={home}>Choose now</button></div>}</>}
       {!busy && block && <><p className="muted">{block}.</p>{!w.business.registeredOn && !w.business.registerDoneOn && <div className="actions"><button onClick={() => go('business')}>Register in Money</button></div>}</>}
-      {!busy && !block && <><div className="actions"><button className="primary" onClick={() => setRole('assistant')}>Hire an assistant</button><button className="primary" onClick={() => setRole('teacher')}>Hire a teacher</button></div>
-        <p className="muted small">You post a job, three people answer within days, and you choose one. An assistant does messages and payments. A teacher takes over groups.</p></>}
+      {!busy && !block && <><div className="actions"><button className="primary" onClick={() => setRole('assistant')}>Hire an assistant</button><button className="primary" onClick={() => setRole('teacher')}>Hire a teacher</button></div></>}
     </div>);
   const hours = role === 'assistant' ? (half ? num(w, 'staff.assistantHours') / 2 : num(w, 'staff.assistantHours')) : undefined, wage = role ? offers(w, role, hours)[offer]! : 0;
   const seek = role && <Sheet title="Post a job" onClose={() => setRole(undefined)}>
@@ -37,10 +36,9 @@ export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskI
         {role === 'assistant' && <><h3>How many hours a week?</h3><div className="picks">{[true, false].map((x) => <button key={String(x)} aria-pressed={half === x} onClick={() => setHalf(x)}>{num(w, 'staff.assistantHours') / (x ? 2 : 1)} hours</button>)}</div></>}
         <h3>What do you offer?</h3>
         <div className="picks">{offers(w, role, hours).map((n, i) => <button key={i} aria-pressed={offer === i} onClick={() => setOffer(i)}><Money n={n} /></button>)}</div>
-        <p className="muted small">{role === 'teacher' ? 'For one lesson. ' : 'A month. '}{['Below the usual pay. Weaker people answer, and later.', 'About the usual pay.', 'Above the usual pay. Better people answer.'][offer]}</p>
+        <p className="muted small">{role === 'teacher' ? 'A lesson' : 'A month'}{['. Weaker people answer.', ', the usual pay.', '. Better people answer.'][offer]}</p>
         <Verdict a={hireAdvice(w, role, wage, hours)} />
-        <div className="actions"><button className="primary" onClick={() => { const next = lookFor(w, role, wage, hours), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `Nobody is hired yet. People answer by ${on ? showDate(on) : 'next week'}. Press Continue, and you will choose between them.`, causes: [], tone: 'good' } }); }}>Post the job</button></div>
-        <p className="muted small">You pay nothing until someone starts.</p>
+        <div className="actions"><button className="primary" onClick={() => { const next = lookFor(w, role, wage, hours), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `People answer by ${on ? showDate(on) : 'next week'}. Then you choose.`, causes: [], tone: 'good' } }); }}>Post the job</button></div>
       </Sheet>;
   if (open) return <><TaskPage w={w} t={open} first={at?.task === open ? at.step : undefined} apply={apply} back={() => { setOpen(undefined); scrollTo(0, 0); }} status={busy ? post ? `Your job post is out. People answer by ${showDate(post.on)}.` : 'People have answered your job post. Choose one on Home.' : undefined} hire={!block && !busy ? setRole : undefined} />{seek}</>;
   return (
@@ -52,15 +50,15 @@ export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskI
         <Hiring />
       </Section>
       <TeamMonth w={w} />
-      {w.staff.length > 0 && <Section title="They may decide without you">
-        {w.staff.some((s) => s.role === 'assistant') && <label className="row check"><span>Give new students a group<small>Only a running group that suits them. Everything else still comes to you</small></span><input type="checkbox" checked={w.leave?.place !== false} onChange={(e) => apply(setLeave(w, { place: e.target.checked }))} /></label>}
-        {w.staff.some((s) => s.role === 'teacher') && <label className="row check"><span>Prepare their own students for tests<small>You still see every result</small></span><input type="checkbox" checked={w.leave?.tests !== false} onChange={(e) => apply(setLeave(w, { tests: e.target.checked }))} /></label>}
-      </Section>}
+      {w.staff.length > 0 && <Fold title="They may decide">
+        {w.staff.some((s) => s.role === 'assistant') && <label className="row check"><span>Give new students a group</span><input type="checkbox" checked={w.leave?.place !== false} onChange={(e) => apply(setLeave(w, { place: e.target.checked }))} /></label>}
+        {w.staff.some((s) => s.role === 'teacher') && <label className="row check"><span>Prepare their own students for tests</span><input type="checkbox" checked={w.leave?.tests !== false} onChange={(e) => apply(setLeave(w, { tests: e.target.checked }))} /></label>}
+      </Fold>}
       <Review w={w} apply={apply} />
       <Section title="Work and steps">
         <ul className="list tasks">{TASKS.map((t) => { const s = w.sops[t.id], on = onTask(w, t.id), last = w.runs.filter((r) => r.task === t.id && r.state !== 'open').slice(-8); return (
           <li key={t.id}><button className="rowbtn" onClick={() => { setOpen(t.id); scrollTo(0, 0); }}>
-            <span className="with"><i className={`bead ${on ? 'money' : 'idle'}`}><Icon name={t.icon} size={18} /></i><span>{t.name}<small>{on ? `Your ${t.role} does it` : s?.on ? `Waiting for ${t.role === 'teacher' ? 'a teacher' : 'an assistant'}` : 'You do it. Steps are ready'}</small></span></span>
+            <span className="with"><i className={`bead ${on ? 'money' : 'idle'}`}><Icon name={t.icon} size={18} /></i><span>{t.name}<small>{on ? t.role[0]!.toUpperCase() + t.role.slice(1) : s?.on ? `Waiting for ${t.role === 'teacher' ? 'a teacher' : 'an assistant'}` : 'You do it. Steps are ready'}</small></span></span>
             <span className="last" role="img" aria-label={last.length ? `Last ${last.length}: ${last.filter((r) => r.state === 'ok').length} went well` : 'Not done yet'}>{last.map((r) => <i key={r.id} className={r.state} />)}</span></button></li>); })}</ul>
       </Section>
       {seek}

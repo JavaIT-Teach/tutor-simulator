@@ -159,7 +159,7 @@ export interface Commitment { id: number; label: string; hours: number; until: I
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
 export interface ChoiceView { id: string; label: string; hint?: string; locked?: string; /** Why this one fits best, if it does. */ best?: string }
-export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines'] }
+export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines']; /** How a talk is going, from 1 (badly) to 4 (they are ready). */ level?: number }
 export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
 
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }

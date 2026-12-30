@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Card, World } from '../engine/types';
+import type { Card, Result, World } from '../engine/types';
 import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
 import { TASKS } from '../data/sops';
@@ -17,22 +17,32 @@ export function outlook(w: World): { word: string; text: string; tone: 'good' | 
   if (cash(w) < 0) return { word: 'In trouble', text: 'You owe more than you have.', tone: 'bad' };
   if (!end) return { word: 'Steady', text: 'At this pace, cash does not run out.', tone: 'good' };
   const d = daysBetween(w.date, end);
-  return { word: d < 60 ? 'Tight' : d < 180 ? 'Watch it' : 'Fine for now', text: `At this pace, cash lasts until about ${showDate(end, true)}.`, tone: d < 60 ? 'bad' : 'mid' };
+  return { word: `Until ${showDate(end)}`, text: `At this pace, cash lasts until about ${showDate(end, true)}.`, tone: d < 60 ? 'bad' : 'mid' };
 }
 
 /** The one number that says if an advert paid. */
 function Roi({ w, id }: { w: World; id: number }) {
   const a = w.campaigns.find((x) => x.id === id); if (!a) return null;
   const r = adResult(w, a), n = roi(r), next = nextRoi(w, a, r);
-  return <><p className="big"><b className={`num ${n > 0 ? 'good' : n < 0 ? 'bad' : ''}`}>{percent(n)}</b> ROI so far</p><p className="muted small">{n > 0 ? 'You got back more than you spent.' : n === 0 ? 'You only got your money back.' : <>You are still <Money n={r.spent - r.earned} /> short.</>} {next ? `One more month from ${r.now === 1 ? 'the student who stayed' : 'those who stayed'} makes it ${percent(next.roi)}.` : 'Nobody from this advert is paying you now.'} Rooms, tax and your time are not counted.</p></>;
+  return <><p className="big"><b className={`num ${n > 0 ? 'good' : n < 0 ? 'bad' : ''}`}>{percent(n)}</b> ROI so far</p><p className="muted small">{n > 0 ? 'It paid for itself.' : n === 0 ? 'You got your money back.' : <><Money n={r.spent - r.earned} /> short so far.</>}{next ? ` Next month: ${percent(next.roi)}.` : ''}</p></>;
 }
 
+/** How a talk is going, as four bars. */
+const GOING = ['Going badly', 'Not convinced', 'Thinking', 'Ready'];
+const Going = ({ n }: { n: number }) => <p className={`going g${n}`}><i aria-hidden>{[1, 2, 3, 4].map((k) => <em key={k} className={k <= n ? 'on' : ''} />)}</i>{GOING[n - 1]}</p>;
+
+/** What came of the last choice, in one line. The reasons are one tap away. */
+function Told({ r, more }: { r: Result; more: () => void }) {
+  return <button className={`told ${r.tone ?? ''}`} onClick={more} aria-label={`${r.title}. See why`}><Icon name={r.tone === 'good' ? 'up' : r.tone === 'bad' ? 'down' : 'do'} size={20} /><span><T>{r.title}</T></span><i aria-hidden>›</i></button>;
+}
 function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count: number; onChoose: (id: string) => void; go: (t: string) => void }) {
   const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
   const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? card.ctx.wid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
   // the answer is marked, then the card leaves; a second tap cannot answer the next card by mistake
-  const [picked, setPicked] = useState<string>(), done = useRef(false);
+  const [picked, setPicked] = useState<string>(), [past, setPast] = useState(false), [every, setEvery] = useState(false), done = useRef(false);
   const answer = (id: string) => { if (done.current) return; done.current = true; if (calm()) { onChoose(id); return; } setPicked(id); setTimeout(() => onChoose(id), 260); };
+  // at most four answers at first: the best one, the first two and the last. The others are one tap away
+  const list = v.choices, few = every || list.length < 5 ? list : list.filter((c, i) => i < 2 || c.best !== undefined || (card.def === 'place' && i === list.findIndex((x) => /^(room|online):/.test(x.id))) || (talk ? c.id === 'decide' : i === list.length - 1));
   return (
     <article className={`card${picked ? ' leaving' : ''}`}>
       <header className="card-top">
@@ -41,21 +51,23 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       </header>
       {v.quote && <blockquote><T>{`“${v.quote}”`}</T></blockquote>}
       {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
-      {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
-      {v.body && <p className={v.lines ? 'muted' : ''}>{v.lines ? <T>{v.body}</T> : <Short>{v.body}</Short>}</p>}
+      {v.lines && <div className="chat" aria-live="polite">{v.lines.length > 2 && !past && <button className="dotmore" aria-label="Show the earlier talk" onClick={() => setPast(true)}>•••</button>}{v.lines.slice(past ? 0 : -2).map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
+      {v.level && <Going n={v.level} />}
+      {v.body && <p className={v.lines ? 'muted' : ''}><Short>{v.body}</Short></p>}
       {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
       {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <ReportBox w={w} run={w.runs.find((r) => r.id === card.ctx.rid)!} change={(step) => go(`team:${w.runs.find((r) => r.id === card.ctx.rid)!.task}:${step ?? ''}`)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
       {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
-        {v.choices.map((c) => (
+        {few.map((c) => (
           <button key={c.id} disabled={!!c.locked} className={`${c.best !== undefined ? 'best' : ''}${picked === c.id ? ' picked' : ''}`} onClick={() => answer(c.id)}>
             {c.best !== undefined && <em className="ribbon"><Icon name="star" size={15} />Best fit{c.best && `: ${c.best}`}</em>}
             <span><T>{c.label}</T></span>
             {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}
           </button>
         ))}
+        {few.length < list.length && <button className="quiet" onClick={() => setEvery(true)}>{list.length - few.length} more ways</button>}
       </div>
     </article>
   );
@@ -100,44 +112,42 @@ function Change({ w }: { w: World }) {
 }
 const KIND = { money: 'coin', cost: 'coin', life: 'sun', key: 'goal' } as const;
 
-export function Home({ w, onChoose, go, running }: { w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void; running: boolean }) {
+export function Home({ w, onChoose, go, running, told, more }: { told?: Result; more: () => void; w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void; running: boolean }) {
   const o = outlook(w), m = monthlyPicture(w), owed = unpaid(w).reduce((s, e) => s + e.amount, 0), c = curve(w);
   const card = w.inbox[0];
-  const next = upcoming(w, 45).filter((u, i, all) => u.kind !== 'cost' || all.findIndex((x) => x.kind === 'cost') === i).slice(0, 4);
-  const latest = w.log[w.log.length - 1];
+  const next = upcoming(w, 45).filter((u, i, all) => u.kind !== 'cost' || all.findIndex((x) => x.kind === 'cost') === i).slice(0, 3);
   return (
     <main className="home">
+      {told && !running && <Told r={told} more={more} />}
       {card
         ? <CardBox key={card.id} w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} go={go} />
         : <div className="stage"><Strip w={w} /><Room w={w} moving={running} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
       <section className="panel top">
         <div className="row"><p className="cash"><Money n={cash(w)} glide /><Change w={w} /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>
         <Runway past={c.past} next={c.next} label={o.text} />
-        {o.tone !== 'good' && <p className="ends small muted">{o.text}</p>}
         <dl className="stats">
           <div><dt>A month</dt><dd className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} glide /></dd></div>
           <div><dt>Students</dt><dd className="num">{activeStudents(w).length}</dd></div>
           <div><dt>{owed ? 'Owed to you' : 'Energy'}</dt><dd className="num">{owed ? <Money n={owed} /> : Math.round(w.me.energy)}</dd></div>
         </dl>
       </section>
-      <Notes w={w} go={go} />
-      <section className="panel">
+      {!card && <Notes w={w} go={go} />}
+      {!card && <section className="panel">
         <h2>Coming up</h2>
         <ul className="list next">{next.map((u, i) => <li key={i} className="row"><span><i className={`bead ${u.kind}`}><Icon name={KIND[u.kind]} size={17} /></i><T>{u.label}</T></span><time>{showDate(u.date)}</time></li>)}</ul>
-      </section>
-      {latest && <button className="panel latest" onClick={() => go('history')}><span className="muted small">Last thing that happened</span><span><T>{latest.title}</T></span></button>}
+      </section>}
     </main>
   );
 }
 
 function hintFor(w: World, go: (t: string) => void) {
   const link = (tab: string, t: string) => <button className="link" onClick={() => go(tab)}>{t}</button>;
-  if (w.job.status === 'employed') return <>When you are ready to leave, {link('you', 'give notice')}.</>;
-  if (!w.business.registeredOn && !w.business.registerDoneOn) return <>Before you can take paying students, {link('business', 'register')}.</>;
+  if (w.job.status === 'employed') return <>Ready to leave? {link('you', 'Give notice')}.</>;
+  if (!w.business.registeredOn && !w.business.registerDoneOn) return <>Next step: {link('business', 'register')}.</>;
   const post = w.scheduled.find((x) => x.def === 'applicants');
-  if (post) return <>Your job post is out. People answer by {showDate(post.on)}. Press Continue.</>;
-  if (!w.staff.length && w.business.registeredOn && TASKS.some((t) => w.sops[t.id]?.on)) return <>Your steps are ready, but nobody works for you yet. {link('team', 'Hire someone')}.</>;
-  if (w.students.some((s) => s.status === 'waiting') && w.business.registeredOn) return <>People are waiting. {link('people', 'Find them a place')}.</>;
-  if (!w.students.some((s) => s.status === 'active')) return <>Few people know you yet. {link('city', 'Advertise in a district')}.</>;
+  if (post) return <>People answer your job post by {showDate(post.on)}.</>;
+  if (!w.staff.length && w.business.registeredOn && TASKS.some((t) => w.sops[t.id]?.on)) return <>Your steps need a person. {link('team', 'Hire someone')}.</>;
+  if (w.students.some((s) => s.status === 'waiting') && w.business.registeredOn) return <>{link('people', 'People are waiting')}.</>;
+  if (!w.students.some((s) => s.status === 'active')) return <>No students yet. {link('city', 'Advertise')}.</>;
   return null;
 }

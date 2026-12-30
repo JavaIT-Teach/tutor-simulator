@@ -41,7 +41,7 @@ export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => v
 
       <Section title="The year"><Year values={season} month={monthOf(w.date)} /></Section>
 
-      <p className="muted small">A drawing, not to scale. District names are real, the rivals are invented and most figures are guesses. See More, Assumptions.</p>
+      <p className="muted small">Not to scale. Rivals are invented, most figures are guesses.</p>
       </>}
 
       {open === 'ads' && <Sheet title="Advertise" onClose={() => setOpen(undefined)}>
@@ -53,9 +53,8 @@ export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => v
         <h3>What it says</h3><div className="says">{([[undefined, 'What you teach', 'Plain'], ['price', 'Your price', 'More people, tighter budgets'], ...stories.map((o) => [o.id, `${o.name}: ${gotText(o)}`, 'Proof. People come with more trust'] as [number, string, string])] as [typeof say, string, string][]).map(([v, t, n]) => <button key={String(v)} aria-pressed={say === v} onClick={() => setSay(v)}><b>{t}</b><small>{n}{sayLift(w, v) > 1 && `, about ${Math.round((sayLift(w, v) - 1) * 100)}% more ask`}</small></button>)}</div>
         {!stories.length && <p className="muted small">When a student reaches a goal and agrees, you can show the result here.</p>}
         <h3>How much</h3><div className="picks wide">{c.tiers.map((n, i) => <button key={n} aria-pressed={tier === i} onClick={() => setTier(i)}><Money n={n} /></button>)}</div>
-        <dl className="stats"><div><dt>Runs</dt><dd className="num">{c.days} days</dd></div><div><dt>May ask</dt><dd className="num">about {leads < 1 ? '1 or none' : Math.round(leads)}</dd></div><div><dt>Each</dt><dd><Money n={budget / Math.max(leads, 0.5)} /></dd></div></dl>
         <Verdict a={adAdvice(w, leads, budget)} />
-        <p className="muted small">An estimate built on guesses.</p>
+        <p className="muted small">{c.days} days. An estimate built on guesses.</p>
         <div className="actions"><button className="primary" disabled={!!block} onClick={() => { apply(launch(w, ch, sel, budget, say)); setOpen(undefined); }}>{block ?? <>Start for <Money n={budget} /></>}</button></div>
       </Sheet>}
 

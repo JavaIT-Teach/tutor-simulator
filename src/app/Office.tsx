@@ -5,7 +5,7 @@ import { DEBT_DAY, KINDS, PAPER, aheadBlock, bankBlock, bankSum, buyKit, findMon
 import { register } from '../engine/cards';
 import { showDate } from '../engine/dates';
 import { Icon } from './art';
-import { Causes, Money, Section, Sheet, T } from './ui';
+import { Causes, Fold, Money, Section, Sheet, T } from './ui';
 
 type Props = { w: World; apply: (w: World) => void };
 const Line = ({ ok, children }: { ok: boolean; children: React.ReactNode }) => <li><span className={ok ? 'good' : 'bad'}><Icon name={ok ? 'do' : 'warn'} size={22} /></span><div>{children}</div></li>;
@@ -16,13 +16,13 @@ export function Papers({ w, apply }: Props) {
   if (!b.registeredOn) return (
     <Section title="Registration">
       {b.registerDoneOn ? <p>In progress. Ready on {showDate(b.registerDoneOn)}.</p>
-        : <><p>You need this before anyone can pay you for lessons. It costs <Money n={num(w, 'reg.fee')} /> and takes about {num(w, 'reg.days')} days. After that, social tax of <Money n={num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')} /> is due every month, even with no students.</p>
+        : <><p>You need this before anyone can pay you.</p><dl className="stats"><div><dt>Costs</dt><dd><Money n={num(w, 'reg.fee')} /></dd></div><div><dt>Takes</dt><dd className="num">{num(w, 'reg.days')} days</dd></div><div><dt>Tax each month</dt><dd><Money n={num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')} /></dd></div></dl>
           <button onClick={() => apply(register(w))}>Register as a sole trader</button></>}
     </Section>
   );
   const start = `${w.date.slice(0, 8)}01`, next = taxBill(w, totals(w, start, w.date).by.fees ?? 0, 0), bare = w.staff.filter((s) => s.papers === 'none').length;
   return (
-    <Section title="Papers" aside={<i className={`tag ${findings(w).length ? '' : 'verified'}`}>{findings(w).length ? `${findings(w).length} not in order` : 'in order'}</i>}>
+    <Fold title="Papers" aside={<i className={`tag ${findings(w).length ? '' : 'verified'}`}>{findings(w).length ? `${findings(w).length} not in order` : 'in order'}</i>}>
       <ul className="list papers">
         <Line ok>Sole trader since {showDate(b.registeredOn, true)}<small>{l.big ? `About ${num(w, 'tax.big')}% of fees, because you are over the limit` : `${num(w, 'tax.turnover')}% of fees, and a fixed social tax`}</small></Line>
         <Line ok={!!l.receipts}>{l.receipts ? 'Every payment has a receipt' : <>Payments have no receipts<small>The fine is <Money n={num(w, 'tax.receiptFine')} /></small><button className="link" onClick={() => apply(setReceipts(w))}>Set up a payment code</button></>}</Line>
@@ -38,7 +38,7 @@ export function Papers({ w, apply }: Props) {
       <h3>New students sign</h3>
       <div className="picks">{([['none', 'Nothing'], ['short', 'One page'], ['strict', 'Full contract']] as const).map(([id, t]) => <button key={id} aria-pressed={l.agreement === id} onClick={() => apply(setAgreement(w, id))}>{t}</button>)}</div>
       <p className="small muted">{{ none: 'Easy to start, and easy to pay late.', short: 'Fewer late payments. Most people like it.', strict: 'Fewest late payments. Some people trust you less.' }[l.agreement]}</p>
-    </Section>
+    </Fold>
   );
 }
 
@@ -46,7 +46,7 @@ export function Papers({ w, apply }: Props) {
 export function Things({ w, apply }: Props) {
   const [open, setOpen] = useState<string>(), kind = open ? kindOf(open) : undefined, mine = open ? have(w, open) : undefined;
   return (
-    <Section title="Things you teach with">
+    <Fold title="Things you teach with">
       <div className="kit">{KINDS.map((k) => { const h = have(w, k.id), left = h ? Math.max(0, 100 - h.wear) : 0; return (
         <button key={k.id} className={h ? '' : 'none'} onClick={() => setOpen(k.id)}><b>{k.name}</b><small>{h ? gradeOf(h).name : 'You have none'}</small>
           {h && <span className="track" role="img" aria-label={`${Math.round(left)}% of its life left`}><i className={left < 15 ? 'low' : left < 40 ? 'mid' : ''} style={{ transform: `scaleX(${left / 100})` }} /></span>}</button>); })}</div>
@@ -59,7 +59,7 @@ export function Things({ w, apply }: Props) {
         <div className="grades">{kind.grades.map((g) => { const p = priceOf(w, g); return (
           <button key={g.id} disabled={cash(w) < p} onClick={() => { apply(buyKit(w, kind.id, g.id)); setOpen(undefined); }}><span><b>{g.name}</b><small>Lasts about {g.life < 24 ? `${g.life} months` : `${Math.round(g.life / 12)} years`}{g.id === 'used' && kind.id === 'books' ? '. Copying books is against the law' : ''}</small></span><b><Money n={p} /></b></button>); })}</div>
       </Sheet>}
-    </Section>
+    </Fold>
   );
 }
 
@@ -76,12 +76,12 @@ export function Debts({ w, apply }: Props) {
       {w.debts.length > 0 && <Section title="Debts">
         <ul className="list">{w.debts.map((d) => <li key={d.id} className="row"><span>{d.name}<small><Money n={Math.min(d.left, d.monthly)} /> on day {DEBT_DAY} of each month{d.missed > 0 && <b className="bad">, {d.missed} missed</b>}</small><button className="link" disabled={cash(w) < d.left} onClick={() => apply(payOff(w, d.id))}>Pay it all</button></span><Money n={d.left} /></li>)}</ul>
       </Section>}
-      <Section title="Ways to find money">
+      <Fold title="Find money" open={cash(w) < 3_000_000}>
         <ul className="list spaces">{ways.map((x) => <li key={x.id}><div><b>{x.name}</b><small>{x.block ?? x.note}</small></div>
           {!x.block && (sure === x.id
             ? <div className="actions" style={{ marginTop: 0 }}><button className="primary" onClick={() => { const r = findMoney(w, x.id); apply(r.world); setDone(r.result); setSure(undefined); }}>Yes, do it</button><button className="quiet" onClick={() => setSure(undefined)}>Cancel</button></div>
             : <button className="quiet" onClick={() => setSure(x.id)}>{x.id === 'bank' ? 'Ask the bank' : x.id === 'ahead' ? 'Ask everyone' : 'Sell'}</button>)}</li>)}</ul>
-      </Section>
+      </Fold>
       {done && <Sheet title={done.title} onClose={() => setDone(undefined)}><h2><T>{done.title}</T></h2><p><T>{done.text}</T></p><Causes list={done.causes} /><div className="actions"><button className="primary" onClick={() => setDone(undefined)}>Continue</button></div></Sheet>}
     </>
   );

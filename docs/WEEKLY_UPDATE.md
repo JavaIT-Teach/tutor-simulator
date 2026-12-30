@@ -47,7 +47,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
    - Use the VARIETY part of the review. Fill the thinnest group first: the stage of the career and the department with the fewest events. At least 2 must be possible before the first student, and at least 2 need several students.
    - Mix them: some are chances, some are problems, some are only funny or human. At least 2 start a chain, where an event with `followUp` comes weeks or months later because of the choice.
    - Think of the whole city and the whole life: neighbours, transport, weather, money, health, friends, technology, schools, officials, rivals, holidays, rooms, strangers. Season matters, so use the `month` condition.
-   - Keep the text short. Title up to 6 words, body up to 2 sentences, each result up to 2 sentences. The game shows pictures, not essays.
+   - Keep the text short. The owner finds the game too much to read. Title up to 6 words, body one sentence of up to 12 words, each choice up to 7 words, each result one sentence of up to 12 words. The game shows only one sentence of a body, so put what matters in it.
    - A good consequence follows from the choice, surprises a little, and often arrives weeks later (`later`). Kind acts may pay back and shortcuts may catch up, but not always. Never close off the player's future.
    - Do not make the game easier or harder overall by accident. Run `npm run review` again after your changes and compare.
 7. Set `updatedOn` to today's date in Tashkent. The app ignores a file whose date is not newer than the one it has.

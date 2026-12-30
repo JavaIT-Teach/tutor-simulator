@@ -3,7 +3,7 @@ import type { Result, Setup, World } from '../engine/types';
 import type { Currency } from '../engine/format';
 import { applyWorldData, type WorldData } from '../engine/worldData';
 import { newWorld, nextDay, runToNext } from '../engine/sim';
-import { decide } from '../engine/cards';
+import { decide, viewCard } from '../engine/cards';
 import { showDate, showWeekday } from '../engine/dates';
 import { migrate } from '../engine/save';
 import { keepNow, loadCareer, newerElsewhere, read, saveCareer, saveQuick, write } from './storage';
@@ -29,7 +29,7 @@ export function App() {
   const [w, setW] = useState<World>(), [data, setData] = useState<WorldData>(), [prefs, setPrefs] = useState<Prefs>({ cur: 'UZS', seenNews: '' });
   const [aim, setAim] = useState<{ task: TaskId; step?: number }>();
   const [tab, setTab] = useState<Tab>('home'), [page, setPage] = useState<Page>('more');
-  const [result, setResult] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
+  const [result, setResult] = useState<Result>(), [told, setTold] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
   const now = useRef<World>(undefined), stop = useRef(false), [way, setWay] = useState('');
 
   const show = useCallback((x: World) => { now.current = x; setW(x); }, []);
@@ -84,15 +84,17 @@ export function App() {
     scrollTo(0, 0);
   };
   const goPage = (p: Page) => { setPage(p); scrollTo(0, 0); if (p === 'news') savePrefs({ ...prefs, seenNews: newest }); };
-  const toCard = () => setTimeout(() => (document.querySelector('.chat p:nth-last-child(2)') ?? document.querySelector('.card'))?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }), 60);
+  const toCard = () => setTimeout(() => (document.querySelector('.told') ?? document.querySelector('.card'))?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }), 60);
   const choose = (card: number, id: string) => {
     const r = decide(w, card, id); apply(r.world);
-    if (r.result.title) setResult(r.result);
+    const c = w.inbox.find((x) => x.id === card), same = c && viewCard(w, c).choices.find((x) => x.id === id)?.label === r.result.title;
+    // the player just read the choice, so its name is not repeated
+    setTold(r.result.title ? { ...r.result, title: same ? r.result.text : r.result.title } : undefined);
     if (r.world.inbox.length) toCard(); else scrollTo({ top: 0 });
   };
   const run = async () => {
     if (running) { stop.current = true; return; }
-    setTab('home'); scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+    setTold(undefined); setTab('home'); scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
     if (calm()) { apply(runToNext(w)); toCard(); return; }
     stop.current = false; setRunning(true);
     for (let i = 0; i < 62 && !stop.current; i++) {
@@ -111,10 +113,10 @@ export function App() {
         <div><b className="num">{showDate(w.date, true)}</b><span>{showWeekday(w.date).slice(0, 3)}</span></div>
         <button className="cur" onClick={() => savePrefs({ ...prefs, cur: prefs.cur === 'UZS' ? 'USD' : 'UZS' })} aria-label={`Money is shown in ${prefs.cur === 'UZS' ? 'sum' : 'dollars'}. Tap to switch.`}><i aria-hidden className={prefs.cur === 'UZS' ? 'on' : ''}>sum</i><i aria-hidden className={prefs.cur === 'USD' ? 'on' : ''}>$</i></button>
         <button className="menu" aria-label="More" aria-current={tab === 'more' ? 'page' : undefined} disabled={running} onClick={() => { setPage('more'); go('more'); }}><Icon name="more" />{prefs.seenNews < newest && <i className="pip" />}</button>
-        <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} sum · Central Bank, {showDate(rate.date, true)}{data.rate.label !== 'verified' && ' (press)'}</p>
+        <p className="rate">$1 = {rate.uzsPerUsd.toLocaleString('en-US', { maximumFractionDigits: 0 })} sum</p>
       </header>
       <div className={`view ${way}`} key={tab + page}>
-        {tab === 'home' && <Home w={w} onChoose={choose} go={go} running={running} />}
+        {tab === 'home' && <Home w={w} onChoose={choose} go={go} running={running} told={told} more={() => setResult(told)} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'team' && <TeamTab key={aim ? `${aim.task}${aim.step}` : 'team'} at={aim} w={w} apply={apply} home={() => go('home')} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'city' && <CityTab w={w} apply={apply} report={(r) => { apply(r.world); setResult(r.result); }} />}
@@ -128,7 +130,7 @@ export function App() {
         <nav>{tab !== 'more' && <i className="marker" aria-hidden style={{ transform: `translateX(${TABS.findIndex(([id]) => id === tab) * 100}%)` }}><b /></i>}{TABS.map(([id, t]) => <button key={id} aria-current={tab === id ? 'page' : undefined} disabled={running} onClick={() => go(id)}><Icon name={id} />{t}{id === 'home' && blocked && <i className="pip" />}</button>)}</nav>
       </footer>
       {result && <Sheet title={result.title} onClose={() => setResult(undefined)}>
-        {result.tone && <Verdict tone={result.tone} />}<h2><T>{result.title}</T></h2><p><T>{result.text}</T></p>
+        {result.tone && <Verdict tone={result.tone} />}<h2><T>{result.title}</T></h2>{result.text !== result.title && <p><T>{result.text}</T></p>}
         {result.causes.length > 0 && <><h3>Why</h3><Causes list={result.causes} /></>}
         <form method="dialog" className="actions"><button className="primary">OK</button></form>
       </Sheet>}

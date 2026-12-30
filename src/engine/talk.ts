@@ -52,7 +52,7 @@ function show(w: World, t: Talk) {
   const card = addCard(w, 'talk', { tid: t.id });
   w.inbox = [card, ...w.inbox.filter((c) => c !== card)]; // a conversation comes before anything else
 }
-const mood = (w: World, t: Talk) => { const x = total(w, t); return x >= 65 ? 'They seem ready.' : x >= 45 ? 'They are thinking about it.' : x >= 28 ? 'They are not convinced yet.' : 'This is going badly.'; };
+const levelNow = (w: World, t: Talk) => { const x = total(w, t); return x >= 65 ? 4 : x >= 45 ? 3 : x >= 28 ? 2 : 1; };
 
 // ---------------- what the player sees ----------------
 export function viewTalk(w: World, card: Card): CardView {
@@ -77,9 +77,9 @@ export function viewTalk(w: World, card: Card): CardView {
     add('decide', { price: 'Ask if they would like to start', raise: 'Ask if they can agree to it', stay: 'Ask if they will stay', contact: c ? CONTACTS[c.kind].ask : '' }[t.topic], 'Not certain');
     add('leave', { price: 'Tell them to take their time', raise: 'Drop the idea', stay: 'Let them go kindly', contact: 'Leave it there for today' }[t.topic]);
   }
-  const bits = [t.patience > 0 ? mood(w, t) : `${name} looks at the time. It is now or never.`];
+  const bits = t.patience > 0 ? [] : [`${name} must go now.`];
   if (mind.known) bits.push(`${LEARNED[mind.priority].note}.`);
-  return { dept: s ? 'students' : 'market', title: s ? payerLong(s) : `${c!.name}, ${CONTACTS[c!.kind].role.toLowerCase()}`, body: bits.join(' '), lines: t.lines.slice(-6), choices };
+  return { dept: s ? 'students' : 'market', title: s ? payerLong(s) : `${c!.name}, ${CONTACTS[c!.kind].role.toLowerCase()}`, body: bits.join(' '), lines: t.lines.slice(-6), level: levelNow(w, t), choices };
 }
 
 // ---------------- playing a turn ----------------

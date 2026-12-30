@@ -98,12 +98,12 @@ const H: Record<string, Handler> = {
     view(w, c) {
       const s = subjectOf(w, c)!;
       return {
-        dept: 'teaching', title: `${s.name} came for the trial`, body: `You taught for forty minutes and found two things worth fixing. ${payerOf(s)} is in no hurry to leave and waits for you to speak.`,
+        dept: 'teaching', title: `${s.name} came for the trial`, body: `${payerOf(s)} waits for you to speak.`,
         choices: [
-          { id: 'ask', label: `Sit down and talk about joining at ${money(w.business.price)}` },
-          { id: 'quick', label: 'Just ask if they want to join', hint: 'One question, no long talk · Not certain' },
-          { id: 'half', label: 'Open with a half-price first month', hint: `Full price after that. You give up ${money(w.business.price / 2)}` },
-          { id: 'think', label: 'Send a short written plan, then talk' },
+          { id: 'ask', label: `Talk about joining at ${money(w.business.price)}` },
+          { id: 'quick', label: 'Just ask if they want to join', hint: 'Quick · Not certain' },
+          { id: 'half', label: 'Offer a half-price first month', hint: `You give up ${money(w.business.price / 2)}` },
+          { id: 'think', label: 'Send a short plan, then talk' },
         ],
       };
     },
@@ -129,7 +129,7 @@ const H: Record<string, Handler> = {
       if (none) choices.push({ id: 'full', label: `Open a new group, ${s.part}s`, locked: none });
       choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: `${others > 0 ? `${others} ${others === 1 ? 'other waits' : 'others wait'} for ${s.part}s too` : 'You can place them later from People'}` });
       const busy = partBusy(w, s.part) ? ` Your job fills your ${s.part}s.` : '';
-      return { dept: 'space', title: `Where will ${s.name} study?`, body: busy.trim(), facts: [...facts(w, s), ['coin', `${money(s.price)} a month`]], choices };
+      return { dept: 'space', title: `Where will ${s.name} study?`, body: busy.trim(), facts: [...facts(w, s).filter(([k]) => ['level', 'clock', 'home'].includes(k)), ['coin', `${money(s.price)} a month`]], choices };
     },
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
@@ -328,10 +328,10 @@ const H: Record<string, Handler> = {
       const a = w.campaigns.find((x) => x.id === c.ctx.ad)!, ch = channel(a.channel), r = adResult(w, a), k = campaignBlock(w, ch, a.district, a.budget), big = ch.tiers.find((x) => x > a.budget), k2 = big && campaignBlock(w, ch, a.district, big);
       return {
         dept: 'market', title: `${ch.name} is over. Did it work?`, body: `${districtName(a.district)}, ${ch.days} days.`,
-        stats: [['Spent', money(r.spent)], ['Asked', String(r.asked)], ['Joined', String(r.joined)], ['One enquiry', r.asked ? money(r.spent / r.asked) : 'none'], ['One student', r.joined ? money(r.spent / r.joined) : 'none'], ['Came back', money(r.earned)]],
+        stats: [['Spent', money(r.spent)], ['Asked', String(r.asked)], ['Joined', String(r.joined)], ['Came back', money(r.earned)]],
         choices: [
-          { id: 'same', label: 'Run it again', hint: `Costs ${money(a.budget)}. The same street is getting tired of it`, ...(k && { locked: k }) },
-          ...(big ? [{ id: 'more', label: 'Run it again, bigger', hint: `Costs ${money(big)}. The same street is getting tired of it`, ...(k2 && { locked: k2 }) }] : []),
+          { id: 'same', label: 'Run it again', hint: `Costs ${money(a.budget)} · Fewer people will ask`, ...(k && { locked: k }) },
+          ...(big ? [{ id: 'more', label: 'Run it again, bigger', hint: `Costs ${money(big)} · Fewer people will ask`, ...(k2 && { locked: k2 }) }] : []),
           { id: 'stop', label: 'Leave it there' },
         ],
       };
@@ -532,7 +532,7 @@ const H: Record<string, Handler> = {
       const left = w.log.filter((l) => l.date >= from && l.date <= to && l.title.endsWith(' left')).length;
       return {
         dept: 'money', title: `${showMonth(from)} in review`,
-        body: t.net >= 0 ? 'You ended the month with more than you started.' : 'You spent more than you earned this month.',
+        body: '',
         stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ...(t.by.wages ? [['Your team', money(-t.by.wages)] as [string, string]] : []), ...((t.by.supplies ?? 0) + (t.by.office ?? 0) + (t.by.debt ?? 0) < 0 ? [['Things, papers, debts', money(-(t.by.supplies ?? 0) - (t.by.office ?? 0) - (t.by.debt ?? 0))] as [string, string]] : []), ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
         choices: [{ id: 'ok', label: 'Carry on' }],
       };

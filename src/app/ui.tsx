@@ -51,13 +51,16 @@ export function Causes({ list }: { list: Cause[] }) {
     </ul>
   );
 }
-/** The first sentence, with the rest one tap away. */
+/** The one sentence that matters: the first with a number in it, or simply the first. The rest is one tap away. */
 export function Short({ children }: { children: string }) {
-  const [all, setAll] = useState(false);
-  const cut = children.search(/[.!?][”"]?\s+(?=\S)/), end = cut < 0 ? -1 : children.indexOf(' ', cut);
-  if (all || end < 0 || children.length < 90) return <T>{children}</T>;
-  return <><T>{children.slice(0, end)}</T> <button className="link" onClick={() => setAll(true)}>More</button></>;
+  const [all, setAll] = useState(false), parts = children.split(/(?<=[.!?][”"]?)\s+(?=\S)/);
+  if (all || parts.length < 2) return <T>{children}</T>;
+  return <><T>{parts.find((p) => /\d/.test(p)) ?? parts[0]!}</T> <button className="dotmore" aria-label="Read all" onClick={() => setAll(true)}>•••</button></>;
 }
+/** A part of a page that stays closed until it is wanted. */
+export const Fold = ({ title, aside, open, children }: { title: ReactNode; aside?: ReactNode; open?: boolean; children: ReactNode }) => (
+  <details className="panel fold" open={open}><summary><h2>{title}</h2>{aside}</summary>{children}</details>
+);
 /** What a choice costs, as small pictures. */
 export function Tags({ hint }: { hint: string }) {
   const known: [RegExp, string, string][] = [[/^Costs (.+)$/, 'coin', '$1'], [/^Not certain$/, 'maybe', 'May fail'], [/^They may refuse$/, 'maybe', 'May refuse'], [/^Takes time and energy$/, 'bolt', 'Energy'], [/^(\d+) days off$/, 'moon', '$1 days'], [/^Lessons end$/, 'door', 'Lessons end'], [/^No (extra|room) cost$/, 'coin', 'Free']];

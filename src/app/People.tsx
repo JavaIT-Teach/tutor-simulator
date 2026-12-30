@@ -14,7 +14,7 @@ import { NewGroup } from './NewGroup';
 import { Trace } from './Trace';
 import { Climb, Results, away } from './Results';
 import { levelOf, testName } from '../engine/results';
-import { Causes, Money, Section, Sheet, Tags } from './ui';
+import { Fold, Causes, Money, Section, Sheet, Tags } from './ui';
 
 const mood = (s: Student) => (s.satisfaction >= 78 ? 'Very happy' : s.satisfaction >= 65 ? 'Happy' : s.satisfaction >= 55 ? 'Unsure' : 'Unhappy');
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
@@ -38,14 +38,14 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
       <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'groups'} onClick={() => setPage('groups')}><Icon name="people" size={18} />Groups</button><button aria-pressed={page === 'results'} onClick={() => setPage('results')}><Icon name="goal" size={18} />Results</button></div>
       {fresh && <NewGroup w={w} onClose={() => setFresh(false)} report={report} />}
       {page === 'results' ? <Results w={w} report={report} /> : <>
-      {!groups.length && !list.length && <p className="muted">No students yet. More outreach hours bring more enquiries. Set them in You, or advertise in City.</p>}
+      {!groups.length && !list.length && <p className="muted">No students yet. Advertise in City.</p>}
       {groups.map((x) => {
         const m = membersOf(w, x.id), sum = groupMoney(w, x), left = sum.left;
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
-            <p className="muted small">{cap(x.part)}, {x.place === 'room' ? 'in a room' : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'Nobody'} teaches` : ''} · {left < 0 ? 'loses' : 'earns'} <b className={left < 0 ? 'bad' : 'good'}><Money n={Math.abs(left)} /></b> a month</p>
-            {left < 0 && <button className="link warnline" onClick={() => setGid(x.id)}><Icon name="warn" size={16} />{sum.count} of {sum.need} students it needs. See what helps</button>}
-            <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelOf(q)}{q.aim && `, ${away(w, q.aim.by).replace(' months', ' mo').replace(' weeks', ' wk')}`}</small></button>)}</div>
+            <p className="muted small">{cap(x.part)}, {x.place === 'room' ? 'in a room' : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'No teacher'}` : ''} · <b className={left < 0 ? 'bad' : 'good'}>{left > 0 && '+'}<Money n={left} /></b> a month</p>
+            {left < 0 && <button className="link warnline" onClick={() => setGid(x.id)}><Icon name="warn" size={16} />Has {sum.count}, needs {sum.need}</button>}
+            <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelOf(q)}</small></button>)}</div>
           </Section>
         );
       })}
@@ -54,10 +54,10 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         <ul className="list">{list.map((q) => <li key={q.id} className="row"><span>{q.name} <small>{levelName(q.level)}, {q.part}s, {daysBetween(q.waitingSince!, w.date)} days</small></span>
           <button className="quiet" disabled={!ready} onClick={() => { apply(placeNow(w, q.id)); home(); }}>Place</button></li>)}</ul>
       </Section>}
-      {w.contacts.length > 0 && <Section title="Contacts">
+      {w.contacts.length > 0 && <Fold title={`Contacts, ${w.contacts.length}`}>
         <ul className="list">{w.contacts.map((x) => <li key={x.id}><button className="rowbtn" onClick={() => setCid(x.id)}><span className="with"><Figure id={x.id} size={46} /><span>{x.name}<small>{CONTACTS[x.kind].role}</small></span></span><span className={x.dealUntil && x.dealUntil >= w.date ? 'good' : 'muted'}>{x.dealUntil && x.dealUntil >= w.date ? 'Deal' : closeness(x.stance)}</span></button></li>)}</ul>
-      </Section>}
-      {activeStudents(w).length > 0 && <p className="key small muted"><i className="good" />happy <i className="mid" />unsure <i className="bad" />unhappy. The ring fills as they near their goal.</p>}
+      </Fold>}
+      {activeStudents(w).length > 0 && <p className="key small muted"><i className="good" />happy <i className="mid" />unsure <i className="bad" />unhappy</p>}
       </>}
 
       {s && <Sheet title={s.name} onClose={close}>
