@@ -6,7 +6,7 @@ import { TASKS } from '../data/sops';
 import { upcoming } from '../engine/sim';
 import { adResult, nextRoi, percent, roi } from '../engine/market';
 import { viewCard } from '../engine/cards';
-import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
+import { Figure, Icon, Room, Runway, Sign, Thing, moodTone } from './art';
 import { Notes } from './Advice';
 import { Climb } from './Results';
 import { ReportBox } from './Trace';
@@ -51,7 +51,7 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       </header>
       {v.quote && <blockquote><T>{`“${v.quote}”`}</T></blockquote>}
       {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
-      {v.lines && <div className="chat" aria-live="polite">{v.lines.length > 2 && !past && <button className="dotmore" aria-label="Show the earlier talk" onClick={() => setPast(true)}>•••</button>}{v.lines.slice(past ? 0 : -2).map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
+      {v.lines && <div className="chat" aria-live="polite">{v.lines.length > 2 && !past && <button className="dotmore" aria-label="Show the earlier talk" onClick={() => setPast(true)}>•••</button>}{v.lines.slice(past ? 0 : -2).map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}>{l.me && <Sign text={l.text} size={20} />}<T>{l.text}</T></p>)}</div>}
       {v.level && <Going n={v.level} />}
       {v.body && <p className={v.lines ? 'muted' : ''}><Short>{v.body}</Short></p>}
       {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
@@ -63,8 +63,9 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
         {few.map((c) => (
           <button key={c.id} disabled={!!c.locked} className={`${c.best !== undefined ? 'best' : ''}${picked === c.id ? ' picked' : ''}`} onClick={() => answer(c.id)}>
             {c.best !== undefined && <em className="ribbon"><Icon name="star" size={15} />Best fit{c.best && `: ${c.best}`}</em>}
-            <span><T>{c.label}</T></span>
-            {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}
+            <Sign text={c.label} />
+            <div><span><T>{c.label}</T></span>
+            {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}</div>
           </button>
         ))}
         {few.length < list.length && <button className="quiet" onClick={() => setEvery(true)}>{list.length - few.length} more ways</button>}

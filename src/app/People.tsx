@@ -4,7 +4,7 @@ import { CONTACTS, LEARNED } from '../data/talk';
 import { districtName, activeStudents, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
-import { Figure, Icon, moodTone } from './art';
+import { Figure, Icon, moodTone, Sign } from './art';
 import { groupMoney } from '../engine/advice';
 import { askMove, giftCost, mergeInto, mergeLocked, mergeTargets, moveWorries, placesFor, recommended, type Ask, type Place } from '../engine/places';
 import { assign, teacherOf } from '../engine/staff';
@@ -78,7 +78,7 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
           <button className="link" disabled={!ready} onClick={() => { close(); setFresh(true); }}>Open a new group at another time</button>
           {!places.length && <p className="muted">No other place is free right now.</p>}</>}
         {ask === 'move' && to && <><h3>Ask {payerOf(s)} first</h3><p>{to.label}. They move only if they say yes.</p>
-          <div className="choices">{([['plain', '“Would another group be all right?”', ''], ['why', '“I think you would learn faster there.”', 'Takes time and energy'], ['gift', '“And 10% off next month, for the trouble.”', `Costs ${money(giftCost(s))}`]] as [Ask, string, string][]).map(([k, t, h]) => <button key={k} disabled={k === 'gift' && cash(w) < giftCost(s)} onClick={() => { close(); report(askMove(w, s.id, to.id, k)); }}><span>{t}</span>{h && <Tags hint={h} />}</button>)}</div>
+          <div className="choices">{([['plain', '“Would another group be all right?”', ''], ['why', '“I think you would learn faster there.”', 'Takes time and energy'], ['gift', '“And 10% off next month, for the trouble.”', `Costs ${money(giftCost(s))}`]] as [Ask, string, string][]).map(([k, t, h]) => <button key={k} disabled={k === 'gift' && cash(w) < giftCost(s)} onClick={() => { close(); report(askMove(w, s.id, to.id, k)); }}><Sign text={k === 'gift' ? '10% off' : k === 'why' ? 'lesson' : 'ask about'} /><div><span>{t}</span>{h && <Tags hint={h} />}</div></button>)}</div>
           <button className="link" onClick={() => setTo(undefined)}>Choose another group</button></>}
         {s.mind.memory.length > 0 && <><h3>Between you</h3><ul className="list">{s.mind.memory.slice(-5).reverse().map((m, i) => <li key={i} className="row"><span>{m.text}</span><time>{showDate(m.date)}</time></li>)}</ul></>}
         <h3>What shaped how they feel</h3>

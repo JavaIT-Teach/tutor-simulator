@@ -259,3 +259,7 @@ a.button { display: grid; place-items: center; min-height: 48px; padding: 12px 1
 .verdict .stats { margin: 10px 0 0; color: var(--ink); } .verdict > p { margin: 8px 0 0; color: var(--ink); } .verdict summary { color: var(--muted); font-size: 15px; min-height: 32px; display: flex; align-items: end; text-decoration: underline; }
 .fixes { display: grid; gap: 8px; margin: 14px 0; } .fixes h3, .fixes p { margin: 0; } .fixes button { text-align: left; } .fixes b, .fixes small { display: block; } .fixes small { font-weight: 400; margin-top: 2px; line-height: 1.35; } .fixes small .num small, .fixes small .num { display: inline; }
 .warnline { display: flex; gap: 6px; align-items: center; color: var(--clay); text-align: left; }
+/* a drawing for each thing you say or do */
+.sign { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--soft); flex-shrink: 0; font-style: normal; } .s-talk { color: var(--teal); } .s-money { color: var(--amber); } .s-time { color: var(--muted); } .s-no { color: var(--clay); }
+.choices button:has(> .sign) { display: grid; grid-template-columns: 40px 1fr; gap: 2px 12px; align-items: center; padding-left: 10px; } .card .choices .ribbon { grid-column: 1 / -1; } .card .choices button:disabled .sign { opacity: .5; }
+.chat p.me { display: flex; gap: 9px; align-items: center; } .chat .me .sign { width: 24px; height: 24px; background: none; color: inherit; }
