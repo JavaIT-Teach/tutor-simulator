@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Result, World } from '../engine/types';
 import { canAdvertise, districtName, num } from '../engine/core';
 import { addDays, daysBetween, showDate } from '../engine/dates';
-import { adResult, adResults, channel, freeResults, judge, running, studentWorth, type AdRow } from '../engine/market';
+import { adResult, adResults, channel, freeResults, judge, nextRoi, percent, roi, running, studentWorth, type AdRow } from '../engine/market';
 import { setThanks } from '../engine/cards';
 import { canAsk, gotText, outcomes } from '../engine/results';
 import { Share } from './Results';
@@ -11,7 +11,7 @@ import { Money, Section, Sheet } from './ui';
 
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const times = (r: AdRow) => (r.spent ? r.earned / r.spent : 0);
-const Back = ({ r }: { r: AdRow }) => <b className={`num ${times(r) >= 1 ? 'good' : ''}`}>{times(r).toFixed(1)}×</b>;
+const Back = ({ r, early }: { r: AdRow; early?: boolean }) => <b className={`num ${roi(r) > 0 ? 'good' : roi(r) < 0 && !early ? 'bad' : ''}`}>{percent(roi(r))}</b>;
 
 /** People lost at every step, from seeing an advert to staying. */
 function Funnel({ r }: { r: AdRow }) {
@@ -30,7 +30,8 @@ export function Marketing({ w, apply, report, advertise }: { w: World; apply: (w
       {w.campaigns.length > 0 && <Section title="Did your adverts pay?">
         <div className="picks" role="group" aria-label="Adverts started in">{([[0, 'All time'], [180, '6 months'], [90, '3 months']] as const).map(([n, x]) => <button key={n} aria-pressed={span === n} onClick={() => setSpan(n)}>{x}</button>)}</div>
         {t.spent ? <>
-          <p className="big"><b className="num">{times(t).toFixed(1)}×</b> came back for each sum you spent</p>
+          <p className="big"><Back r={t} /> ROI on your adverts</p>
+          <p className="muted small">ROI is what came back beyond the cost. 0% means you only got your money back. +100% means you doubled it.</p>
           <dl className="stats"><div><dt>Spent</dt><dd><Money n={t.spent} /></dd></div><div><dt>Came back</dt><dd><Money n={t.earned} /></dd></div><div><dt>Your hours</dt><dd className="num">{t.hours} h</dd></div>
             <div><dt>One enquiry</dt><dd>{each(t.spent, t.asked)}</dd></div><div><dt>One student</dt><dd>{each(t.spent, t.joined)}</dd></div><div><dt>Became students</dt><dd className="num">{t.asked ? `${Math.round(t.joined / t.asked * 100)}%` : 'none yet'}</dd></div></dl>
           <Funnel r={t} />
@@ -41,10 +42,10 @@ export function Marketing({ w, apply, report, advertise }: { w: World; apply: (w
 
       {by.length > 0 && <Section title="Channel by channel"><ul className="list back">{by.map(({ ch, row: r }) => { const v = judge(r); return <li key={ch.id}>
         <div className="row"><span>{ch.name}</span><Back r={r} /></div>
-        <div className="even" role="img" aria-label={`${times(r).toFixed(1)} times the money back`}><i style={{ transform: `scaleX(${times(r) / Math.max(top, 1.25)})` }} /><u style={{ left: `${100 / Math.max(top, 1.25)}%` }} /></div>
-        <small><Money n={r.spent} /> spent, {r.asked} asked, {r.joined} joined{r.joined > 0 && <>, <Money n={r.spent / r.joined} /> for one student</>}{v.tone === 'mid' && r.asked < 3 ? '. Too few to judge' : ''}</small></li>; })}</ul><p className="key small muted"><u />The line is where you get your money back.</p></Section>}
+        <div className="even" role="img" aria-label={`ROI ${percent(roi(r))}`}><i style={{ transform: `scaleX(${times(r) / Math.max(top, 1.25)})` }} /><u style={{ left: `${100 / Math.max(top, 1.25)}%` }} /></div>
+        <small><Money n={r.spent} /> spent, {r.asked} asked, {r.joined} joined{r.joined > 0 && <>, <Money n={r.spent / r.joined} /> for one student</>}{v.tone === 'mid' && r.asked < 3 ? '. Too few to judge' : ''}</small></li>; })}</ul><p className="key small muted"><u />The line is 0%: you get your money back.</p></Section>}
 
-      {past.length > 0 && <Section title="Every advert"><ul className="list">{past.slice(0, 12).map((c) => { const r = adResult(w, c), on = c.until >= w.date, v = judge(r, on ? undefined : daysBetween(c.until, w.date)); return <li key={c.id}><button className="rowbtn" onClick={() => setOpen(c.id)}><span>{channel(c.channel).name}<small>{districtName(c.district)}, {showDate(c.from, true)}</small></span><span className="num"><Back r={r} /><small>{on ? `Running, ${r.asked} asked` : v.word}</small></span></button></li>; })}</ul></Section>}
+      {past.length > 0 && <Section title="Every advert"><ul className="list">{past.slice(0, 12).map((c) => { const r = adResult(w, c), on = c.until >= w.date, v = judge(r, on ? undefined : daysBetween(c.until, w.date)); return <li key={c.id}><button className="rowbtn" onClick={() => setOpen(c.id)}><span>{channel(c.channel).name}<small>{districtName(c.district)}, {showDate(c.from, true)}</small></span><span className="num"><Back r={r} early={on || v.tone === 'mid'} /><small>{on ? `Running, ${r.asked} asked` : v.word}</small></span></button></li>; })}</ul></Section>}
 
       {stories.length > 0 && <Section title="Results you can use"><ul className="list">{stories.slice(0, 5).map((o) => <li key={o.id}><b>{o.name}</b><small> {gotText(o)}</small><Share w={w} o={o} report={report} /></li>)}</ul></Section>}
 
@@ -55,8 +56,8 @@ export function Marketing({ w, apply, report, advertise }: { w: World; apply: (w
       {one && row && <Sheet title="Advert" onClose={() => setOpen(undefined)}>
         <h2>{channel(one.channel).name} in {districtName(one.district)}</h2>
         <p className="muted small">{showDate(one.from, true)} to {showDate(one.until, true)}. {one.say === 'price' ? 'It talked about your price.' : one.say ? `It showed ${w.results?.find((o) => o.id === one.say)?.name ?? 'a student'}’s result.` : 'A plain advert.'}</p>
-        <p><b className={judge(row, daysBetween(one.until, w.date)).tone}>{judge(row, one.until >= w.date ? undefined : daysBetween(one.until, w.date)).word}</b>{row.paidBack && `. You had your money back on ${showDate(row.paidBack, true)}, ${daysBetween(one.from, row.paidBack)} days after the start.`}</p>
-        <dl className="stats"><div><dt>Spent</dt><dd><Money n={row.spent} /></dd></div><div><dt>Came back</dt><dd><Money n={row.earned} /></dd></div><div><dt>For each sum</dt><dd><Back r={row} /></dd></div><div><dt>One enquiry</dt><dd>{each(row.spent, row.asked)}</dd></div><div><dt>One student</dt><dd>{each(row.spent, row.joined)}</dd></div><div><dt>Expected</dt><dd className="num">{Math.max(1, Math.round(one.expected))} to ask</dd></div></dl>
+        <p><b className={judge(row, daysBetween(one.until, w.date)).tone}>{judge(row, one.until >= w.date ? undefined : daysBetween(one.until, w.date)).word}</b>{row.paidBack && `. You had your money back on ${showDate(row.paidBack, true)}, ${daysBetween(one.from, row.paidBack)} days after the start.`}{nextRoi(w, one, row) && ` One more month from those who stayed makes the ROI ${percent(nextRoi(w, one, row)!.roi)}.`}</p>
+        <dl className="stats"><div><dt>Spent</dt><dd><Money n={row.spent} /></dd></div><div><dt>Came back</dt><dd><Money n={row.earned} /></dd></div><div><dt>ROI</dt><dd><Back r={row} early={judge(row, daysBetween(one.until, w.date)).tone === 'mid'} /></dd></div><div><dt>One enquiry</dt><dd>{each(row.spent, row.asked)}</dd></div><div><dt>One student</dt><dd>{each(row.spent, row.joined)}</dd></div><div><dt>Expected</dt><dd className="num">{Math.max(1, Math.round(one.expected))} to ask</dd></div></dl>
         <Funnel r={row} />
         {w.students.some((s) => s.campaign === one.id && s.joinedOn) && <><h3>Who joined</h3><ul className="list">{w.students.filter((s) => s.campaign === one.id && s.joinedOn).map((s) => <li key={s.id} className="row"><span>{s.name}</span><small>{s.status === 'left' ? 'left' : 'still here'}</small></li>)}</ul></>}
         <p className="muted small"><Icon name="warn" size={15} /> How many saw it is an estimate built on a guess.</p>

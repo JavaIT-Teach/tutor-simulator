@@ -324,7 +324,7 @@ const H: Record<string, Handler> = {
     view(w, c) {
       const a = w.campaigns.find((x) => x.id === c.ctx.ad)!, ch = channel(a.channel), r = adResult(w, a), k = campaignBlock(w, ch, a.district, a.budget), big = ch.tiers.find((x) => x > a.budget), k2 = big && campaignBlock(w, ch, a.district, big);
       return {
-        dept: 'market', title: `${ch.name} is over. Did it work?`, body: `${districtName(a.district)}, ${ch.days} days. New students keep paying, so the money back can still grow.`,
+        dept: 'market', title: `${ch.name} is over. Did it work?`, body: `${districtName(a.district)}, ${ch.days} days.`,
         stats: [['Spent', money(r.spent)], ['Asked', String(r.asked)], ['Joined', String(r.joined)], ['One enquiry', r.asked ? money(r.spent / r.asked) : 'none'], ['One student', r.joined ? money(r.spent / r.joined) : 'none'], ['Came back', money(r.earned)]],
         choices: [
           { id: 'same', label: 'Run it again', hint: `Costs ${money(a.budget)}. The same street is getting tired of it`, ...(k && { locked: k }) },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { World } from '../src/engine/types';
 import { DISTRICTS, addToFactor, cash, dist, monthlyPicture, num, ownRent, roomCostPerLesson, roomCostPerMonth, steps } from '../src/engine/core';
-import { campaignBlock, campaignFit, adResults, channel, freeResults, drawDistrict, expectedLeads, moveCost, placeBlock, pull, rivalsMove, spread, standing } from '../src/engine/market';
+import { campaignBlock, campaignFit, adResults, channel, freeResults, drawDistrict, expectedLeads, moveCost, placeBlock, pull, rivalsMove, spread, standing, percent, roi } from '../src/engine/market';
 import { decide, launch, movePlace, setAssumption, setThanks, viewCard } from '../src/engine/cards';
 import { addCard, joinGroup, newLead, nextDay, studentLeaves, tick } from '../src/engine/sim';
 import { addDays } from '../src/engine/dates';
@@ -133,3 +133,9 @@ it('a player meets many different situations in the first four months', () => {
 });
 
 it('every district is on the map once', () => { expect(DISTRICTS).toHaveLength(12); expect(new Set(DISTRICTS.map((d) => `${d.col},${d.row}`)).size).toBe(12); expect(num(free(), 'dist.mirabad.rent')).toBe(1.2); });
+
+describe('ROI', () => {
+  it('is 0% at break-even, minus below it and plus above it', () => {
+    expect([[82, 82], [82, 164], [100, 0], [100, 50], [0, 0]].map(([spent, earned]) => percent(roi({ spent: spent!, earned: earned! })))).toEqual(['0%', '+100%', '−100%', '−50%', '0%']);
+  });
+});

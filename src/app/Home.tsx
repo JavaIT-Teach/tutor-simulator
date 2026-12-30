@@ -4,6 +4,7 @@ import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPictu
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
 import { TASKS } from '../data/sops';
 import { upcoming } from '../engine/sim';
+import { adResult, nextRoi, percent, roi } from '../engine/market';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
 import { Climb } from './Results';
@@ -16,6 +17,13 @@ export function outlook(w: World): { word: string; text: string; tone: 'good' | 
   if (!end) return { word: 'Steady', text: 'At this pace, cash does not run out.', tone: 'good' };
   const d = daysBetween(w.date, end);
   return { word: d < 60 ? 'Tight' : d < 180 ? 'Watch it' : 'Fine for now', text: `At this pace, cash lasts until about ${showDate(end, true)}.`, tone: d < 60 ? 'bad' : 'mid' };
+}
+
+/** The one number that says if an advert paid. */
+function Roi({ w, id }: { w: World; id: number }) {
+  const a = w.campaigns.find((x) => x.id === id); if (!a) return null;
+  const r = adResult(w, a), n = roi(r), next = nextRoi(w, a, r);
+  return <><p className="big"><b className={`num ${n > 0 ? 'good' : n < 0 ? 'bad' : ''}`}>{percent(n)}</b> ROI so far</p><p className="muted small">{n > 0 ? 'You got back more than you spent.' : n === 0 ? 'You only got your money back.' : <>You are still <Money n={r.spent - r.earned} /> short.</>} {next ? `One more month from ${r.now === 1 ? 'the student who stayed' : 'those who stayed'} makes it ${percent(next.roi)}.` : 'Nobody from this advert is paying you now.'} Rooms, tax and your time are not counted.</p></>;
 }
 
 function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count: number; onChoose: (id: string) => void; go: (t: string) => void }) {
@@ -34,6 +42,7 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
       {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
       {v.body && <p className={v.lines ? 'muted' : ''}>{v.lines ? <T>{v.body}</T> : <Short>{v.body}</Short>}</p>}
+      {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
       {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <ReportBox w={w} run={w.runs.find((r) => r.id === card.ctx.rid)!} change={(step) => go(`team:${w.runs.find((r) => r.id === card.ctx.rid)!.task}:${step ?? ''}`)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
       {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}

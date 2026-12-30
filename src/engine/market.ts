@@ -104,6 +104,11 @@ export function studentWorth(w: World) {
   const fees = feesOf(w), all = w.students.filter((s) => s.joinedOn && daysBetween(s.joinedOn, w.date) >= 30);
   return all.length < 3 ? undefined : { paid: Math.round(all.reduce((t, s) => t + (fees.get(s.id) ?? []).reduce((x, e) => x + e.amount, 0), 0) / all.length), count: all.length };
 }
+/** Return on investment: what came back beyond the cost, in per cent of the cost. 0% is break-even. */
+export const roi = (r: Pick<AdRow, 'spent' | 'earned'>) => (r.spent ? Math.round((r.earned - r.spent) / r.spent * 100) : 0);
+export const percent = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('en-US')}%`;
+/** What the return becomes if everybody who is still here pays one more month. */
+export const nextRoi = (w: World, c: Campaign, r: AdRow) => { const month = w.students.filter((s) => s.campaign === c.id && s.status === 'active').reduce((t, s) => t + s.price, 0); return month && r.spent ? { month, roi: roi({ spent: r.spent, earned: r.earned + month }) } : undefined; };
 /** Plain words for a return. Small numbers get no verdict. */
 export function judge(r: AdRow, ended?: number): { word: string; tone: 'good' | 'mid' | 'bad' } {
   const k = r.earned / Math.max(1, r.spent);
