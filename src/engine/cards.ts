@@ -8,7 +8,7 @@ import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
 import { memoryOf, payerOf, remember } from './people';
 import { adResult, campaignBlock, channel, liftDistrict, placeBlock, setPlace, startCampaign } from './market';
-import { RESULT_CARDS, aimText, askShare, gotText, makeAim, nextGoal, sit } from './results';
+import { RESULT_CARDS, aimText, askShare, gotText, makeAim, nextGoal, publish, sit, storyReach } from './results';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended, setGroupPlace } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
@@ -277,17 +277,18 @@ const H: Record<string, Handler> = {
 
   goal: {
     view(w, c) {
-      const s = subjectOf(w, c)!, o = w.results?.find((x) => x.id === c.ctx.rid);
+      const s = subjectOf(w, c)!, o = w.results?.find((x) => x.id === c.ctx.rid), ads = canAdvertise(w);
       return {
-        dept: 'students', title: `${s.name} did it`, body: `${o ? `The result: ${gotText(o)}.` : `${s.name} has done what they came for: ${s.goal}.`} ${payerOf(s)} wants to thank you properly.`,
+        dept: 'students', title: `${s.name} did it`, body: `${o ? `The result: ${gotText(o)}.` : `${s.name} has done what they came for: ${s.goal}.`} How do you use this success?`,
         choices: [
-          { id: 'next', label: 'Suggest a new goal and carry on', hint: 'Not certain' },
-          { id: 'story', label: 'Ask to share the result', hint: 'Not certain. Lessons end' },
-          { id: 'friends', label: 'Ask who else they know', hint: 'Lessons end' },
-          { id: 'bye', label: 'Celebrate with cake and say goodbye', hint: `Costs ${money(120_000)}. Lessons end` },
+          { id: 'story', label: ads ? 'Post their result as an advert' : 'Ask to use their result in adverts later', hint: `${ads ? `${o ? storyReach(o) : 40} new followers, free` : 'Free'} · Stronger paid adverts · They may refuse`, ...(o?.share && { locked: o.share === 'yes' ? 'They already said yes. See City, Marketing' : 'They already said no' }) },
+          { id: 'friends', label: 'Ask for friends who need lessons', hint: 'Up to 2 new people · Not certain' },
+          { id: 'next', label: 'Persuade them to take a new goal', hint: `${money(s.price)} a month if they stay · Best chance` },
+          { id: 'bye', label: 'Celebrate with cake', hint: `Costs ${money(120_000)} · One new person later` },
         ],
       };
     },
+    /** Whatever you use the moment for, they are also asked to stay. Only the odds differ. */
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
       // a card from an older version had no test behind it
@@ -295,27 +296,24 @@ const H: Record<string, Handler> = {
       const o = w.results?.find((x) => x.id === c.ctx.rid) ?? sit(w, s);
       const e = w.log.filter((l) => l.title === `${s.name} reached their goal`).pop(), done = [{ label: 'They got what they came for', ...(e && { logId: e.id }) }];
       const trust = { label: 'How much they trust you', add: (s.trust - 50) * 0.008 }, mem = { label: 'What they remember about you', add: memoryOf(w, s.mind) * 0.01 };
-      if (id === 'next') {
-        const r = roll(w, 0.45, [trust, mem, { label: 'How happy they are', add: (s.satisfaction - 65) * 0.01 }]);
-        if (r.ok) { nextGoal(w, s); return { title: `${s.name} stays on`, text: `Next: ${s.goal}. ${cap(aimText(s.aim!))} by ${showDate(s.aim!.by, true)}.`, causes: r.causes, tone: 'good' }; }
-        studentLeaves(w, s, done, 'They finished happy.');
-        return { title: 'A happy ending', text: '“Maybe one day. For now, we did it.”', causes: r.causes };
-      }
       const cause = [{ label: `${s.name} reached their goal with you`, ...(e && { logId: e.id }) }];
-      let out: Result;
-      if (id === 'story') out = askShare(w, o);
+      let out: Result | undefined;
+      if (id === 'story') { out = askShare(w, o); if (o.share === 'yes' && canAdvertise(w)) { const p = publish(w, o); out = { ...p, text: `${p.text} You can use it in paid adverts too.`, causes: out.causes }; } }
       else if (id === 'friends') {
         const r = roll(w, 0.6, [trust, mem]);
         if (r.ok) for (let i = 0; i < 2; i++) later(w, randInt(w, 3, 40), 'enquiry', { trust: 20, source: `${s.name}, who reached their goal` }, cause);
-        out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? `${payerOf(s)} takes out a phone and starts scrolling. “My sister. And her neighbour.”` : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
-      } else {
+        out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? '“My sister. And her neighbour.”' : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
+      } else if (id === 'bye') {
         post(w, 'event', -120_000, 'Cake');
         remember(w, s.mind, 'You celebrated with them', 9);
         later(w, randInt(w, 60, 220), 'enquiry', { trust: 24, source: `${s.name}, who never forgot the cake` }, cause);
-        out = { title: 'A good goodbye', text: 'Candles, photos, crumbs on the grammar book. Everyone is a little emotional.', causes: [], tone: 'good' };
+        out = { title: 'Candles and photos', text: 'Everyone is a little emotional.', causes: [], tone: 'good' };
       }
-      studentLeaves(w, s, done, 'They finished happy.');
-      return out;
+      const r = roll(w, { next: 0.5, bye: 0.3 }[id] ?? 0.22, [trust, mem, { label: 'How happy they are', add: (s.satisfaction - 65) * 0.01 }]);
+      let end: string;
+      if (r.ok) { nextGoal(w, s); end = `${s.name} stays on. Next: ${s.goal}.`; } else { studentLeaves(w, s, done, 'They finished happy.'); end = `${s.name} finishes here, happy.`; }
+      if (!out) return { title: r.ok ? `${s.name} stays on` : 'A happy ending', text: r.ok ? `Next: ${s.goal}. ${cap(aimText(s.aim!))} by ${showDate(s.aim!.by, true)}.` : '“Maybe one day. For now, we did it.”', causes: r.causes, ...(r.ok && { tone: 'good' as const }) };
+      return { ...out, text: `${out.text} ${end}`, causes: [...out.causes, ...r.causes.map((x, i) => (i ? x : { label: x.label.replace('it would work', 'they would stay') }))] };
     },
   },
   ...RESULT_CARDS,

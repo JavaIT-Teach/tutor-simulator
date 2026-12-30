@@ -10,6 +10,7 @@ export const SIGNS = [
   L('online', 'time', 'new online group'),
   L('door', 'time', 'new room group'),
   L('group', 'talk', '^join (mon|tue|wed|thu|fri|sat)|ask to share students'),
+  L('mega', 'talk', 'result (as an advert|in adverts)'),
   L('pause', 'no', 'pause their'),
   L('health', 'time', 'painkiller'),
   L('do', 'talk', 'ask if (they|you) (would like to start|can agree|will stay)|ask if they want to join'),

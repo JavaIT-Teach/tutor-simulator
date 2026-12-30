@@ -143,12 +143,14 @@ export function askShare(w: World, o: Outcome): Result {
 }
 export const askToShare = (w0: World, id: number) => own(w0, (w) => askShare(w, w.results!.find((o) => o.id === id)!));
 /** A free post in your own channel. It works once. */
-export const postStory = (w0: World, id: number) => own(w0, (w) => {
-  const o = w.results!.find((x) => x.id === id)!, more = Math.round(25 + (o.got - o.start) * 35);
+export const storyReach = (o: Outcome) => Math.max(5, Math.round(25 + (o.got - o.start) * 35));
+export function publish(w: World, o: Outcome): Result {
+  const more = storyReach(o);
   o.posted = w.date; w.me.energy = clamp(w.me.energy - 2); w.business.audience += more; w.business.reputation = clamp(w.business.reputation + 1.5 * (1 - w.business.reputation / 100));
   log(w, 'market', `You posted ${o.name}’s result`, { detail: `${more} new followers.`, tone: 'good' });
   return { title: 'Posted', text: `“${o.name}: ${gotText(o)}.” ${more} people start following you.`, causes: [], tone: 'good' };
-});
+}
+export const postStory = (w0: World, id: number) => own(w0, (w) => publish(w, w.results!.find((x) => x.id === id)!));
 
 // ---------------- cards ----------------
 const subject = (w: World, c: Card) => w.students.find((s) => s.id === c.ctx.sid)!;

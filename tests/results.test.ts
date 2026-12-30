@@ -84,3 +84,19 @@ describe('a good result', () => {
     const before = cash(w); w = decide(w, c.id, 'same').world; expect(cash(w)).toBe(before - 500_000); expect(w.campaigns).toHaveLength(2); expect(adResult(w, w.campaigns[1]!).spent).toBe(500_000);
   });
 });
+
+describe('using a success', () => {
+  const won = (seed: number, job = false) => {
+    const w = world({ hasJob: job }, seed), s = seat(w); s.trust = 90; s.aim!.n = 40; s.aim!.sum = 3200; s.aim!.want = 1; s.aim!.by = w.date; w.inbox = []; resultsDay(w);
+    return { w, s, c: w.inbox.find((x) => x.def === 'goal')! };
+  };
+  it('says what every choice brings, and the first one is marketing', () => {
+    const { w, c } = won(1), v = viewCard(w, c); expect(v.choices[0]!.label).toMatch(/advert/); for (const x of v.choices) expect(x.hint).toBeTruthy(); expect(JSON.stringify(v)).not.toMatch(/Lessons end|NaN|undefined/);
+  });
+  it('posts the result at once, once, and it can go in adverts', () => {
+    let yes = 0, stay = 0;
+    for (let i = 1; i < 40; i++) { const { w, s, c } = won(i), r = decide(w, c.id, 'story').world, o = outcomes(r)[0]!; if (o.share === 'yes') { yes++; expect(o.posted).toBe(w.date); expect(r.business.audience).toBeGreaterThan(w.business.audience); expect(shareable(r)).toHaveLength(1); } else expect(o.posted).toBeUndefined(); if (r.students.find((x) => x.id === s.id)!.status === 'active') stay++; }
+    expect(yes).toBeGreaterThan(15); expect(stay).toBeGreaterThan(2); expect(stay).toBeLessThan(39);
+  });
+  it('is not asked twice', () => { const { w, c } = won(2); outcomes(w)[0]!.share = 'no'; expect(viewCard(w, c).choices[0]!.locked).toBeTruthy(); });
+});

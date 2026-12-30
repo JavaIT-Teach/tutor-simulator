@@ -15,7 +15,7 @@ type Lens = 'name' | 'pay' | 'rent' | 'rivals' | 'demand';
 const LENS: [Lens, string][] = [['demand', 'Demand'], ['name', 'Your name'], ['pay', 'Budgets'], ['rent', 'Room prices'], ['rivals', 'Rivals']];
 
 export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => void; report: (r: { world: World; result: Result }) => void }) {
-  const [page, setPage] = useState<'map' | 'ads'>('map'), [say, setSay] = useState<'price' | number>();
+  const [page, setPage] = useState<'map' | 'ads'>('map'), [say, setSay] = useState<'price' | number | undefined>(() => shareable(w).at(-1)?.id);
   const [lens, setLens] = useState<Lens>('demand'), [sel, setSel] = useState(w.business.base), [open, setOpen] = useState<'ads' | 'place'>(), [ch, setCh] = useState('telegram'), [tier, setTier] = useState(0);
   const raw = (l: Lens, d: string) => ({ name: standing(w, d) / 100, pay: dist(w, d, 'income') / 1.6, rent: dist(w, d, 'rent') / 1.5, rivals: dist(w, d, 'rivals') / 1.6, demand: pull(w, d) * dist(w, d, 'density') / 2 })[l];
   const spreadOut = (l: Lens, d: string) => { const all = DISTRICTS.map((x) => raw(l, x.id)), lo = Math.min(...all), hi = Math.max(...all); return l === 'name' ? raw(l, d) : hi - lo < 0.001 ? 0.5 : 0.08 + 0.92 * (raw(l, d) - lo) / (hi - lo); };
