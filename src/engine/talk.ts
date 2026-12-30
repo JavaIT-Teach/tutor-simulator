@@ -3,6 +3,7 @@ import type { Card, CardView, Cause, ChoiceView, Contact, Result, Talk, Topic, W
 import { activeStudents, addToFactor, canTeach, clamp, log, money, newId, num, post, rand, randInt } from './core';
 import { addDays, monthOf, showMonth } from './dates';
 import { memoryOf, payerLong, payerOf, remember } from './people';
+import { seat } from './auto';
 import { addCard, chargeFee, later, studentLeaves } from './sim';
 
 const round = (n: number) => Math.round(n / 10_000) * 10_000;
@@ -184,8 +185,8 @@ function deal(w: World, t: Talk, why: Cause[]): Result {
     s!.price = t.price; s!.status = 'waiting'; s!.waitingSince ??= w.date;
     if (t.prepay) s!.prepaid = t.prepay;
     if (t.halfFirst) post(w, 'event', -Math.round(t.price / 2), `Half-price first month for ${s!.name}`);
-    addCard(w, 'place', { sid: s!.id });
-    return { title: `${name} said yes`, text: `${money(t.price)} a month${t.prepay ? ', three months paid at the start' : ''}. Now find ${s!.name} a place.`, causes: why, tone: 'good' };
+    seat(w, s!.id);
+    return { title: `${name} said yes`, text: `${money(t.price)} a month${t.prepay ? ', three months paid at the start' : ''}. ${s!.groupId ? `${s!.name} has a place in a group already.` : w.inbox.some((c) => c.def === 'place' && c.ctx.sid === s!.id) ? `Now find ${s!.name} a place.` : `${s!.name} is on your waiting list.`}`, causes: why, tone: 'good' };
   }
   if (t.topic === 'raise') {
     if (t.delay) later(w, 60, 'sys:price', { sid: s!.id, price: t.price }); else s!.price = t.price;

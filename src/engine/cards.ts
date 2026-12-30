@@ -10,11 +10,12 @@ import { memoryOf, payerOf, remember } from './people';
 import { adResult, campaignBlock, channel, liftDistrict, placeBlock, setPlace, startCampaign } from './market';
 import { RESULT_CARDS, aimText, askShare, gotText, makeAim, nextGoal, sit } from './results';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
-import { noNewGroup, openPlace, placeOdds, placesFor, recommended } from './places';
+import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
 import { TASKS } from '../data/sops';
 import { runCauses, task, turn } from './sop';
+import { queuePlans } from './auto';
 import { report } from './report';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
@@ -100,6 +101,7 @@ const H: Record<string, Handler> = {
         dept: 'teaching', title: `${s.name} came for the trial`, body: `You taught for forty minutes and found two things worth fixing. ${payerOf(s)} is in no hurry to leave and waits for you to speak.`,
         choices: [
           { id: 'ask', label: `Sit down and talk about joining at ${money(w.business.price)}` },
+          { id: 'quick', label: 'Just ask if they want to join', hint: 'One question, no long talk · Not certain' },
           { id: 'half', label: 'Open with a half-price first month', hint: `Full price after that. You give up ${money(w.business.price / 2)}` },
           { id: 'think', label: 'Send a short written plan, then talk' },
         ],
@@ -112,6 +114,7 @@ const H: Record<string, Handler> = {
       const bonus = id === 'half' ? 24 : id === 'think' ? 18 : 12;
       if (id === 'think') w.me.energy = clamp(w.me.energy - 2);
       openTalk(w, 'price', { sid: s.id, price: w.business.price, bonus, halfFirst: id === 'half' }, c.causes);
+      if (id === 'quick') { const k = w.inbox[0]!; w.inbox = w.inbox.filter((x) => x !== k); return playTalk(w, k, 'decide'); }
       return NOTHING;
     },
   },
@@ -122,9 +125,9 @@ const H: Record<string, Handler> = {
       const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register as a sole trader first (Money tab)' : undefined;
       const list = placesFor(w, s), top = recommended(list);
       const choices: ChoiceView[] = list.map((p) => ({ id: p.id, label: p.label, hint: p.hint + (p.sure ? '' : ' · They may refuse'), locked: lock, ...(p === top && !lock && { best: p.why }) }));
-      const none = noNewGroup(w, s.part);
+      const none = noNewGroup(w, s.part), others = w.students.filter((x) => x.id !== s.id && x.status === 'waiting' && x.part === s.part).length;
       if (none) choices.push({ id: 'full', label: `Open a new group, ${s.part}s`, locked: none });
-      choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: 'You can place them later from People' });
+      choices.push({ id: 'wait', label: 'Keep them on the waiting list', hint: `${others > 0 ? `${others} ${others === 1 ? 'other waits' : 'others wait'} for ${s.part}s too` : 'You can place them later from People'}` });
       const busy = partBusy(w, s.part) ? ` Your job fills your ${s.part}s.` : '';
       return { dept: 'space', title: `Where will ${s.name} study?`, body: busy.trim(), facts: [...facts(w, s), ['coin', `${money(s.price)} a month`]], choices };
     },
@@ -426,6 +429,19 @@ const H: Record<string, Handler> = {
       return { title: `${x.name} joins you`, text: x.role === 'assistant' ? 'They work for you from today. Next: the contract, then what they should do.' : 'They work for you from today. Next: the contract, then their first group.', causes: [], tone: 'good' };
     },
   },
+  /** The assistant brings the whole waiting list at once. */
+  queue: {
+    view(w) {
+      const n = w.students.filter((s) => s.status === 'waiting').length, plans = queuePlans(w);
+      return { dept: 'space', title: `${n} ${n === 1 ? 'person waits' : 'people wait'} for a group`, body: 'No running group suits them. These new groups are possible.', choices: [
+        ...plans.map((p) => ({ id: `q:${p.g.place}:${p.g.spot.part}`, label: `Open ${p.g.place === 'room' ? 'a room' : 'an online'} group for ${p.ids.length}, ${p.g.spot.part}s${p.g.teacher ? ` with ${w.staff.find((x) => x.id === p.g.teacher)!.name.split(' ')[0]}` : ''}`, hint: `${p.a.word} · ${p.a.lines.find((l) => l.startsWith('It would')) ?? p.a.lines[0]!}`, ...(p === plans[0] && p.a.tone === 'good' && { best: 'it pays for itself' }) })),
+        { id: 'wait', label: 'Let them wait', hint: 'Some will give up. You get asked again later' }] };
+    },
+    resolve(w, _c, id) {
+      const p = queuePlans(w).find((x) => id === `q:${x.g.place}:${x.g.spot.part}`);
+      return (p && gather(w, p.g, p.ids)) || { title: 'They wait', text: 'Your assistant keeps in touch with them.', causes: [] };
+    },
+  },
   /** Nobody should be paid to wait: the first day decides what a new person does. */
   firstDay: {
     view(w, c) {
@@ -435,13 +451,13 @@ const H: Record<string, Handler> = {
         { id: 'all', label: 'Answer enquiries and run the office', hint: 'New people, late payments, missed lessons, reports, and those who want to stop' },
         { id: 'office', label: 'Only the office. I answer new people myself' }, { id: 'later', label: 'Keep it as it is in Team', hint: `${TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length} of 5 jobs are switched on` }] };
       const free = openGroups(w).filter((g) => (!g.teacher || g.teacher === -1) && canTakeGroup(w, g.id, x.id));
-      return { dept: 'team', title: `Which group should ${x.name.split(' ')[0]} teach?`, body: free.length ? 'They follow your lesson steps. Students need a little time to get used to someone new.' : 'You have no group to hand over yet. Open one in People and choose them as the teacher.', choices: [
+      return { dept: 'team', title: `Which group should ${x.name.split(' ')[0]} teach?`, body: free.length ? 'They follow your lesson steps, and give your trial lessons too.' : 'You have no group to hand over yet. Open one in People and choose them as the teacher.', choices: [
         ...free.slice(0, 6).map((g) => ({ id: `g:${g.id}`, label: groupName(w, g), hint: `${membersOf(w, g.id).length} students` })), { id: 'later', label: 'None for now', hint: 'You choose later in People' }] };
     },
     resolve(w, c, id) {
       const x = w.staff.find((k) => k.id === c.ctx.wid); if (!x) return NOTHING;
       if (id === 'all' || id === 'office') { for (const t of TASKS) if (t.role === 'assistant') turn(w, t.id, id === 'all' || (t.id !== 'enquiry' && t.id !== 'leaving') || !!w.sops[t.id]?.on); return { title: `${x.name.split(' ')[0]} starts today`, text: 'You will see their work, and what went wrong, in Team.', causes: [], tone: 'good' }; }
-      if (id.startsWith('g:')) { const g = w.groups.find((k) => k.id === Number(id.slice(2)))!; g.teacher = x.id; turn(w, 'lesson', true); for (const s of membersOf(w, g.id)) addToFactor(s, 'A new teacher', -2); log(w, 'team', `${x.name.split(' ')[0]} took over a group`); return { title: `${x.name.split(' ')[0]} takes the group`, text: `${groupName(w, g)}. They follow your lesson steps.`, causes: [], tone: 'good' }; }
+      if (id.startsWith('g:')) { const g = w.groups.find((k) => k.id === Number(id.slice(2)))!; g.teacher = x.id; turn(w, 'lesson', true); turn(w, 'trial', true); for (const s of membersOf(w, g.id)) addToFactor(s, 'A new teacher', -2); log(w, 'team', `${x.name.split(' ')[0]} took over a group`); return { title: `${x.name.split(' ')[0]} takes the group`, text: `${groupName(w, g)}. They follow your lesson steps.`, causes: [], tone: 'good' }; }
       return NOTHING;
     },
   },
@@ -464,7 +480,7 @@ const H: Record<string, Handler> = {
       if (!x) return NOTHING;
       if (id !== 'bye') {
         if (id === 'talk') w.me.energy = clamp(w.me.energy - 4);
-        const under = 1 - x.wage / usual(w, x.role);
+        const under = 1 - x.wage / usual(w, x.role, x.hours);
         const r = roll(w, id === 'pay' ? 0.6 : 0.42, [{ label: 'How loyal they are', add: (x.loyal - 55) * 0.006 }, { label: under > 0.03 ? 'Others pay more' : 'Your pay is fair', add: id === 'pay' ? 0.05 : clamp(-under, -0.25, 0.12) }]);
         if (r.ok) {
           if (id === 'pay') x.wage = Math.round(x.wage * 1.15 / 5000) * 5000;
@@ -594,6 +610,7 @@ export const register = (w0: World) => act(w0, (w) => {
   w.business.registerDoneOn = addDays(w.date, Math.max(1, num(w, 'reg.days')));
   log(w, 'legal', 'You applied to register as a sole trader');
 });
+export const setLeave = (w0: World, o: NonNullable<World['leave']>) => act(w0, (w) => { w.leave = { ...w.leave, ...o }; });
 export const setPlan = (w0: World, plan: World['plan']) => act(w0, (w) => { w.plan = { ...plan }; });
 export const setPrice = (w0: World, price: number) => act(w0, (w) => {
   if (price === w.business.price) return;

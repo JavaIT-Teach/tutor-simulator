@@ -103,6 +103,8 @@ export interface Student {
   flair?: number;
   /** The day of their trial lesson. */
   tried?: ISODate;
+  /** The day they first wrote to you. */
+  askedOn?: ISODate;
   prepaid?: number; talkedOn?: ISODate;
   district: string;
   /** Where they heard of you: a marketing channel, or friends, people, follow, school, tutor, other. */
@@ -133,6 +135,8 @@ export interface Staff {
   id: number; name: string; role: Role; from: ISODate;
   /** Sum a month for an assistant, sum a lesson for a teacher. */
   wage: number; owed: number;
+  /** Hours a week for an assistant. Missing means the usual contract. */
+  hours?: number;
   /** What they signed. Missing means a normal contract. */
   papers?: 'trial' | 'full' | 'none';
   // hidden until you see them work
@@ -170,7 +174,7 @@ export interface World {
   /** Figures and events from the weekly world update, copied in so the save works offline. */
   feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[]; steps?: OwnStep[] };
   me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
-  plan: { prep: number; outreach: number; family: number };
+  plan: { prep: number; outreach: number; family: number; /** Hours a week you spend training your team. */ coach?: number };
   job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };
   business: {
     price: number; reputation: number; audience: number; curriculum: number;
@@ -206,6 +210,10 @@ export interface World {
   asked?: string[];
   /** The latest pieces of work done by your team, with every step. */
   runs: Run[];
+  /** What the team did without you, for the last two months. */
+  handled?: { on: ISODate; k: string; bad?: boolean }[];
+  /** Decisions the player took back from the team. Missing means the team may decide. */
+  leave?: { place?: boolean; tests?: boolean };
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

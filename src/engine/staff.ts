@@ -6,9 +6,10 @@ import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { partingCost } from './office';
 import { addCard, later } from './sim';
 
-export const usual = (w: World, role: Role) => num(w, role === 'assistant' ? 'staff.assistantMonth' : 'staff.teacherLesson');
+/** A shorter contract costs its share of a full one. */
+export const usual = (w: World, role: Role, hours?: number) => (role === 'assistant' ? num(w, 'staff.assistantMonth') * (hours ?? num(w, 'staff.assistantHours')) / num(w, 'staff.assistantHours') : num(w, 'staff.teacherLesson'));
 const round = (n: number, role: Role) => (role === 'assistant' ? Math.round(n / 50_000) * 50_000 : Math.round(n / 5_000) * 5_000);
-export const offers = (w: World, role: Role) => [0.85, 1, 1.25].map((k) => round(usual(w, role) * k, role));
+export const offers = (w: World, role: Role, hours?: number) => [0.85, 1, 1.25].map((k) => round(usual(w, role, hours) * k, role));
 export const roleName = (r: Role) => (r === 'assistant' ? 'Assistant' : 'Teacher');
 const first = (s: Staff) => s.name.split(' ')[0]!;
 
@@ -18,20 +19,20 @@ const ABOUT: Record<Role, string[]> = {
 };
 export const hiring = (w: World) => w.scheduled.find((s) => s.def === 'applicants') ?? w.inbox.find((c) => c.def === 'applicants');
 export const hireBlock = (w: World): string | undefined => (!isRegistered(w) ? 'Register as a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= 8 ? 'Eight people is all you can look after' : undefined);
-export const lookFor = (w0: World, role: Role, wage: number): World => {
+export const lookFor = (w0: World, role: Role, wage: number, hours?: number): World => {
   if (hireBlock(w0)) return w0;
-  const w = clone(w0), k = wage / usual(w, role);
+  const w = clone(w0), k = wage / usual(w, role, hours);
   log(w, 'team', `You are looking for ${role === 'teacher' ? 'a teacher' : 'an assistant'}`, { detail: `You offer ${money(wage)} ${role === 'teacher' ? 'a lesson' : 'a month'}.` });
-  later(w, randInt(w, 3, k < 0.95 ? 12 : 7), 'applicants', { role, wage });
+  later(w, randInt(w, 3, k < 0.95 ? 12 : 7), 'applicants', { role, wage, ...(hours && { hours }) });
   return w;
 };
 /** Three people who answered. What you offer decides who comes. */
-export function applicants(w: World, role: Role, wage: number) {
-  const k = wage / usual(w, role), taken = new Set([...w.staff, ...w.candidates].map((s) => s.name)), names = peopleJson.staff.filter((n) => !taken.has(n)), abouts = [...ABOUT[role]];
+export function applicants(w: World, role: Role, wage: number, hours?: number) {
+  const k = wage / usual(w, role, hours), taken = new Set([...w.staff, ...w.candidates].map((s) => s.name)), names = peopleJson.staff.filter((n) => !taken.has(n)), abouts = [...ABOUT[role]];
   w.candidates = Array.from({ length: 3 }, () => {
     const roll = () => clamp(22 + rand(w) * 62 + (k - 1) * 60, 8, 96), name = pick(w, names); names.splice(names.indexOf(name), 1);
     const about = pick(w, abouts); abouts.splice(abouts.indexOf(about), 1);
-    return { id: newId(w), name, role, from: w.date, wage: round(wage * (0.96 + rand(w) * 0.12), role), owed: 0, skill: roll(), warm: roll(), loyal: clamp(30 + rand(w) * 60), mood: 68, minutes: 0, about };
+    return { id: newId(w), name, role, from: w.date, wage: round(wage * (0.96 + rand(w) * 0.12), role), owed: 0, skill: roll(), warm: roll(), loyal: clamp(30 + rand(w) * 60), mood: 68, minutes: 0, about, ...(hours && { hours }) };
   });
 }
 export const trait = (n: number) => (n >= 75 ? 'very strong' : n >= 58 ? 'good' : n >= 40 ? 'fair' : 'weak');
@@ -87,8 +88,8 @@ export function payday(w: World) {
 export function teamMonth(w: World): { quits?: Staff; causes: Cause[] } {
   payday(w);
   for (const s of w.staff) {
-    const pay = (s.wage / usual(w, s.role) - 1) * 22, groups = openGroups(w).filter((g) => g.teacher === s.id).length;
-    const load = s.role === 'teacher' ? (groups > 4 ? -(groups - 4) * 3 : groups ? 0 : -8) : s.minutes > num(w, 'staff.assistantHours') * 55 ? -4 : 0;
+    const pay = (s.wage / usual(w, s.role, s.hours) - 1) * 22, groups = openGroups(w).filter((g) => g.teacher === s.id).length;
+    const load = s.role === 'teacher' ? (groups > 4 ? -(groups - 4) * 3 : groups ? 0 : -8) : s.minutes > (s.hours ?? num(w, 'staff.assistantHours')) * 55 ? -4 : 0;
     s.mood = clamp(s.mood + clamp(pay, -5, 4) + load + (s.loyal - 55) * 0.05 + (60 - s.mood) * 0.12);
     if (s.mood < 42 && rand(w) < (42 - s.mood) / 40 + 0.1)
       return { quits: s, causes: [...(pay < -1 ? [{ label: 'Others pay more for this work' }] : []), ...(load < 0 ? [{ label: s.role === 'teacher' && !groups ? 'No groups to teach' : 'Too much work' }] : []), { label: 'How they feel about the job' }] };

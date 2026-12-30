@@ -246,3 +246,10 @@ a.button { display: grid; place-items: center; min-height: 48px; padding: 12px 1
 .fix { display: flex; gap: 8px; color: var(--teal); font-weight: 550; } .fix .icon { flex: none; margin-top: 3px; }
 .keeps li > b { display: block; } .keeps .count { display: block; height: 7px; margin: 8px 0 4px; border-radius: 4px; background: var(--soft); } .keeps .count i { display: block; height: 100%; border-radius: 4px; background: var(--clay); } .keeps p { margin: 6px 0; }
 .list time { flex: none; white-space: nowrap; }
+/* advice before money is spent */
+.verdict { margin: 14px 0; padding: 12px 15px; border-radius: 10px; background: var(--soft); box-shadow: inset 5px 0 0 var(--amber); } .verdict.good { box-shadow: inset 5px 0 0 var(--teal); } .verdict.bad { box-shadow: inset 5px 0 0 var(--clay); }
+.verdict > b { display: flex; gap: 8px; align-items: center; font-size: 17px; color: var(--amber); } .verdict.good > b { color: var(--teal); } .verdict.bad > b { color: var(--clay); } .verdict ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 15.5px; line-height: 1.4; } .verdict ul, .notes p { color: var(--ink); } .primary .num small { color: inherit; }
+.verdict li + li { margin-top: 4px; }
+.notes > div { padding: 10px 0 10px 14px; box-shadow: inset 4px 0 0 var(--amber); margin-top: 10px; } .notes > .good { box-shadow: inset 4px 0 0 var(--teal); } .notes > .bad { box-shadow: inset 4px 0 0 var(--clay); } .notes p { margin: 0 0 4px; }
+.fixes { display: grid; gap: 8px; margin: 14px 0; } .fixes h3, .fixes p { margin: 0; } .fixes button { text-align: left; } .fixes b, .fixes small { display: block; } .fixes small { font-weight: 400; margin-top: 2px; line-height: 1.35; } .fixes small .num small, .fixes small .num { display: inline; }
+.warnline { display: flex; gap: 6px; align-items: center; color: var(--clay); text-align: left; }

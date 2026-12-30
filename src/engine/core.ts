@@ -191,15 +191,18 @@ const OFFICE = ['late', 'absent', 'progress', 'leaving'] as const;
 /** Is there somebody to do this task, with steps to follow? */
 export const onTask = (w: World, task: TaskId) => !!w.sops[task]?.on && w.staff.some((s) => s.role === TASKS.find((t) => t.id === task)!.role);
 /** Messages, payments and looking after your team. */
+const lately = (w: World, d?: ISODate) => !!d && daysBetween(d, w.date) < 28;
+export const enquiriesLately = (w: World) => w.students.filter((s) => lately(w, s.askedOn)).length;
 export const adminHours = (w: World) =>
+  (onTask(w, 'enquiry') ? 0 : enquiriesLately(w) / 4 * num(w, 'time.perEnquiry')) + (onTask(w, 'trial') ? 0 : w.students.filter((s) => lately(w, s.tried)).length / 4 * num(w, 'time.perTrial')) +
   activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + w.staff.length * num(w, 'time.perStaff') + (isRegistered(w) && w.law.files === 'me' ? num(w, 'time.papers') : 0);
 export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
   const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
   const lessons = lessonHours(w);
-  const { prep, outreach, family } = w.plan, admin = adminHours(w);
-  const rest = num(w, 'time.available') - job - extra - lessons - admin - prep - outreach - family;
-  return { job, extra, lessons, admin, prep, outreach, family, rest };
+  const { prep, outreach, family } = w.plan, coach = w.staff.length ? w.plan.coach ?? 0 : 0, admin = adminHours(w);
+  const rest = num(w, 'time.available') - job - extra - lessons - admin - prep - outreach - family - coach;
+  return { job, extra, lessons, admin, prep, outreach, family, coach, rest };
 }
 export function prepNeeded(w: World): number {
   return myGroups(w).length * num(w, 'time.prepPerGroup') * (1 - w.business.curriculum / 200);

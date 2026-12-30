@@ -7,6 +7,7 @@ import { upcoming } from '../engine/sim';
 import { adResult, nextRoi, percent, roi } from '../engine/market';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
+import { Notes } from './Advice';
 import { Climb } from './Results';
 import { ReportBox } from './Trace';
 import { Money, Short, T, Tags, calm } from './ui';
@@ -119,6 +120,7 @@ export function Home({ w, onChoose, go, running }: { w: World; onChoose: (card: 
           <div><dt>{owed ? 'Owed to you' : 'Energy'}</dt><dd className="num">{owed ? <Money n={owed} /> : Math.round(w.me.energy)}</dd></div>
         </dl>
       </section>
+      <Notes w={w} go={go} />
       <section className="panel">
         <h2>Coming up</h2>
         <ul className="list next">{next.map((u, i) => <li key={i} className="row"><span><i className={`bead ${u.kind}`}><Icon name={KIND[u.kind]} size={17} /></i><T>{u.label}</T></span><time>{showDate(u.date)}</time></li>)}</ul>

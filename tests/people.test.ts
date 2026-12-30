@@ -156,5 +156,5 @@ describe('careers from older versions', () => {
     for (const c of w.inbox) for (const ch of viewCard(w, c).choices) if (!ch.locked) decide(w, c.id, ch.id);
     autoplay(w, 200, 4);
   });
-  it('a card already open for a student still works', () => { const w = world({ hasJob: false }); const s = lead(w); addCard(w, 'trial', { sid: s.id }); expect(viewCard(w, w.inbox[0]!).choices).toHaveLength(3); });
+  it('a card already open for a student still works', () => { const w = world({ hasJob: false }); const s = lead(w); addCard(w, 'trial', { sid: s.id }); expect(viewCard(w, w.inbox[0]!).choices).toHaveLength(4); });
 });

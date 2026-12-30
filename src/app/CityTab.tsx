@@ -3,6 +3,8 @@ import type { Result, World } from '../engine/types';
 import { DISTRICTS, SPACES, activeStudents, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
 import { CHANNELS, campaignBlock, channel, sayLift, expectedLeads, moveCost, placeBlock, pull, running, standing } from '../engine/market';
 import { gotText, shareable } from '../engine/results';
+import { adAdvice } from '../engine/advice';
+import { Verdict } from './Advice';
 import { Marketing } from './Marketing';
 import { launch, movePlace } from '../engine/cards';
 import { monthOf } from '../engine/dates';
@@ -52,7 +54,8 @@ export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => v
         {!stories.length && <p className="muted small">When a student reaches a goal and agrees, you can show the result here.</p>}
         <h3>How much</h3><div className="picks wide">{c.tiers.map((n, i) => <button key={n} aria-pressed={tier === i} onClick={() => setTier(i)}><Money n={n} /></button>)}</div>
         <dl className="stats"><div><dt>Runs</dt><dd className="num">{c.days} days</dd></div><div><dt>May ask</dt><dd className="num">about {leads < 1 ? '1 or none' : Math.round(leads)}</dd></div><div><dt>Each</dt><dd><Money n={budget / Math.max(leads, 0.5)} /></dd></div></dl>
-        <p className="muted small">An estimate built on guesses. Asking is not joining.</p>
+        <Verdict a={adAdvice(w, leads, budget)} />
+        <p className="muted small">An estimate built on guesses.</p>
         <div className="actions"><button className="primary" disabled={!!block} onClick={() => { apply(launch(w, ch, sel, budget, say)); setOpen(undefined); }}>{block ?? <>Start for <Money n={budget} /></>}</button></div>
       </Sheet>}
 
@@ -68,13 +71,14 @@ export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => v
 function PlaceList({ w, d, onPick }: { w: World; d: string; onPick: (s: SpaceId) => void }) {
   const [sure, setSure] = useState<SpaceId>();
   const room = w.groups.filter((g) => !g.closedOn && g.place === 'room').map((g) => g.id), far = activeStudents(w).filter((s) => room.includes(s.groupId!) && steps(s.district, d) > steps(s.district, w.business.base)).length;
+  const groups = w.groups.filter((g) => !g.closedOn && g.place === 'room').length, total = (s: SpaceId, at: string) => (s === 'own' ? ownRent(w, at) : roomCostPerMonth(w, s, at) * groups);
   const early = w.business.lease && w.business.lease.until > w.date;
   return (
     <ul className="list spaces">{SPACES.map((s) => { const block = placeBlock(w, s.id, d), first = moveCost(w, s.id, d); return (
       <li key={s.id}>
         <div className="row"><span><b>{s.name}</b><small>{s.short}</small></span><span className="num small"><b><Money n={s.id === 'own' ? ownRent(w, d) : roomCostPerMonth(w, s.id, d)} /></b><small>{s.id === 'own' ? 'a month, all groups' : 'a month, each group'}</small></span></div>
         {sure === s.id
-          ? <div className="note">{first > 0 && <p>You pay <b><Money n={first} /></b> today: deposit, first month and furniture.</p>}{early && <p className="bad">You leave your room early and lose the deposit.</p>}{far > 0 && <p>{far} {far === 1 ? 'student lives' : 'students live'} further from here.</p>}<div className="actions"><button className="primary" onClick={() => onPick(s.id)}>Move here</button><button className="quiet" onClick={() => setSure(undefined)}>Cancel</button></div></div>
+          ? <div className="note">{first > 0 && <p>You pay <b><Money n={first} /></b> today: deposit, first month and furniture.</p>}{early && <p className="bad">You leave your room early and lose the deposit.</p>}{groups > 0 && <p>Your {groups === 1 ? 'room group' : `${groups} room groups`} would cost <b><Money n={total(s.id, d)} /></b> a month. Now it is <Money n={total(w.business.space, w.business.base)} />.{total(s.id, d) < total(w.business.space, w.business.base) ? <b className="good"> That is cheaper.</b> : <b className="bad"> That is not cheaper.</b>}</p>}{far > 0 && <p>{far} {far === 1 ? 'student lives' : 'students live'} further from here.</p>}<div className="actions"><button className="primary" onClick={() => onPick(s.id)}>Move here</button><button className="quiet" onClick={() => setSure(undefined)}>Cancel</button></div></div>
           : <button className="quiet" disabled={!!block} onClick={() => setSure(s.id)}>{block ?? 'Choose'}</button>}
       </li>); })}</ul>
   );

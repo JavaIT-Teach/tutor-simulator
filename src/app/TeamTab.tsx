@@ -11,11 +11,14 @@ import { Figure, Icon } from './art';
 import { Review } from './Review';
 import { SopEditor } from './SopEditor';
 import { brief, patterns } from '../engine/report';
+import { TeamMonth, Verdict } from './Advice';
+import { hireAdvice } from '../engine/advice';
+import { setLeave } from '../engine/cards';
 import { ReportBox, Trace } from './Trace';
 import { Money, Section, Sheet, T } from './ui';
 
 export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskId; step?: number }; w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
-  const [open, setOpen] = useState<TaskId | undefined>(at?.task), [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [sure, setSure] = useState(false);
+  const [open, setOpen] = useState<TaskId | undefined>(at?.task), [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [half, setHalf] = useState(true), [sure, setSure] = useState(false);
   const p = w.staff.find((s) => s.id === who), block = hireBlock(w), busy = hiring(w);
   const post = busy && 'on' in busy ? busy : undefined, forWho = (busy as { ctx: { role?: string } } | undefined)?.ctx.role === 'teacher' ? 'a teacher' : 'an assistant';
   const jobs = (x: (typeof w.staff)[number]) => (x.role === 'teacher' ? openGroups(w).filter((g) => g.teacher === x.id).length : TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length);
@@ -28,20 +31,31 @@ export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskI
       {!busy && !block && <><div className="actions"><button className="primary" onClick={() => setRole('assistant')}>Hire an assistant</button><button className="primary" onClick={() => setRole('teacher')}>Hire a teacher</button></div>
         <p className="muted small">You post a job, three people answer within days, and you choose one. An assistant does messages and payments. A teacher takes over groups.</p></>}
     </div>);
+  const hours = role === 'assistant' ? (half ? num(w, 'staff.assistantHours') / 2 : num(w, 'staff.assistantHours')) : undefined, wage = role ? offers(w, role, hours)[offer]! : 0;
   const seek = role && <Sheet title="Post a job" onClose={() => setRole(undefined)}>
         <h2>Post a job for {role === 'teacher' ? 'a teacher' : 'an assistant'}</h2>
-        <p className="muted">{role === 'teacher' ? 'Paid for each lesson.' : `About ${num(w, 'staff.assistantHours')} hours a week, paid monthly.`} What you offer decides who answers. You pay nothing until someone starts.</p>
-        <div className="choices">{offers(w, role).map((n, i) => <button key={n} onClick={() => { const next = lookFor(w, role, n), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `Nobody is hired yet. People answer by ${on ? showDate(on) : 'next week'}. Press Continue, and you will choose between them.`, causes: [], tone: 'good' } }); }}><span><Money n={n} /> {role === 'teacher' ? 'a lesson' : 'a month'}</span><span className="tags"><small><Icon name="people" size={16} />{['Below the usual', 'About the usual', 'Above the usual'][i]}</small></span></button>)}</div>
+        {role === 'assistant' && <><h3>How many hours a week?</h3><div className="picks">{[true, false].map((x) => <button key={String(x)} aria-pressed={half === x} onClick={() => setHalf(x)}>{num(w, 'staff.assistantHours') / (x ? 2 : 1)} hours</button>)}</div></>}
+        <h3>What do you offer?</h3>
+        <div className="picks">{offers(w, role, hours).map((n, i) => <button key={i} aria-pressed={offer === i} onClick={() => setOffer(i)}><Money n={n} /></button>)}</div>
+        <p className="muted small">{role === 'teacher' ? 'For one lesson. ' : 'A month. '}{['Below the usual pay. Weaker people answer, and later.', 'About the usual pay.', 'Above the usual pay. Better people answer.'][offer]}</p>
+        <Verdict a={hireAdvice(w, role, wage, hours)} />
+        <div className="actions"><button className="primary" onClick={() => { const next = lookFor(w, role, wage, hours), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `Nobody is hired yet. People answer by ${on ? showDate(on) : 'next week'}. Press Continue, and you will choose between them.`, causes: [], tone: 'good' } }); }}>Post the job</button></div>
+        <p className="muted small">You pay nothing until someone starts.</p>
       </Sheet>;
   if (open) return <><TaskPage w={w} t={open} first={at?.task === open ? at.step : undefined} apply={apply} back={() => { setOpen(undefined); scrollTo(0, 0); }} status={busy ? post ? `Your job post is out. People answer by ${showDate(post.on)}.` : 'People have answered your job post. Choose one on Home.' : undefined} hire={!block && !busy ? setRole : undefined} />{seek}</>;
   return (
     <main>
       <h1>Team</h1>
       <Section title={w.staff.length ? 'Who works for you' : 'Nobody works for you yet'}>
-        {w.staff.length > 0 && <ul className="list">{w.staff.map((s) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.minutes / 60 / num(w, 'staff.assistantHours'); return (
+        {w.staff.length > 0 && <ul className="list">{w.staff.map((s) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.minutes / 60 / (s.hours ?? num(w, 'staff.assistantHours')); return (
           <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : jobs(s) > 0 && `, does ${jobs(s)} of 5 jobs`}</small>{!jobs(s) && <small className="bad">{s.role === 'teacher' ? 'Has no group. Give them one in People' : 'Has nothing to do. Switch jobs on below'}</small>}</span></span><Money n={s.wage} /></button></li>); })}</ul>}
         <Hiring />
       </Section>
+      <TeamMonth w={w} />
+      {w.staff.length > 0 && <Section title="They may decide without you">
+        {w.staff.some((s) => s.role === 'assistant') && <label className="row check"><span>Give new students a group<small>Only a running group that suits them. Everything else still comes to you</small></span><input type="checkbox" checked={w.leave?.place !== false} onChange={(e) => apply(setLeave(w, { place: e.target.checked }))} /></label>}
+        {w.staff.some((s) => s.role === 'teacher') && <label className="row check"><span>Prepare their own students for tests<small>You still see every result</small></span><input type="checkbox" checked={w.leave?.tests !== false} onChange={(e) => apply(setLeave(w, { tests: e.target.checked }))} /></label>}
+      </Section>}
       <Review w={w} apply={apply} />
       <Section title="Work and steps">
         <ul className="list tasks">{TASKS.map((t) => { const s = w.sops[t.id], on = onTask(w, t.id), last = w.runs.filter((r) => r.task === t.id && r.state !== 'open').slice(-8); return (

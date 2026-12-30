@@ -1,4 +1,4 @@
-import type { Part, Result, Student, World } from './types';
+import type { Group, Part, Result, Student, World } from './types';
 import { PARTS, addToFactor, canTeach, cash, clamp, clone, districtName, freeSpot, groupMax, groupName, isRegistered, num, prepNeeded, spotTaken, week, type Spot, log, membersOf, money, newId, openGroups, post, roomCostPerMonth, spaceNow, steps, teachers } from './core';
 import { daysBetween } from './dates';
 import { roll } from './effects';
@@ -31,7 +31,8 @@ function fit(w: World, s: Student, part: Part, place: 'room' | 'online', group: 
   else { const far = Math.max(0, steps(s.district, w.business.base) - 1); add(far ? -6 * far : 4, 'close to home'); }
   if (!fresh && group.some((x) => x.goal === s.goal)) add(5, 'shares their goal');
   if (group.length >= 6) add(-5);
-  if (fresh) add(place === 'room' && w.business.space !== 'own' ? -6 : 2);
+  // a paid room for one person loses money every month
+  if (fresh) add(place === 'room' && roomCostPerMonth(w) > s.price ? -26 : 2);
   return { n, good };
 }
 
@@ -54,7 +55,7 @@ export function placesFor(w: World, s: Student): Place[] {
     const who = all.filter((t) => freeSpot(w, part, t, place)).slice(0, 2);
     for (const t of who) {
       const days = groupName(w, freeSpot(w, part, t, place)!);
-      add({ id: `${place}:${part}${t ? `:${t}` : ''}`, part, place, teacher: t, label: `Open a new ${place === 'room' ? 'room' : 'online'} group, ${part}s${names(t)}`, hint: `${days} · ${place === 'online' ? 'No room cost' : `${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month`}`}` }, [], true);
+      add({ id: `${place}:${part}${t ? `:${t}` : ''}`, part, place, teacher: t, label: `Open a new ${place === 'room' ? 'room' : 'online'} group, ${part}s${names(t)}`, hint: `${days} · ${place === 'online' ? 'No room cost' : `${spaceNow(w).name}, ${districtName(w.business.base)} · ${w.business.space === 'own' ? 'No extra cost' : `Costs ${money(roomCostPerMonth(w))} a month, needs ${Math.ceil(roomCostPerMonth(w) / Math.max(1, s.price))} students to pay for itself`}`}` }, [], true);
     }
   }
   return out.sort((a, b) => b.fit - a.fit);
@@ -148,8 +149,12 @@ export function groupHours(w: World, g: NewGroup) {
 }
 /** Ask each person. The group opens if at least one of them says yes. */
 export function openGroup(w0: World, g: NewGroup, sids: number[]): { world: World; result: Result } {
-  const w = clone(w0), gone = { world: w0, result: { title: 'That time is gone', text: 'Choose another time.', causes: [] } };
-  if (spotTaken(w, g.spot, g.teacher, g.place) || !canTeach(w) || !isRegistered(w)) return gone;
+  const w = clone(w0), r = gather(w, g, sids);
+  return r ? { world: w, result: r } : { world: w0, result: { title: 'That time is gone', text: 'Choose another time.', causes: [] } };
+}
+/** The same, inside a world that is already being changed. */
+export function gather(w: World, g: NewGroup, sids: number[]): Result | undefined {
+  if (spotTaken(w, g.spot, g.teacher, g.place) || !canTeach(w) || !isRegistered(w)) return undefined;
   const gid = startGroup(w, g.spot, g.place, g.teacher), yes: string[] = [], no: string[] = [];
   for (const sid of sids.slice(0, groupMax(w, g.place))) {
     const s = w.students.find((x) => x.id === sid); if (!s || (s.status !== 'waiting' && s.status !== 'active')) continue;
@@ -164,5 +169,29 @@ export function openGroup(w0: World, g: NewGroup, sids: number[]): { world: Worl
   if (!yes.length) w.groups = w.groups.filter((x) => x.id !== gid); else log(w, 'space', `You opened a group: ${groupName(w, g.spot)}`, { major: true });
   closeEmpty(w);
   const said = no.length ? ` ${no.join(', ')} said no.` : '';
-  return { world: w, result: yes.length ? { title: 'Your new group starts', text: `${yes.join(', ')} ${yes.length === 1 ? 'comes' : 'come'} on ${groupName(w, g.spot)}.${said}`, causes: [], tone: 'good' } : { title: 'Nobody wants this time', text: `The group does not open.${said}`, causes: [], tone: 'bad' } };
+  return yes.length ? { title: 'Your new group starts', text: `${yes.join(', ')} ${yes.length === 1 ? 'comes' : 'come'} on ${groupName(w, g.spot)}.${said}`, causes: [], tone: 'good' } : { title: 'Nobody wants this time', text: `The group does not open.${said}`, causes: [], tone: 'bad' };
+}
+
+// ---------------- joining two small groups ----------------
+export interface Merge { to: Group; n: number; worry: string[]; saves: number }
+/** Running groups that could take everybody from this one. The easiest to agree to comes first. */
+export function mergeTargets(w: World, g: Group): Merge[] {
+  const m = membersOf(w, g.id); if (!m.length) return [];
+  return openGroups(w).filter((x) => x.id !== g.id && x.teacher !== -1).map((to) => ({ to, there: membersOf(w, to.id) })).filter(({ to, there }) => there.length && there.length + m.length <= groupMax(w, to.place) && there.every((a) => m.every((b) => Math.abs(a.level - b.level) <= 1)))
+    .map(({ to }) => ({ to, n: m.length, saves: g.place === 'room' ? roomCostPerMonth(w) : 0, worry: [to.part !== g.part && 'another time of day', to.place !== g.place && (to.place === 'online' ? 'moves online' : 'moves to a room'), to.teacher !== g.teacher && 'another teacher'].filter(Boolean) as string[] }))
+    .sort((a, b) => a.worry.length - b.worry.length).slice(0, 3);
+}
+export const mergeLocked = (w: World, g: Group) => membersOf(w, g.id).some((s) => s.movedAsk && daysBetween(s.movedAsk, w.date) < 14);
+/** Ask everybody in one small group to join another one. Those who say no stay where they are. */
+export function mergeInto(w0: World, gid: number, toId: number): { world: World; result: Result } {
+  const w = clone(w0), g = w.groups.find((x) => x.id === gid)!, to = mergeTargets(w, g).find((x) => x.to.id === toId)?.to;
+  if (!to || mergeLocked(w, g)) return { world: w0, result: { title: 'Not possible now', text: 'Choose another group, or ask again in two weeks.', causes: [] } };
+  const yes: string[] = [], no: string[] = [], p: Place = { id: '', gid: to.id, part: to.part, place: to.place, teacher: to.teacher, label: '', hint: '', fit: 0, why: '', sure: false };
+  for (const s of membersOf(w, gid)) {
+    const r = roll(w, 0.8, moveMods(w, s, p, 'plain')); s.movedAsk = w.date;
+    if (r.ok) { s.groupId = to.id; yes.push(s.name); } else { no.push(s.name); addToFactor(s, 'You asked them to change group', -1); }
+    log(w, 'students', r.ok ? `${s.name} changed group` : `${s.name} stays in their group`, { causes: r.causes });
+  }
+  closeEmpty(w); const shut = !!w.groups.find((x) => x.id === gid)?.closedOn;
+  return { world: w, result: { title: shut ? 'Two groups became one' : yes.length ? 'Some of them moved' : 'Nobody wants to move', text: `${yes.length ? `${yes.join(', ')} said yes. ` : ''}${no.length ? `${no.join(', ')} said no, so the old group stays open.` : g.place === 'room' ? `You save ${money(roomCostPerMonth(w))} a month in room hire.` : ''}`, causes: [], tone: shut ? 'good' : yes.length ? undefined : 'bad' } };
 }

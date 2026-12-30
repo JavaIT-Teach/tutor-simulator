@@ -84,7 +84,7 @@ describe('an assistant', () => {
   });
   it('gives you hours back', () => {
     let w = free(); for (let i = 0; i < 8; i++) seat(w, 900); const before = week(w).admin; staff(w, 'assistant');
-    for (const t of ['late', 'absent', 'progress', 'leaving'] as const) w = use(w, t, basic(w, t)); expect(before).toBe(3); expect(week(w).admin).toBe(2.5);
+    for (const t of ['late', 'absent', 'progress', 'leaving'] as const) w = use(w, t, basic(w, t)); expect(before).toBe(5); expect(week(w).admin).toBe(4); w = use(w, 'enquiry', basic(w, 'enquiry')); expect(week(w).admin).toBe(2);
   });
 });
 
@@ -182,7 +182,7 @@ describe('choosing a group', () => {
     const v = viewCard(w, addCard(w, 'place', { sid: s.id })); expect(v.choices.filter((c) => c.best !== undefined).map((c) => c.id)).toEqual(['g:901']); expect(v.choices[0]!.id).toBe('g:901');
   });
   it('does not push somebody online who wants lessons in person', () => {
-    const w = free(); seat(w, 900); const s = person(w, { onlineOk: false }); expect(recommended(placesFor(w, s))!.place).toBe('room');
+    const w = free(); seat(w, 900); const s = person(w, { onlineOk: false }); expect(recommended(placesFor(w, s))?.place).not.toBe('online');
   });
   it('moves people only when they agree', () => {
     let yes = 0, no = 0;

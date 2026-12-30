@@ -3,6 +3,7 @@ import type { Card, Cause, Group, Mark, Run, Sop, SopVersion, Staff, Step, Stude
 import { addToFactor, chance, clamp, clone, districtName, groupMax, isRegistered, canTeach, log, membersOf, money, newId, num, openGroups, owe, post, rand, randInt, steps as distance, onTask } from './core';
 import { addDays, daysBetween } from './dates';
 import { payerOf, remember } from './people';
+import { handled, seat } from './auto';
 import { brief } from './report';
 import { addCard, chargeFee, joinGroup, later, studentLeaves } from './sim';
 
@@ -144,7 +145,7 @@ const isWork = (s: Staff, w: World) => !s.offUntil || s.offUntil < w.date;
 export function worker(w: World, t: TaskId): Staff | undefined {
   if (!onTask(w, t)) return undefined;
   const role = task(t).role;
-  return w.staff.filter((s) => s.role === role && isWork(s, w) && (role === 'teacher' || s.minutes < num(w, 'staff.assistantHours') * 60)).sort((a, b) => a.minutes - b.minutes)[0];
+  return w.staff.filter((s) => s.role === role && isWork(s, w) && (role === 'teacher' || s.minutes < (s.hours ?? num(w, 'staff.assistantHours')) * 60)).sort((a, b) => a.minutes - b.minutes)[0];
 }
 /** Give a piece of work to the team. Returns false when it stays with the player. */
 export function start(w: World, t: TaskId, o: { sid?: number; eid?: number; ctx?: Run['ctx']; causes?: Cause[] }): boolean {
@@ -216,7 +217,7 @@ const worst = (r: Run) => [...r.marks].filter((m) => (m.points ?? 0) < 0 || m.ga
 export const runCauses = (r: Pick<Run, 'marks'>): Cause[] => [...r.marks].filter((m) => m.points).sort((a, b) => Math.abs(b.points!) - Math.abs(a.points!)).slice(0, 5).map((m) => ({ label: `Step ${m.n}: ${m.text}`, points: m.points }));
 
 export function finish(w: World, r: Run, state: 'ok' | 'failed' | 'boss', end: string, bad?: number) {
-  r.state = state; r.end = end; r.on = w.date;
+  r.state = state; r.end = end; r.on = w.date; if (r.task !== 'lesson' && state !== 'boss') handled(w, r.task, state === 'failed');
   const v = w.sops[r.task]!.versions.find((x) => x.n === r.v)!;
   if (state === 'ok') v.ok++; else if (state === 'boss') v.passed++; else {
     v.failed++; r.bad = bad ?? worst(r);
@@ -311,7 +312,7 @@ function operate(w: World, r: Run, s: Student, a: Act, blind: boolean) {
       const full = s.price; if (r.ctx.half) s.price = Math.round(s.price / 2);
       const placed = a.op !== 'sell' && putIn(w, s, blind, k.causes);
       if (r.ctx.half && placed) s.price = full; else if (r.ctx.half) { s.price = full; post(w, 'marketing', -Math.round(full / 2), `Half-price first month for ${s.name}`); }
-      if (!placed) { s.status = 'waiting'; s.waitingSince ??= w.date; log(w, 'students', `${s.name} wants to join`, { causes: k.causes, tone: 'good' }); if (canTeach(w) && isRegistered(w)) addCard(w, 'place', { sid: s.id }, k.causes); }
+      if (!placed) { s.status = 'waiting'; s.waitingSince ??= w.date; log(w, 'students', `${s.name} wants to join`, { causes: k.causes, tone: 'good' }); if (canTeach(w) && isRegistered(w)) seat(w, s.id, k.causes); }
       finish(w, r, 'ok', placed ? 'Joined a group' : 'Wants to join'); return;
     }
     // ---- money ----

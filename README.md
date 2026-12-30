@@ -27,5 +27,7 @@ This repository is public. Never commit personal figures or exported careers (`*
 2. Students, parents, contacts, negotiation, more events **(done)**
 3. Marketing, space, districts, seasons, rivals **(done)**
 4. Hiring, a team, step-by-step instructions (SOPs), best-fit groups, asking people to move **(done)**
+   - Advice before you spend: hiring, adverts and new groups show the sums and a plain verdict (`src/engine/advice.ts`)
+   - Your team decides the routine things without asking (`src/engine/auto.ts`)
 5. Taxes, legal, supplies, money trouble, exercise-book look **(done)**
 6. Animation and polish, opening groups on purpose **(done)**

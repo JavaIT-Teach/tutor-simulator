@@ -1,3 +1,4 @@
+import { autoResult } from './auto';
 import goalsJson from '../data/goals.json';
 import type { Aim, Card, CardView, Cause, ISODate, Outcome, Result, Student, World } from './types';
 import { addToFactor, activeStudents, canAdvertise, cash, clamp, clone, log, money, num, openGroups, post, rand, randInt, newId } from './core';
@@ -45,7 +46,7 @@ export function learn(w: World, s: Student, quality: number) {
   const a = s.aim; if (!a) return;
   a.sum += quality; a.n++;
   const before = s.progress; study(w, s, quality, 1);
-  if (before < 100 && s.progress >= 100 && goalOf(a.goal).book && daysBetween(w.date, a.by) > 28) addCard(w, 'ready', { sid: s.id });
+  if (before < 100 && s.progress >= 100 && goalOf(a.goal).book && daysBetween(w.date, a.by) > 28 && !autoResult(w, 'ready', { sid: s.id })) addCard(w, 'ready', { sid: s.id });
 }
 function study(w: World, s: Student, quality: number, lessons: number) {
   const a = s.aim!, add = gain(w, quality, english(s), s.flair) * lessons / (a.want - a.start) * 100, to = s.progress + add;
@@ -121,7 +122,7 @@ export function resultsDay(w: World) {
     const a = s.aim!, left = daysBetween(w.date, a.by);
     if (first && a.hist.length < 40) a.hist.push([w.date, english(s)]);
     if (left <= 0) { if (!w.inbox.some((c) => c.ctx.sid === s.id && (c.def === 'goal' || c.def === 'missed'))) { const o = sit(w, s); addCard(w, o.met ? 'goal' : 'missed', { sid: s.id, rid: o.id }, w.log[w.log.length - 1]!.causes); } }
-    else if (left === 35 && s.status === 'active' && a.n >= 8 && forecast(w, s) < a.want - 0.15) addCard(w, 'soon', { sid: s.id });
+    else if (left === 35 && s.status === 'active' && a.n >= 8 && forecast(w, s) < a.want - 0.15 && !autoResult(w, 'soon', { sid: s.id })) addCard(w, 'soon', { sid: s.id });
   }
 }
 /** How often students reach their goal, since a date. */

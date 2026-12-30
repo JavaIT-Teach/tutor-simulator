@@ -1,3 +1,4 @@
+import { autoWaiting } from './auto';
 import { CONTACTS } from '../data/talk';
 import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, World } from './types';
 import {
@@ -34,8 +35,9 @@ export function newWorld(setup: Setup, seed: number): World {
   return w;
 }
 
+export const newCard = (w: World, def: string, ctx: Card['ctx'] = {}, causes: Cause[] = []): Card => ({ id: newId(w), def, date: w.date, ctx, causes });
 export function addCard(w: World, def: string, ctx: Card['ctx'] = {}, causes: Cause[] = []): Card {
-  const c: Card = { id: newId(w), def, date: w.date, ctx, causes };
+  const c = newCard(w, def, ctx, causes);
   w.inbox.push(c);
   w.seen[def] = w.date;
   return c;
@@ -53,7 +55,7 @@ export function newLead(w: World, source: string, trust = 0, o: { via?: string; 
   const s: Student = {
     id: newId(w), name: drawName(w, folk, new Set(w.students.filter((x) => x.status !== 'left').map((x) => x.name))), adult, goal: pick(w, goalsFor(adult)),
     level: pick(w, [1, 2, 2, 3] as const), part: pick(w, ['morning', 'afternoon', 'afternoon', 'evening', 'evening'] as Part[]),
-    status: 'lead', budget, onlineOk: chance(w, 0.5),
+    status: 'lead', askedOn: w.date, budget, onlineOk: chance(w, 0.5),
     reliability: clamp(1 - num(w, 'pay.lateShare') / 100 + (rand(w) - 0.5) * 0.3, 0.05, 1),
     trust: clamp(45 + trust + (standing(w, district) - 50) * 0.2 + (standing(w, adult ? 'adults' : 'pupils') - 50) * 0.1 + randInt(w, -8, 8)), satisfaction: 65,
     price: w.business.price, feeCount: 0, progress: randInt(w, 0, 25), mind: newMind(w, careful), district, via: o.via ?? viaOf(source), ...(o.campaign && { campaign: o.campaign }), source, factors: {}, attended: 0, missed: 0,
@@ -197,7 +199,7 @@ function fire(w: World, d: Scheduled) {
     return;
   }
   if (d.def === 'sys:nudge') { if (s?.status === 'active') addCard(w, 'missing', { sid: s.id }, d.causes); return; }
-  if (d.def === 'applicants') { applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage)); addCard(w, 'applicants', d.ctx, d.causes); return; }
+  if (d.def === 'applicants') { applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage), d.ctx.hours ? Number(d.ctx.hours) : undefined); addCard(w, 'applicants', d.ctx, d.causes); return; }
   if (d.def === 'sys:inspect') { inspect(w, d.causes); return; }
   if (d.def === 'collector' && !w.debts.some((x) => x.id === d.ctx.did && x.missed)) return;
   if (d.def === 'sys:price') {
@@ -234,6 +236,8 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
 
 function weekly(w: World) {
   for (const s of w.staff) s.minutes = 0;
+  const coach = w.plan.coach ?? 0; if (coach && w.staff.length) for (const s of w.staff) { const up = coach / w.staff.length * num(w, 'staff.coach') / 100; s.skill = clamp(s.skill + (100 - s.skill) * up, 0, 95); s.warm = clamp(s.warm + (100 - s.warm) * up, 0, 95); s.mood = clamp(s.mood + Math.min(1, coach / w.staff.length * 0.4)); }
+  autoWaiting(w);
   for (const c of w.commitments) if (c.weeklyPay) post(w, 'work', c.weeklyPay, c.label);
   for (const g of openGroups(w)) if (g.roomOwed) { post(w, 'room', -g.roomOwed, 'Room hire for the week'); g.roomOwed = 0; }
   const spare = Math.max(0, w.plan.prep - prepNeeded(w));
