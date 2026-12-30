@@ -7,7 +7,7 @@ import { upcoming } from '../engine/sim';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
 import { Climb } from './Results';
-import { Trace } from './Trace';
+import { ReportBox } from './Trace';
 import { Money, Short, T, Tags, calm } from './ui';
 
 export function outlook(w: World): { word: string; text: string; tone: 'good' | 'mid' | 'bad' } {
@@ -34,7 +34,7 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
       {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
       {v.body && <p className={v.lines ? 'muted' : ''}>{v.lines ? <T>{v.body}</T> : <Short>{v.body}</Short>}</p>}
-      {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <><Trace run={w.runs.find((r) => r.id === card.ctx.rid)!} short /><button className="link" onClick={() => go('team')}>Open your steps</button></>}
+      {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <ReportBox w={w} run={w.runs.find((r) => r.id === card.ctx.rid)!} change={(step) => go(`team:${w.runs.find((r) => r.id === card.ctx.rid)!.task}:${step ?? ''}`)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
       {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}

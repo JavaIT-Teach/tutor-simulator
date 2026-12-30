@@ -15,6 +15,7 @@ import { Home } from './Home';
 import { People } from './People';
 import { Business } from './Business';
 import { CityTab } from './CityTab';
+import type { TaskId } from '../data/sops';
 import { TeamTab } from './TeamTab';
 import { Icon, Verdict } from './art';
 import { You } from './You';
@@ -26,6 +27,7 @@ interface Prefs { cur: Currency; seenNews: string }
 
 export function App() {
   const [w, setW] = useState<World>(), [data, setData] = useState<WorldData>(), [prefs, setPrefs] = useState<Prefs>({ cur: 'UZS', seenNews: '' });
+  const [aim, setAim] = useState<{ task: TaskId; step?: number }>();
   const [tab, setTab] = useState<Tab>('home'), [page, setPage] = useState<Page>('more');
   const [result, setResult] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
   const now = useRef<World>(undefined), stop = useRef(false), [way, setWay] = useState('');
@@ -74,7 +76,8 @@ export function App() {
     apply(applyWorldData(newWorld(s, crypto.getRandomValues(new Uint32Array(1))[0]!), data)); setTab('home'); setPage('more'); scrollTo(0, 0);
   }} /></>;
 
-  const go = (t: string) => {
+  const go = (to: string) => {
+    const [t = 'home', task, step] = to.split(':'); setAim(task ? { task: task as TaskId, step: step ? Number(step) : undefined } : undefined);
     const at = (x: string) => TABS.findIndex(([id]) => id === x);
     setWay(t === tab || at(t) < 0 || at(tab) < 0 ? '' : at(t) > at(tab) ? 'next' : 'back');
     if (t === 'history') { setTab('more'); setPage('history'); } else setTab(t as Tab);
@@ -113,7 +116,7 @@ export function App() {
       <div className={`view ${way}`} key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} running={running} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
-        {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
+        {tab === 'team' && <TeamTab key={aim ? `${aim.task}${aim.step}` : 'team'} at={aim} w={w} apply={apply} home={() => go('home')} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'city' && <CityTab w={w} apply={apply} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'business' && <Business w={w} apply={apply} />}
         {tab === 'you' && <You w={w} apply={apply} />}

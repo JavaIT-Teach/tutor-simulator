@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Result, Run, World } from '../engine/types';
 import { TASKS, type Role, type TaskId } from '../data/sops';
 import { num, onTask, openGroups, groupName } from '../engine/core';
-import { basic, current, pickVersion, saveSop, switchSop } from '../engine/sop';
+import { all, basic, current, pickVersion, saveSop, switchSop } from '../engine/sop';
 import { partingCost } from '../engine/office';
 import { hireBlock, hiring, letGo, lookFor, offers, payMore, roleName, trait } from '../engine/staff';
 import { record } from '../engine/results';
@@ -10,11 +10,12 @@ import { daysBetween, showDate } from '../engine/dates';
 import { Figure, Icon } from './art';
 import { Review } from './Review';
 import { SopEditor } from './SopEditor';
-import { Trace } from './Trace';
-import { Money, Section, Sheet } from './ui';
+import { brief, patterns } from '../engine/report';
+import { ReportBox, Trace } from './Trace';
+import { Money, Section, Sheet, T } from './ui';
 
-export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
-  const [open, setOpen] = useState<TaskId>(), [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [sure, setSure] = useState(false);
+export function TeamTab({ w, apply, home, go, report, at }: { at?: { task: TaskId; step?: number }; w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
+  const [open, setOpen] = useState<TaskId | undefined>(at?.task), [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [sure, setSure] = useState(false);
   const p = w.staff.find((s) => s.id === who), block = hireBlock(w), busy = hiring(w);
   const post = busy && 'on' in busy ? busy : undefined, forWho = (busy as { ctx: { role?: string } } | undefined)?.ctx.role === 'teacher' ? 'a teacher' : 'an assistant';
   const jobs = (x: (typeof w.staff)[number]) => (x.role === 'teacher' ? openGroups(w).filter((g) => g.teacher === x.id).length : TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length);
@@ -32,7 +33,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
         <p className="muted">{role === 'teacher' ? 'Paid for each lesson.' : `About ${num(w, 'staff.assistantHours')} hours a week, paid monthly.`} What you offer decides who answers. You pay nothing until someone starts.</p>
         <div className="choices">{offers(w, role).map((n, i) => <button key={n} onClick={() => { const next = lookFor(w, role, n), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `Nobody is hired yet. People answer by ${on ? showDate(on) : 'next week'}. Press Continue, and you will choose between them.`, causes: [], tone: 'good' } }); }}><span><Money n={n} /> {role === 'teacher' ? 'a lesson' : 'a month'}</span><span className="tags"><small><Icon name="people" size={16} />{['Below the usual', 'About the usual', 'Above the usual'][i]}</small></span></button>)}</div>
       </Sheet>;
-  if (open) return <><TaskPage w={w} t={open} apply={apply} back={() => { setOpen(undefined); scrollTo(0, 0); }} status={busy ? post ? `Your job post is out. People answer by ${showDate(post.on)}.` : 'People have answered your job post. Choose one on Home.' : undefined} hire={!block && !busy ? setRole : undefined} />{seek}</>;
+  if (open) return <><TaskPage w={w} t={open} first={at?.task === open ? at.step : undefined} apply={apply} back={() => { setOpen(undefined); scrollTo(0, 0); }} status={busy ? post ? `Your job post is out. People answer by ${showDate(post.on)}.` : 'People have answered your job post. Choose one on Home.' : undefined} hire={!block && !busy ? setRole : undefined} />{seek}</>;
   return (
     <main>
       <h1>Team</h1>
@@ -63,10 +64,11 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
   );
 }
 
-function TaskPage({ w, t, apply, back, status, hire }: { w: World; t: TaskId; apply: (w: World) => void; back: () => void; status?: string; hire?: (r: Role) => void }) {
-  const [edit, setEdit] = useState<number | true>(), [run, setRun] = useState<Run>();
+function TaskPage({ w, t, first, apply, back, status, hire }: { w: World; t: TaskId; apply: (w: World) => void; back: () => void; status?: string; hire?: (r: Role) => void; first?: number }) {
+  const [edit, setEdit] = useState<number | true | undefined>(first), [run, setRun] = useState<Run>();
   const task = TASKS.find((x) => x.id === t)!, sop = w.sops[t], v = current(sop), steps = v?.steps ?? basic(w, t), runs = w.runs.filter((r) => r.task === t).slice(-12).reverse();
   if (edit) return <SopEditor w={w} t={t} start={steps} first={edit === true ? undefined : edit} back={() => { setEdit(undefined); scrollTo(0, 0); }} save={(x) => { apply(saveSop(w, t, x)); setEdit(undefined); scrollTo(0, 0); }} />;
+  const bad = patterns(w, t), has = (id?: number) => id !== undefined && all(steps).some((s) => s.id === id), change = (id?: number) => { setRun(undefined); setEdit(has(id) ? id : true); scrollTo(0, 0); };
   const nobody = !w.staff.some((s) => s.role === task.role), most = Math.max(1, ...(sop?.versions.map((x) => x.runs) ?? []));
   return (
     <main>
@@ -78,6 +80,10 @@ function TaskPage({ w, t, apply, back, status, hire }: { w: World; t: TaskId; ap
         <SopEditor w={w} t={t} start={steps} view fails={v?.fails} onPick={(id) => setEdit(id)} />
         <div className="actions"><button className="primary" onClick={() => { setEdit(true); scrollTo(0, 0); }}>Change the steps</button></div>
       </section>
+      {bad.list.length > 0 && <Section title="What keeps going wrong">
+        <p className="muted">From the last {bad.of} {bad.of === 1 ? 'report' : 'reports'} on version {v?.n}.</p>
+        <ul className="list keeps">{bad.list.map((x, i) => <li key={i}><b><T>{x.text ?? 'Not one step'}</T></b><span className="count"><i style={{ width: `${x.n / bad.of * 100}%` }} /></span><small>{x.n} of {bad.of}</small><p>{x.said}</p><p className="fix">{x.fix}</p>{has(x.step) && <button className="link" onClick={() => change(x.step)}>Change this step</button>}</li>)}</ul>
+      </Section>}
       <Review w={w} apply={apply} />
       {sop && <Section title="Versions">
         <ul className="list versions">{sop.versions.slice().reverse().map((x) => <li key={x.n}>
@@ -85,11 +91,11 @@ function TaskPage({ w, t, apply, back, status, hire }: { w: World; t: TaskId; ap
           <div className="split" role="img" aria-label={`${x.ok} went well, ${x.failed} went wrong, ${x.passed} passed to you`} style={{ width: `${Math.max(12, x.runs / most * 100)}%` }}><i className="ok" style={{ flexGrow: x.ok }} /><i className="boss" style={{ flexGrow: x.passed }} /><i className="failed" style={{ flexGrow: x.failed }} /></div>
           {x.runs > 0 && <small>{x.ok} went well, {x.failed} went wrong{x.passed > 0 && `, ${x.passed} came to you`}</small>}</li>)}</ul>
       </Section>}
-      {runs.length > 0 && <Section title="Lately"><ul className="list">{runs.map((r) => <li key={r.id}><button className="rowbtn" onClick={() => setRun(r)}><span className="with"><i className={`dot ${r.state}`} /><span>{w.students.find((s) => s.id === r.sid)?.name ?? 'A lesson'}<small>{r.state === 'open' ? 'Still going' : r.end}</small></span></span><time>{showDate(r.on)}</time></button></li>)}</ul></Section>}
+      {runs.length > 0 && <Section title="Lately"><ul className="list">{runs.map((r) => <li key={r.id}><button className="rowbtn" onClick={() => setRun(r)}><span className="with"><i className={`dot ${r.state}`} /><span>{w.students.find((s) => s.id === r.sid)?.name ?? 'A lesson'}<small>{r.state === 'open' ? 'Still going' : brief(w, r)}</small></span></span><time>{showDate(r.on)}</time></button></li>)}</ul></Section>}
       {run && <Sheet title="What happened" onClose={() => setRun(undefined)}>
         <h2>{w.students.find((s) => s.id === run.sid)?.name ?? 'The lesson'}</h2>
         <p>{run.state === 'open' ? `Still going. The next step is on ${showDate(run.on)}.` : `${(run.end ?? '').replace(/\.$/, '')}.`} <span className="muted">Version {run.v}, {w.staff.find((s) => s.id === run.staff)?.name ?? 'someone who left'}.</span></p>
-        <Trace run={run} />
+        {run.state === 'failed' ? <ReportBox w={w} run={run} change={change} open /> : <Trace run={run} />}
       </Sheet>}
     </main>
   );

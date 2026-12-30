@@ -3,6 +3,7 @@ import type { Card, Cause, Group, Mark, Run, Sop, SopVersion, Staff, Step, Stude
 import { addToFactor, chance, clamp, clone, districtName, groupMax, isRegistered, canTeach, log, membersOf, money, newId, num, openGroups, owe, post, rand, randInt, steps as distance, onTask } from './core';
 import { addDays, daysBetween } from './dates';
 import { payerOf, remember } from './people';
+import { brief } from './report';
 import { addCard, chargeFee, joinGroup, later, studentLeaves } from './sim';
 
 export { onTask };
@@ -127,6 +128,9 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 export const is = (c: Scene, words: string) => words.split(' ').every((x) => (x[0] === '!' ? !truth(c, x.slice(1)) : truth(c, x)));
 const points = (c: Scene, a: Act) => (a.fx ?? []).reduce((t, [n, when]) => (!when || is(c, when) ? t + n : t), 0);
 
+/** Only the lines that did harm. */
+export const downs = (c: Scene, a: Act) => (a.fx ?? []).filter(([n, when]) => n < 0 && (!when || is(c, when))).map(([n, when]) => ({ k: when ?? '', by: n }));
+
 export const say = (w: World, text: string) => text.replace('{price}', money(w.business.price)).replace('{base}', districtName(w.business.base));
 export const label = (w: World, s: Step) => (s.t === 'wait' ? `Wait ${s.days} ${s.days === 1 ? 'day' : 'days'}` : s.t === 'if' ? `If ${s.text ?? cond(s.c)?.text ?? 'something'}` : say(w, s.text ?? act(s.a)?.text ?? 'A step that no longer exists'));
 /** The words that were really followed: the old ones until the review has read the new ones. */
@@ -149,7 +153,7 @@ export function start(w: World, t: TaskId, o: { sid?: number; eid?: number; ctx?
   if (w.runs.some((r) => r.state === 'open' && r.task === t && r.sid === o.sid)) return true;
   const s = w.students.find((x) => x.id === o.sid);
   const known = t === 'enquiry' ? [] : t === 'trial' ? String(o.ctx?.know ?? 'goal level time payer district').split(' ') : ['payer', 'goal', 'level', 'time', 'district', 'price'];
-  const run: Run = { id: newId(w), task: t, v: v.n, staff: who.id, sid: o.sid, eid: o.eid, from: w.date, on: w.date, pc: 0, mood: clamp(56 + ((s?.trust ?? 50) - 50) * 0.35 + (who.warm - 50) * 0.16), min: 0, know: known, marks: [], state: 'open', ctx: o.ctx ?? {}, causes: o.causes ?? [] };
+  const run: Run = { id: newId(w), task: t, v: v.n, staff: who.id, sid: o.sid, eid: o.eid, from: w.date, on: w.date, pc: 0, mood: clamp(56 + ((s?.trust ?? 50) - 50) * 0.35 + (who.warm - 50) * 0.16), min: 0, know: known, marks: [], state: 'open', ctx: o.ctx ?? {}, causes: o.causes ?? [], ...(who.warm < 32 && { extra: [{ label: 'I was not warm enough with them', points: Math.round((who.warm - 50) * 0.16) }] }) };
   v.runs++;
   w.runs.push(run);
   advance(w, run);
@@ -181,7 +185,7 @@ export function advance(w: World, r: Run) {
     if (op.op === 'if') {
       const c = asking(w, r.task, op.step), known = !c?.need || r.know.includes(c.need);
       const yes = !!c && known && (c.often === undefined ? is(scene(), c.test) : chance(w, c.often));
-      mark(op.step, !c ? { note: `${UNREAD}, so it counted as no.` } : known ? { note: yes ? 'Yes' : 'No' } : { gap: true, note: `Could not tell. Nobody had asked ${NEED[c!.need!]}, so it counted as no.` });
+      mark(op.step, !c ? { note: `${UNREAD}, so it counted as no.` } : known ? { note: yes ? 'Yes' : 'No' } : { gap: true, lack: c!.need!, note: `Could not tell. Nobody had asked ${NEED[c!.need!]}, so it counted as no.` });
       r.pc = yes ? r.pc + 1 : op.no;
       continue;
     }
@@ -191,12 +195,12 @@ export function advance(w: World, r: Run) {
     const missing = (a.need ?? []).filter((n) => (n === 'pupil' ? s.adult : !r.know.includes(n)));
     if (missing.length) {
       r.mood = clamp(r.mood - 5);
-      mark(op.step, { gap: true, points: -5, note: missing[0] === 'pupil' ? 'The student is an adult. There is no parent to talk to.' : `They did not know ${NEED[missing[0]!]}. No step had asked.` });
+      mark(op.step, { gap: true, lack: missing[0]!, points: -5, note: missing[0] === 'pupil' ? 'The student is an adult. There is no parent to talk to.' : `They did not know ${NEED[missing[0]!]}. No step had asked.` });
       if (a.kind !== 'hand') continue;
     }
     let pts = points(scene(), a);
     if (seen.includes(a.id) && a.fx) pts = Math.min(pts, 0) - 5;
-    if (!missing.length || a.kind === 'hand') { if (!missing.length) mark(op.step, a.fx ? { points: pts, ...(seen.includes(a.id) && a.fx ? { note: 'They had heard this already.' } : {}) } : {}); }
+    if (!missing.length || a.kind === 'hand') { if (!missing.length) mark(op.step, a.fx ? { points: pts, ...(pts < 0 && { why: downs(scene(), a) }), ...(seen.includes(a.id) ? { again: true, note: 'They had heard this already.' } : {}) } : {}); }
     seen.push(a.id); r.know.push(`did:${a.id}`);
     for (const k of a.set ?? []) if (!r.know.includes(k)) r.know.push(k);
     r.mood = clamp(r.mood + pts);
@@ -229,9 +233,8 @@ const toPerson = (w: World, r: Run, s: Student) => {
 };
 function lose(w: World, r: Run, s: Student, why: string, bad?: number) {
   s.status = 'left';
-  const id = bad ?? worst(r), m = r.marks.find((x) => x.step === id);
-  log(w, 'students', `${s.name} did not join`, { detail: `${why}${m ? ` It went wrong at step ${m.n}: ${m.text}` : ''}`, causes: [...r.causes, ...runCauses(r)] });
-  finish(w, r, 'failed', why, id);
+  finish(w, r, 'failed', why, bad ?? worst(r));
+  log(w, 'students', `${s.name} did not join`, { detail: `${why} ${brief(w, r)}`, causes: [...r.causes, ...runCauses(r)] });
 }
 /** They have had enough before the steps are over. */
 function dropped(w: World, r: Run, s: Student) {
@@ -242,7 +245,7 @@ function dropped(w: World, r: Run, s: Student) {
   if (s.status === 'active' && chance(w, 0.5)) addCard(w, 'leaving', { sid: s.id, why: 'unhappy', me: 1 }, runCauses(r));
 }
 function ranOut(w: World, r: Run, s: Student) {
-  const why = task(r.task).ran;
+  const why = task(r.task).ran; r.out = r.task !== 'late' || !!w.ledger.some((e) => e.id === r.eid && !e.paidOn && !e.void);
   if (r.task === 'enquiry' || (r.task === 'trial' && s.status === 'lead')) { lose(w, r, s, `${why}.`, lastStep(r)); return; }
   toPerson(w, r, s);
   if (r.task === 'leaving') { finish(w, r, 'failed', `${why}.`, lastStep(r)); studentLeaves(w, s, [...r.causes, ...runCauses(r)], 'Nobody asked them to stay.'); return; }
@@ -257,6 +260,7 @@ function ranOut(w: World, r: Run, s: Student) {
 /** Ask for a decision. Every point comes from a step that was really carried out. */
 function decideRun(w: World, r: Run, base: number, extra: Cause[] = []): { ok: boolean; causes: Cause[] } {
   const p = clamp(base + (r.mood - 58) / 60 + extra.reduce((t, c) => t + (c.points ?? 0) / 100, 0), 0.03, 0.92);
+  r.odds = p; r.extra = [...(r.extra ?? []), ...extra];
   return { ok: rand(w) < p, causes: [{ label: `Chance it would work: ${Math.round(p * 100)}%` }, ...extra, ...runCauses(r)] };
 }
 const payIn = (w: World, r: Run, a: number, b: number) => {
@@ -380,14 +384,15 @@ export function runLesson(w: World, g: Group, group: Student[], who: Staff): { e
       if (r.min + a.min > length) { cut = op.step; r.marks.push({ ...base, gap: true, points: -6, note: `No time left. ${length - r.min} of ${a.min} minutes remained.` }); break; }
       r.min += a.min;
       const again = seen.includes(a.id); seen.push(a.id);
-      let sum = 0;
-      for (const s of group) { const p = again ? Math.min(0, points({ w, s, g, group }, a)) - 4 : points({ w, s, g, group }, a); sum += p; each.get(s.id)!.push({ label: a.text, points: p * 0.6 }); }
-      r.marks.push({ ...base, points: Math.round(sum / group.length), ...(again && { note: 'The second time today.' }) });
+      let sum = 0; const why = new Map<string, { k: string; by: number; who: string[] }>();
+      for (const s of group) { const p = again ? Math.min(0, points({ w, s, g, group }, a)) - 4 : points({ w, s, g, group }, a); sum += p; if (p < 0) for (const d of downs({ w, s, g, group }, a)) { const x = why.get(d.k) ?? { ...d, who: [] }; x.who.push(s.name.split(' ')[0]!); why.set(d.k, x); } each.get(s.id)!.push({ label: a.text, points: p * 0.6 }); }
+      r.marks.push({ ...base, points: Math.round(sum / group.length), ...(sum < 0 && { why: [...why.values()].map((x) => (x.k && x.who.length < group.length ? x : { k: x.k, by: x.by })) }), ...(again && { again: true, note: 'The second time today.' }) });
     }
     const idle = length - r.min;
     if (cut) for (const l of each.values()) l.push({ label: 'The lesson ran out of time', points: -5 });
     else if (idle > 15) { for (const l of each.values()) l.push({ label: 'The lesson ended early', points: -Math.min(20, idle * 0.25) }); r.marks.push({ step: 0, n: 0, date: w.date, text: `Nothing left to do for ${idle} minutes`, points: -Math.round(Math.min(20, idle * 0.25)), gap: true }); }
     const q = avg([...each.values()].map((l) => quality(l)));
+    r.extra = [{ label: 'I am not a strong teacher yet', points: Math.round(skill.points!) }, { label: 'I have lost interest in this job', points: Math.round(mood.points!) }].filter((x) => x.points <= -3);
     // keep one full record for each group
     w.runs = w.runs.filter((x) => !(x.task === 'lesson' && x.gid === g.id)); w.runs.push(r);
     finish(w, r, q >= 58 && !cut ? 'ok' : 'failed', cut ? 'The lesson ran out of time' : q >= 58 ? 'A good lesson' : 'A weak lesson', cut?.id);

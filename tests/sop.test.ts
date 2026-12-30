@@ -11,6 +11,7 @@ import { addCard, joinGroup, newLead, nextDay, runToNext, tick } from '../src/en
 import { all, basic, compile, current, is, numbers, plain, unread, waiting, pickVersion, runLesson, saveSop, start, switchSop } from '../src/engine/sop';
 import { applicants, assign, letGo, lookFor, offers } from '../src/engine/staff';
 import { askMove, openGroup, placesFor, recommended, suggested } from '../src/engine/places';
+import { brief } from '../src/engine/report';
 import { importSave } from '../src/engine/save';
 import { decide, viewCard } from '../src/engine/cards';
 import { world } from './helpers';
@@ -66,7 +67,7 @@ describe('an assistant', () => {
   });
   it('a failure names the step and reaches you as a card', () => {
     const { w, r } = run(say('e_price', 'e_method', 'e_test', 'e_budget', 'e_friend', 'h_trial'), { budget: 400_000 });
-    expect(r.state).toBe('failed'); const c = w.inbox.find((x) => x.def === 'sopFailed')!; expect(viewCard(w, c).body).toMatch(/step \d/);
+    expect(r.state).toBe('failed'); const c = w.inbox.find((x) => x.def === 'sopFailed')!; expect(viewCard(w, c).body).toContain('Answer a new enquiry'); expect(brief(w, r)).toMatch(/^Step \d/);
     expect(current(w.sops.enquiry)!.fails[r.bad!]).toBe(1);
   });
   it('only takes work when there are steps, hours and a person', () => {

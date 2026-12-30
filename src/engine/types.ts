@@ -144,11 +144,11 @@ export interface Staff {
 export type Step = { id: number; t: 'do'; a: string; text?: string; k?: 'say' | 'do' | 'hand' } | { id: number; t: 'wait'; days: number } | { id: number; t: 'if'; c: string; text?: string; yes: Step[]; no: Step[] };
 export interface SopVersion { n: number; from: ISODate; steps: Step[]; runs: number; ok: number; failed: number; passed: number; /** How often each block was where it went wrong. */ fails: Record<number, number> }
 export interface Sop { on: boolean; use: number; versions: SopVersion[] }
-export interface Mark { step: number; n: number; date: ISODate; text: string; points?: number; note?: string; gap?: boolean }
+export interface Mark { step: number; n: number; date: ISODate; text: string; points?: number; note?: string; gap?: boolean; /** The lines that did harm: the words of the line, the points, and who in a lesson. */ why?: { k: string; by: number; who?: string[] }[]; lack?: string; again?: boolean }
 export interface Run {
   id: number; task: TaskId; v: number; staff: number; sid?: number; eid?: number; gid?: number;
   from: ISODate; on: ISODate; pc: number; mood: number; min: number; know: string[]; marks: Mark[];
-  state: 'open' | 'ok' | 'failed' | 'boss'; end?: string; bad?: number; ctx: Record<string, string | number>; causes: Cause[];
+  state: 'open' | 'ok' | 'failed' | 'boss'; end?: string; bad?: number; /** The chance of a yes, when they were asked. */ odds?: number; /** What weighed besides the steps. */ extra?: Cause[]; /** The steps ended too early. */ out?: boolean; ctx: Record<string, string | number>; causes: Cause[];
 }
 
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }

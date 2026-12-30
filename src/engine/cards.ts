@@ -15,6 +15,7 @@ import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './offic
 import { goodbye, hire, trait, usual } from './staff';
 import { TASKS } from '../data/sops';
 import { runCauses, task, turn } from './sop';
+import { report } from './report';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
 
@@ -480,9 +481,8 @@ const H: Record<string, Handler> = {
   sopFailed: {
     view(w, c) {
       const r = w.runs.find((k) => k.id === c.ctx.rid), s = subjectOf(w, c), who = w.staff.find((x) => x.id === r?.staff)?.name ?? 'Your team';
-      const m = r?.marks.find((x) => x.step === r.bad);
       return {
-        dept: 'team', title: r ? `It went wrong: ${task(r.task).name.toLowerCase()}` : 'Something went wrong', body: r ? `${who} followed your steps${s ? ` with ${s.name}` : ''}. ${r.end ?? ''}${m ? ` The trouble was step ${m.n}.` : ''}` : 'The details are gone.',
+        dept: 'team', title: r ? `${who.split(' ')[0]} reports: ${s ? s.name : task(r.task).name.toLowerCase()}` : 'Something went wrong', body: r ? `${task(r.task).name}. ${(r.end ?? '').replace(/\.$/, '')}.${report(w, r).again > 1 ? ` The same step has failed ${report(w, r).again} times in ${report(w, r).of}.` : ''}` : 'The details are gone.',
         choices: [
           ...(s && s.status !== 'left' ? [{ id: 'sorry', label: `Call ${payerOf(s)} yourself`, hint: 'Takes time and energy' }] : []),
           { id: 'ok', label: 'Carry on' },

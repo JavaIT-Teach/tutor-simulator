@@ -241,3 +241,8 @@ a.button { display: grid; place-items: center; min-height: 48px; padding: 12px 1
 .where { width: 100%; min-height: 48px; margin-top: 6px; padding: 0 12px; font: inherit; color: inherit; background: var(--bg); border: 1.5px solid var(--ink); border-radius: 10px; }
 .results .list .row > span:not(.with), .marketing .list .row > span, .marketing .rowbtn > span { display: block; } .results .list .row > .num > small, .marketing .rowbtn > .num > small { display: block; font-weight: 400; } .choices span .num small { display: inline; }
 .marketing .list li .num > .num > small, .marketing .list small .num small { display: inline; }
+/* what an employee reports */
+.report { margin: 12px 0 18px; } .report section { padding: 14px 0; border-top: 1px solid var(--line); } .report h3 { display: flex; gap: 9px; align-items: baseline; margin: 0 0 6px; font-size: 16px; line-height: 1.3; } .report section > h3 > .num { flex: none; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 7px; background: var(--clay); color: var(--bg); font-size: 14px; } .report p { margin: 0 0 8px; }
+.fix { display: flex; gap: 8px; color: var(--teal); font-weight: 550; } .fix .icon { flex: none; margin-top: 3px; }
+.keeps li > b { display: block; } .keeps .count { display: block; height: 7px; margin: 8px 0 4px; border-radius: 4px; background: var(--soft); } .keeps .count i { display: block; height: 100%; border-radius: 4px; background: var(--clay); } .keeps p { margin: 6px 0; }
+.list time { flex: none; white-space: nowrap; }
