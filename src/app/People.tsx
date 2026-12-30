@@ -4,6 +4,7 @@ import { CONTACTS, LEARNED } from '../data/talk';
 import { districtName, activeStudents, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
+import { teacherParts } from '../engine/team';
 import { Figure, Icon, moodTone, Sign } from './art';
 import { groupMoney } from '../engine/advice';
 import { askMove, giftCost, mergeInto, mergeLocked, mergeTargets, moveWorries, placesFor, recommended, type Ask, type Place } from '../engine/places';
@@ -11,7 +12,6 @@ import { assign, teacherOf } from '../engine/staff';
 import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
 import { NewGroup } from './NewGroup';
-import { Trace } from './Trace';
 import { Climb, Results, away } from './Results';
 import { levelOf, testName } from '../engine/results';
 import { Fold, Causes, Money, Section, Sheet, Tags } from './ui';
@@ -27,7 +27,6 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
   const ready = canTeach(w) && isRegistered(w), busy = w.inbox.length > 0;
   const asked = s?.movedAsk ? daysBetween(s.movedAsk, w.date) : 99, places = s && ask === 'move' ? placesFor(w, s) : [], top = recommended(places);
   const money1 = g && groupMoney(w, g);
-  const lesson = g?.teacher ? w.runs.find((r) => r.task === 'lesson' && r.gid === g.id) : undefined;
   /** Someone whose level or time does not match the group they are in. */
   const misfit = (q: Student) => { const x = w.groups.find((k) => k.id === q.groupId)!, others = membersOf(w, x.id).filter((m) => m.id !== q.id); return x.part !== q.part || (others.length > 0 && others.every((m) => m.level !== q.level)); };
   const name = (x: (typeof groups)[number]) => groupName(w, x);
@@ -99,13 +98,12 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
       {g && <Sheet title="Group" onClose={close}>
         <h2>{name(g)}</h2>
         <p>{g.teacher === -1 ? <b className="bad">Nobody teaches this group. Lessons are being cancelled.</b> : g.teacher ? `${teacherOf(w, g)?.name} teaches it. ${g.lastQuality ? `The last lesson was worth about ${Math.round(g.lastQuality)} out of 100.` : 'No lesson yet.'}` : `Lessons run at about ${Math.round(lessonQuality(w, g.id))} out of 100 with your current week.`}</p>
-        {!g.teacher && <Causes list={lessonParts(w, g.id).map((p) => ({ ...p, points: Math.round(p.points!) }))} />}
+        {g.teacher !== -1 && <Causes list={[...lessonParts(w, g.id), ...(teacherOf(w, g) ? teacherParts(teacherOf(w, g)!) : [])].map((p) => ({ ...p, points: Math.round(p.points!) }))} />}
         <dl className="stats"><div><dt>They pay</dt><dd><Money n={money1!.fees} /></dd></div><div><dt>Room{money1!.pay > 0 && ' and teacher'}</dt><dd><Money n={money1!.room + money1!.pay} /></dd></div><div><dt>Left for you</dt><dd className={money1!.left < 0 ? 'bad' : 'good'}><Money n={money1!.left} /></dd></div></dl>
         {money1!.left < 0 && !ask && <div className="fixes"><h3>What would help</h3>
           {mergeTargets(w, g).map((x) => <button key={x.to.id} disabled={mergeLocked(w, g)} onClick={() => { close(); report(mergeInto(w, g.id, x.to.id)); }}><b>Join it with {name(x.to)}</b><small>{mergeLocked(w, g) ? 'You asked them not long ago. Wait two weeks' : <>You ask {x.n === 1 ? 'one person' : `${x.n} people`}{x.saves > 0 && <>, and save <Money n={x.saves} /> a month</>}{x.worry.length > 0 && `. For them: ${x.worry.join(', ')}`}</>}</small></button>)}
           {g.place === 'room' && w.business.space !== 'own' && <button onClick={() => { apply(moveGroup(w, g.id, 'online')); close(); }}><b>Teach it online</b><small>Saves <Money n={money1!.room} /> a month. Those who want a room will be unhappy</small></button>}
           <p className="muted small">Or fill it: it needs {Math.max(1, money1!.need - money1!.count)} more {money1!.need - money1!.count === 1 ? 'student' : 'students'} to stop losing money{money1!.need > groupMax(w, g.place) ? ', which is more than fit in' : ''}.</p></div>}
-        {lesson && <Trace run={lesson} />}
         {membersOf(w, g.id).length > 0 && !ask && <><h3>Move someone</h3><div className="faces">{membersOf(w, g.id).map((q) => { const best = recommended(placesFor(w, q)), better = q.status === 'active' && best && best.fit > 40 && misfit(q); return <button key={q.id} disabled={q.status !== 'active'} onClick={() => { setGid(undefined); setSid(q.id); setAsk(q.movedAsk && daysBetween(q.movedAsk, w.date) < 14 ? undefined : 'move'); }}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} size={56} /><span>{q.name}</span><small>{levelName(q.level)}{better && <b className="tag mine">better fit</b>}</small></button>; })}</div></>}
         {!ask && <div className="actions">
           <button onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : 'Move it into a room'}</button>

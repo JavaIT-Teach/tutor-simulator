@@ -1,7 +1,6 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
-import type { Role } from '../data/sops';
-import type { Group, Staff, Student, World } from './types';
-import { activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, onTask, openGroups, prepNeeded, roomCostPerMonth, waiting, week } from './core';
+import type { Group, Role, Staff, Student, World } from './types';
+import { activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, prepNeeded, roomCostPerMonth, waiting, week } from './core';
 import { adResults, studentWorth } from './market';
 import { hiring, usual } from './staff';
 import { showDate, addDays } from './dates';
@@ -62,7 +61,7 @@ export function adAdvice(w: World, leads: number, budget: number): Advice {
   const all = adResults(w).total, known = all.asked >= 8, share = known ? all.joined / all.asked : 0.4, worth = studentWorth(w)?.paid ?? w.business.price * 3, join = leads * share, back = join * worth, seats = freeSeats(w);
   const lines = [known ? `So far ${all.joined} of ${all.asked} who asked have joined.` : 'You have too few results yet, so this assumes 4 in 10 join.', `Expect about ${join < 1 ? '1 new student, or none' : people(Math.round(join))}, worth ${money(back)} over time for ${money(budget)}.`];
   const about = (n: number) => (n < 1 ? '0 or 1' : `about ${Math.round(n)}`), nums: Advice['nums'] = [['Ask', about(leads)], ['Join', about(join)], ['Worth', money(back)]];
-  if (known && share < 0.25) return { tone: 'bad', word: 'Fix something first', nums, key: 'Few who ask you join.', lines: [...lines, 'Most people who ask do not join. Look at your trials, your price and the steps for new enquiries.'] };
+  if (known && share < 0.25) return { tone: 'bad', word: 'Fix something first', nums, key: 'Few who ask you join.', lines: [...lines, 'Most people who ask do not join. Look at your trials and your price.'] };
   if (cash(w) - budget < Math.max(0, -monthlyPicture(w).net)) return { tone: 'bad', word: 'Too risky', nums, key: 'Too little cash would be left.', lines: [...lines, 'It would leave you with less than one month of costs.'] };
   if (seats < join) return { tone: 'mid', word: 'Make room first', nums, key: `You have ${seats} free ${seats === 1 ? 'place' : 'places'}.`, lines: [...lines, `Your groups have ${seats} free ${seats === 1 ? 'place' : 'places'}. New people would need a new group.`] };
   if (back < budget) return { tone: 'bad', word: 'Would lose money', nums, lines };
@@ -83,7 +82,6 @@ export function advise(w: World): Note[] {
     if (part.n >= Math.min(need, groupMax(w, 'room')) && part.n > 1) out.push({ tone: 'good', go: 'people', text: `${part.n} people want ${part.p}s. Open a group` });
     const ads = adResults(w).total; if (ads.asked >= 8 && ads.joined / ads.asked < 0.25) out.push({ tone: 'mid', go: 'city', text: `Only ${ads.joined} of ${ads.asked} from adverts joined` });
     if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const half = num(w, 'staff.assistantHours') / 2, a = hireAdvice(w, 'assistant', usual(w, 'assistant', half), half); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An assistant would save you ${h1(assistantGain(w, half))} a week` }); }
-    const t = w.staff.find((s) => s.role === 'teacher'); if (t && !onTask(w, 'trial')) out.push({ tone: 'mid', go: 'team', text: `${t.name.split(' ')[0]} could give trial lessons` });
     const spare = week(w).rest - num(w, 'time.restNeed'); if (spare >= 8 && net < w.setup.monthlyExpenses) out.push({ tone: 'mid', go: 'you', text: `You have ${h1(Math.floor(spare))} free each week` });
   }
   return out;
@@ -96,5 +94,5 @@ export function teamMonthly(w: World) {
   for (const x of list) by.set(x.k, (by.get(x.k) ?? 0) + 1);
   const alone = { ...w, staff: [] as Staff[] };
   const lessons = openGroups(w).filter((g) => g.teacher && g.teacher !== -1).reduce((t, g) => t + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60 + num(w, 'time.prepPerGroup'), 0);
-  return { count: list.length, bad: list.filter((x) => x.bad).length, by: [...by].sort((a, b) => b[1] - a[1]), hours: Math.round((adminHours(alone) - adminHours(w) + lessons) * 10) / 10, cost: monthlyPicture(w).wages };
+  return { count: list.length, bad: list.filter((x) => x.bad).length, notes: list.flatMap((x) => (x.note ? [{ on: x.on, note: x.note }] : [])).slice(-4).reverse(), by: [...by].sort((a, b) => b[1] - a[1]), hours: Math.round((adminHours(alone) - adminHours(w) + lessons) * 10) / 10, cost: monthlyPicture(w).wages };
 }

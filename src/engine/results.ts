@@ -97,7 +97,7 @@ export function sit(w: World, s: Student, gone = false): Outcome {
   const q = a.n ? a.sum / a.n : 0, came = s.attended - a.came, all = came + s.missed - a.missed, need = a.want - (a.hist[a.hist.length - 1]?.[1] ?? a.start);
   const causes: Cause[] = a.n ? [
     { label: `${who ? `${who.name.split(' ')[0]}’s lessons` : 'Your lessons'}, worth about ${Math.round(q)} out of 100`, points: Math.round((q - 68) * 1.2) },
-    ...(all ? [{ label: `Came to ${came} of ${all} lessons`, points: Math.round((came / all - 0.85) * 60) }] : []),
+    ...(all ? [{ label: `Came to ${came} of ${all} lessons`, points: Math.round((came / all - 0.85) * 60) || 0 }] : []),
     { label: (s.flair ?? 1) >= 1 ? 'They learn quickly' : 'They need more time than most', points: Math.round(((s.flair ?? 1) - 1) * 50) },
     { label: luck >= 0 ? 'A good day' : 'A bad day', points: Math.round(luck * 30) },
     ...(!met && need > 0.4 ? [{ label: 'There was a long way still to go', points: -Math.round(need * 10) }] : []),

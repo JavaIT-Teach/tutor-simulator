@@ -2,9 +2,8 @@ import assumptionsJson from '../data/assumptions.json';
 import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
-import { TASKS, type TaskId } from '../data/sops';
 import { paperCost } from './office';
-import type { Assumption, Cause, Dept, Group, ISODate, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, World } from './types';
+import type { Assumption, Cause, Dept, Group, ISODate, Job, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
@@ -66,10 +65,10 @@ function copy<X>(x: X): X {
   return o as X;
 }
 export function clone(w: World): World {
-  const { log: l, ledger, feed, students, runs, ...rest } = w;
+  const { log: l, ledger, feed, students, ...rest } = w;
   // people who left stay as they are, unless a card, a plan or a conversation still points at them
   const inUse = new Set<unknown>([...w.inbox.map((c) => c.ctx.sid), ...w.scheduled.map((c) => c.ctx.sid), ...w.talks.map((t) => t.sid)]);
-  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, runs: runs.map((r) => (r.state === 'open' ? copy(r) : r)), log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
+  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
 }
 
 // ---- history ----
@@ -188,8 +187,9 @@ export function lessonHours(w: World): number {
     h + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60, 0);
 }
 const OFFICE = ['late', 'absent', 'progress', 'leaving'] as const;
-/** Is there somebody to do this task, with steps to follow? */
-export const onTask = (w: World, task: TaskId) => !!w.sops[task]?.on && w.staff.some((s) => s.role === TASKS.find((t) => t.id === task)!.role);
+export const JOBS: Record<Job, Role> = { enquiry: 'assistant', late: 'assistant', absent: 'assistant', progress: 'assistant', leaving: 'assistant', trial: 'teacher' };
+/** Does somebody on the team do this for you? */
+export const onTask = (w: World, t: Job) => w.leave?.[t as 'enquiry'] !== false && w.staff.some((s) => s.role === JOBS[t]);
 /** Messages, payments and looking after your team. */
 const lately = (w: World, d?: ISODate) => !!d && daysBetween(d, w.date) < 28;
 export const enquiriesLately = (w: World) => w.students.filter((s) => lately(w, s.askedOn)).length;

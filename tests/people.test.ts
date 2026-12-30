@@ -150,7 +150,7 @@ describe('careers from older versions', () => {
   const dir = new URL('./fixtures/', import.meta.url);
   for (const f of readdirSync(dir)) it(`${f} opens, keeps everything and plays on`, () => {
     const text = readFileSync(new URL(f, dir), 'utf8'), old = JSON.parse(text).world as World, w = importSave(text);
-    expect(w.schema).toBe(5); expect(w.students.every((s) => s.district && s.via)).toBe(true); if (w.business.space === 'cowork') expect(roomCostPerLesson(w)).toBe(Math.round(Math.ceil(w.setup.lessonMinutes / 30) / 2 * 150_000 * (1 - (w.business.roomDiscount && w.date <= w.business.roomDiscount.until ? w.business.roomDiscount.share : 0)))); expect(cash(w)).toBe(cash(old)); expect(w.ledger).toEqual(old.ledger); expect(w.log).toEqual(old.log); expect(w.overrides).toEqual(old.overrides); expect(w.setup).toEqual(old.setup);
+    expect(w.schema).toBe(6); expect(w.students.every((s) => s.district && s.via)).toBe(true); if (w.business.space === 'cowork') expect(roomCostPerLesson(w)).toBe(Math.round(Math.ceil(w.setup.lessonMinutes / 30) / 2 * 150_000 * (1 - (w.business.roomDiscount && w.date <= w.business.roomDiscount.until ? w.business.roomDiscount.share : 0)))); expect(cash(w)).toBe(cash(old)); expect(w.ledger).toEqual(old.ledger); expect(w.log).toEqual(old.log); expect(w.overrides).toEqual(old.overrides); expect(w.setup).toEqual(old.setup);
     expect(w.students.map((s) => [s.id, s.name, s.price, s.status])).toEqual(old.students.map((s) => [s.id, s.name, s.price, s.status]));
     expect(w.rng).toBe(old.rng); expect(importSave(text)).toEqual(w); expect(importSave(exportSave(w))).toEqual(w);
     for (const c of w.inbox) for (const ch of viewCard(w, c).choices) if (!ch.locked) decide(w, c.id, ch.id);

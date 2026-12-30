@@ -1,5 +1,7 @@
 import type { SpaceId } from './core';
-import type { Role, TaskId, OwnStep } from '../data/sops';
+export type Role = 'assistant' | 'teacher';
+/** Work the team can take over. */
+export type Job = 'enquiry' | 'trial' | 'late' | 'absent' | 'progress' | 'leaving';
 import type { EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
@@ -143,18 +145,6 @@ export interface Staff {
   skill: number; warm: number; loyal: number; mood: number;
   seen?: boolean; minutes: number; offUntil?: ISODate; about: string;
 }
-/** One block of an SOP. */
-/** `text` holds the player's own words. Until the weekly review knows them, the ready-made block `a` or `c` still counts ('' when there is none). */
-export type Step = { id: number; t: 'do'; a: string; text?: string; k?: 'say' | 'do' | 'hand' } | { id: number; t: 'wait'; days: number } | { id: number; t: 'if'; c: string; text?: string; yes: Step[]; no: Step[] };
-export interface SopVersion { n: number; from: ISODate; steps: Step[]; runs: number; ok: number; failed: number; passed: number; /** How often each block was where it went wrong. */ fails: Record<number, number> }
-export interface Sop { on: boolean; use: number; versions: SopVersion[] }
-export interface Mark { step: number; n: number; date: ISODate; text: string; points?: number; note?: string; gap?: boolean; /** The lines that did harm: the words of the line, the points, and who in a lesson. */ why?: { k: string; by: number; who?: string[] }[]; lack?: string; again?: boolean }
-export interface Run {
-  id: number; task: TaskId; v: number; staff: number; sid?: number; eid?: number; gid?: number;
-  from: ISODate; on: ISODate; pc: number; mood: number; min: number; know: string[]; marks: Mark[];
-  state: 'open' | 'ok' | 'failed' | 'boss'; end?: string; bad?: number; /** The chance of a yes, when they were asked. */ odds?: number; /** What weighed besides the steps. */ extra?: Cause[]; /** The steps ended too early. */ out?: boolean; ctx: Record<string, string | number>; causes: Cause[];
-}
-
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
@@ -165,14 +155,14 @@ export interface Result { title: string; text: string; causes: Cause[]; tone?: '
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
 
 export interface World {
-  schema: 5;
+  schema: 6;
   seed: number; rng: number; nextId: number;
   date: ISODate;
   setup: Setup;
   /** The player's own figures. World updates never touch these. */
   overrides: Record<string, number>;
   /** Figures and events from the weekly world update, copied in so the save works offline. */
-  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[]; steps?: OwnStep[] };
+  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[] };
   me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
   plan: { prep: number; outreach: number; family: number; /** Hours a week you spend training your team. */ coach?: number };
   job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };
@@ -204,16 +194,11 @@ export interface World {
   staff: Staff[];
   /** People who want to work for you, until you decide. */
   candidates: Staff[];
-  sops: Partial<Record<TaskId, Sop>>;
   results?: Outcome[];
-  /** The player's own steps that were already handed in for review. */
-  asked?: string[];
-  /** The latest pieces of work done by your team, with every step. */
-  runs: Run[];
   /** What the team did without you, for the last two months. */
-  handled?: { on: ISODate; k: string; bad?: boolean }[];
+  handled?: { on: ISODate; k: string; bad?: boolean; note?: string }[];
   /** Decisions the player took back from the team. Missing means the team may decide. */
-  leave?: { place?: boolean; tests?: boolean };
+  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean };
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

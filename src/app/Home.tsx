@@ -2,14 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Card, Result, World } from '../engine/types';
 import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
-import { TASKS } from '../data/sops';
 import { upcoming } from '../engine/sim';
 import { adResult, nextRoi, percent, roi } from '../engine/market';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Sign, Thing, moodTone } from './art';
 import { Notes } from './Advice';
 import { Climb } from './Results';
-import { ReportBox } from './Trace';
 import { Money, Short, T, Tags, calm } from './ui';
 
 export function outlook(w: World): { word: string; text: string; tone: 'good' | 'mid' | 'bad' } {
@@ -35,7 +33,7 @@ const Going = ({ n }: { n: number }) => <p className={`going g${n}`}><i aria-hid
 function Told({ r, more }: { r: Result; more: () => void }) {
   return <button className={`told ${r.tone ?? ''}`} onClick={more} aria-label={`${r.title}. See why`}><Icon name={r.tone === 'good' ? 'up' : r.tone === 'bad' ? 'down' : 'do'} size={20} /><span><T>{r.title}</T></span><i aria-hidden>›</i></button>;
 }
-function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count: number; onChoose: (id: string) => void; go: (t: string) => void }) {
+function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: number; onChoose: (id: string) => void }) {
   const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
   const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? card.ctx.wid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
   // the answer is marked, then the card leaves; a second tap cannot answer the next card by mistake
@@ -55,7 +53,6 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       {v.level && <Going n={v.level} />}
       {v.body && <p className={v.lines ? 'muted' : ''}><Short>{v.body}</Short></p>}
       {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
-      {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <ReportBox w={w} run={w.runs.find((r) => r.id === card.ctx.rid)!} change={(step) => go(`team:${w.runs.find((r) => r.id === card.ctx.rid)!.task}:${step ?? ''}`)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
       {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
@@ -121,7 +118,7 @@ export function Home({ w, onChoose, go, running, told, more }: { told?: Result; 
     <main className="home">
       {told && !running && <Told r={told} more={more} />}
       {card
-        ? <CardBox key={card.id} w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} go={go} />
+        ? <CardBox key={card.id} w={w} card={card} count={w.inbox.length} onChoose={(id) => onChoose(card.id, id)} />
         : <div className="stage"><Strip w={w} /><Room w={w} moving={running} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
       <section className="panel top">
         <div className="row"><p className="cash"><Money n={cash(w)} glide /><Change w={w} /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>
@@ -147,7 +144,6 @@ function hintFor(w: World, go: (t: string) => void) {
   if (!w.business.registeredOn && !w.business.registerDoneOn) return <>Next step: {link('business', 'register')}.</>;
   const post = w.scheduled.find((x) => x.def === 'applicants');
   if (post) return <>People answer your job post by {showDate(post.on)}.</>;
-  if (!w.staff.length && w.business.registeredOn && TASKS.some((t) => w.sops[t.id]?.on)) return <>Your steps need a person. {link('team', 'Hire someone')}.</>;
   if (w.students.some((s) => s.status === 'waiting') && w.business.registeredOn) return <>{link('people', 'People are waiting')}.</>;
   if (!w.students.some((s) => s.status === 'active')) return <>No students yet. {link('city', 'Advertise')}.</>;
   return null;

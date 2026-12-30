@@ -13,10 +13,7 @@ import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
-import { TASKS } from '../data/sops';
-import { runCauses, task, turn } from './sop';
 import { queuePlans } from './auto';
-import { report } from './report';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
 
@@ -442,22 +439,18 @@ const H: Record<string, Handler> = {
       return (p && gather(w, p.g, p.ids)) || { title: 'They wait', text: 'Your assistant keeps in touch with them.', causes: [] };
     },
   },
-  /** Nobody should be paid to wait: the first day decides what a new person does. */
+  /** Nobody should be paid to wait: the first day decides which group a new teacher takes. */
   firstDay: {
     view(w, c) {
       const x = w.staff.find((k) => k.id === c.ctx.wid);
       if (!x) return { dept: 'team', title: 'An empty desk', body: 'They have already gone.', choices: [{ id: 'later', label: 'Carry on' }] };
-      if (x.role === 'assistant') return { dept: 'team', title: `What should ${x.name.split(' ')[0]} do?`, body: 'They follow your steps, word for word. You can switch each job on or off in Team.', choices: [
-        { id: 'all', label: 'Answer enquiries and run the office', hint: 'New people, late payments, missed lessons, reports, and those who want to stop' },
-        { id: 'office', label: 'Only the office. I answer new people myself' }, { id: 'later', label: 'Keep it as it is in Team', hint: `${TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length} of 5 jobs are switched on` }] };
       const free = openGroups(w).filter((g) => (!g.teacher || g.teacher === -1) && canTakeGroup(w, g.id, x.id));
-      return { dept: 'team', title: `Which group should ${x.name.split(' ')[0]} teach?`, body: free.length ? 'They follow your lesson steps, and give your trial lessons too.' : 'You have no group to hand over yet. Open one in People and choose them as the teacher.', choices: [
+      return { dept: 'team', title: `Which group should ${x.name.split(' ')[0]} teach?`, body: free.length ? 'They give your trial lessons too.' : 'You have no group to hand over yet. Open one in People and choose them as the teacher.', choices: [
         ...free.slice(0, 6).map((g) => ({ id: `g:${g.id}`, label: groupName(w, g), hint: `${membersOf(w, g.id).length} students` })), { id: 'later', label: 'None for now', hint: 'You choose later in People' }] };
     },
     resolve(w, c, id) {
       const x = w.staff.find((k) => k.id === c.ctx.wid); if (!x) return NOTHING;
-      if (id === 'all' || id === 'office') { for (const t of TASKS) if (t.role === 'assistant') turn(w, t.id, id === 'all' || (t.id !== 'enquiry' && t.id !== 'leaving') || !!w.sops[t.id]?.on); return { title: `${x.name.split(' ')[0]} starts today`, text: 'You will see their work, and what went wrong, in Team.', causes: [], tone: 'good' }; }
-      if (id.startsWith('g:')) { const g = w.groups.find((k) => k.id === Number(id.slice(2)))!; g.teacher = x.id; turn(w, 'lesson', true); turn(w, 'trial', true); for (const s of membersOf(w, g.id)) addToFactor(s, 'A new teacher', -2); log(w, 'team', `${x.name.split(' ')[0]} took over a group`); return { title: `${x.name.split(' ')[0]} takes the group`, text: `${groupName(w, g)}. They follow your lesson steps.`, causes: [], tone: 'good' }; }
+      if (id.startsWith('g:')) { const g = w.groups.find((k) => k.id === Number(id.slice(2)))!; g.teacher = x.id; for (const s of membersOf(w, g.id)) addToFactor(s, 'A new teacher', -2); log(w, 'team', `${x.name.split(' ')[0]} took over a group`); return { title: `${x.name.split(' ')[0]} takes the group`, text: `${groupName(w, g)}.`, causes: [], tone: 'good' }; }
       return NOTHING;
     },
   },
@@ -492,36 +485,6 @@ const H: Record<string, Handler> = {
       }
       x.mood = 60; goodbye(w, x, `${x.name} left your team`, c.causes);
       return { title: 'A good goodbye', text: 'They leave their notes in order, and a box of sweets on the desk.', causes: c.causes };
-    },
-  },
-  sopFailed: {
-    view(w, c) {
-      const r = w.runs.find((k) => k.id === c.ctx.rid), s = subjectOf(w, c), who = w.staff.find((x) => x.id === r?.staff)?.name ?? 'Your team';
-      return {
-        dept: 'team', title: r ? `${who.split(' ')[0]} reports: ${s ? s.name : task(r.task).name.toLowerCase()}` : 'Something went wrong', body: r ? `${task(r.task).name}. ${(r.end ?? '').replace(/\.$/, '')}.${report(w, r).again > 1 ? ` The same step has failed ${report(w, r).again} times in ${report(w, r).of}.` : ''}` : 'The details are gone.',
-        choices: [
-          ...(s && s.status !== 'left' ? [{ id: 'sorry', label: `Call ${payerOf(s)} yourself`, hint: 'Takes time and energy' }] : []),
-          { id: 'ok', label: 'Carry on' },
-        ],
-      };
-    },
-    resolve(w, c, id) {
-      const s = subjectOf(w, c);
-      if (id !== 'sorry' || !s) return NOTHING;
-      w.me.energy = clamp(w.me.energy - 3); s.trust = clamp(s.trust + 5); addToFactor(s, 'You called to put it right', 4); remember(w, s.mind, 'You called to put it right', 6);
-      return { title: 'You call', text: `${payerOf(s)} is cool for a minute, then not. It helps that it was you.`, causes: runCauses(w.runs.find((k) => k.id === c.ctx.rid) ?? { marks: [] }) };
-    },
-  },
-  missing: {
-    view(w, c) {
-      const s = subjectOf(w, c)!;
-      return { dept: 'students', title: `${s.name} missed two lessons`, body: `Your steps say to ask you. ${payerOf(s)} has not explained.`, choices: [{ id: 'call', label: 'Call and ask', hint: 'Takes time and energy' }, { id: 'home', label: 'Send what they missed' }, { id: 'none', label: 'Leave it' }] };
-    },
-    resolve(w, c, id) {
-      const s = subjectOf(w, c)!;
-      if (id === 'call') { w.me.energy = clamp(w.me.energy - 2); addToFactor(s, 'You asked why they were away', 4); s.trust = clamp(s.trust + 4); return { title: 'You call', text: 'A cough, a birthday, a broken phone. They are glad you noticed.', causes: [] }; }
-      if (id === 'home') { addToFactor(s, 'You sent what they missed', 2); s.progress = clamp(s.progress + 1, 0, 99); return { title: 'Sent', text: 'Two pages and a short voice note.', causes: [] }; }
-      return NOTHING;
     },
   },
 

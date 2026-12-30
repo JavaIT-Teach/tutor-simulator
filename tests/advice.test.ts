@@ -5,7 +5,6 @@ import { activeStudents, adminHours, membersOf, openGroups, post, week } from '.
 import { decide, setLeave, viewCard } from '../src/engine/cards';
 import { mergeInto, mergeTargets, placesFor, recommended } from '../src/engine/places';
 import { addCard, joinGroup, newLead, nextDay } from '../src/engine/sim';
-import { switchSop } from '../src/engine/sop';
 import { applicants, lookFor, offers, usual } from '../src/engine/staff';
 import type { Staff, Student, World } from '../src/engine/types';
 import { world } from './helpers';
@@ -54,7 +53,7 @@ describe('two small groups', () => {
 });
 
 describe('a team that takes work away', () => {
-  const ready = () => { let w = free(); group(w, 902, 3); staff(w, 'assistant'); w = switchSop(w, 'enquiry', true); const s = Object.assign(newLead(w, 'x'), { level: 2, part: 'evening', district: 'mirzo', status: 'waiting', waitingSince: w.date }); return { w, s }; };
+  const ready = () => { const w = free(); group(w, 902, 3); staff(w, 'assistant'); const s = Object.assign(newLead(w, 'x'), { level: 2, part: 'evening', district: 'mirzo', status: 'waiting', waitingSince: w.date }); return { w, s }; };
   it('gives a new student a running group that suits them, and only then', () => {
     const { w, s } = ready(); expect(autoPlace(w, s.id)).toBe(true); expect(s.groupId).toBe(902); expect(teamMonthly(w).by).toEqual([['place', 1]]);
     const b = ready(); b.s.part = 'morning'; b.s.onlineOk = false; expect(autoPlace(b.w, b.s.id)).toBe(false); expect(b.s.status).toBe('waiting');

@@ -1,6 +1,5 @@
 import peopleJson from '../data/people.json';
-import type { Role } from '../data/sops';
-import type { Cause, Group, Staff, World } from './types';
+import type { Cause, Group, Role, Staff, World } from './types';
 import { canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { partingCost } from './office';
@@ -38,7 +37,7 @@ export function applicants(w: World, role: Role, wage: number, hours?: number) {
 export const trait = (n: number) => (n >= 75 ? 'very strong' : n >= 58 ? 'good' : n >= 40 ? 'fair' : 'weak');
 export function hire(w: World, s: Staff, causes: Cause[] = []) {
   s.from = w.date; w.staff.push(s); w.candidates = [];
-  addCard(w, 'papers', { wid: s.id }); addCard(w, 'firstDay', { wid: s.id });
+  addCard(w, 'papers', { wid: s.id }); if (s.role === 'teacher') addCard(w, 'firstDay', { wid: s.id });
   log(w, 'team', `${s.name} works for you now`, { detail: `${roleName(s.role)}, ${money(s.wage)} ${s.role === 'teacher' ? 'a lesson' : 'a month'}.`, causes, major: true, tone: 'good' });
 }
 /** Pay what is owed, then hand their groups to somebody who is free. */

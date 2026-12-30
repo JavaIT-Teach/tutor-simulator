@@ -1,4 +1,4 @@
-import type { World } from './types';
+import type { Cause, World } from './types';
 import { ASSUMPTIONS, PARTS, working } from './core';
 import { newRivals, viaOf } from './market';
 import { DISTRICTS, dist } from './core';
@@ -9,12 +9,28 @@ import { viewCard } from './cards';
 const MARK = 'tutor-simulator-save';
 export const exportSave = (w: World) => JSON.stringify({ app: MARK, schema: w.schema, world: w });
 
+/** Version 6 took the step-by-step instructions out. Work that was half done goes back to the player, and jobs the player had switched off stay with them. */
+function dropSteps(w: World) {
+  const old = w as World & { sops?: Record<string, { on?: boolean }>; runs?: { state: string; task: string; sid?: number; eid?: number; ctx?: Record<string, string | number>; causes?: Cause[] }[]; asked?: unknown };
+  const role = (r: string) => w.staff.some((s) => s.role === r), off = (t: string) => !old.sops?.[t]?.on;
+  if (role('assistant')) w.leave = { ...w.leave, ...(off('enquiry') && { enquiry: false, place: false }), ...(off('leaving') && { leaving: false }) };
+  if (role('teacher') && off('trial')) w.leave = { ...w.leave, trial: false };
+  const gone = new Set(['sopFailed', 'missing', 'sys:nudge', 'sys:promise']), idle = (c: { def: string; ctx: Record<string, string | number> }) => c.def === 'firstDay' && w.staff.some((s) => s.id === c.ctx.wid && s.role === 'assistant');
+  w.inbox = w.inbox.filter((c) => !gone.has(c.def) && !idle(c)); w.scheduled = w.scheduled.filter((c) => !gone.has(c.def));
+  for (const r of old.runs ?? []) {
+    const s = w.students.find((x) => x.id === r.sid), owed = w.ledger.some((e) => e.id === r.eid && !e.paidOn && !e.void);
+    if (r.state !== 'open' || !s || s.status === 'left' || w.inbox.some((c) => c.ctx.sid === s.id)) continue;
+    if (r.task === 'late' ? owed : r.task === 'leaving' ? s.status === 'active' : ['enquiry', 'trial'].includes(r.task) && s.status === 'lead') w.inbox.push({ id: w.nextId++, def: r.task, date: w.date, ctx: { ...(r.task === 'leaving' && { why: r.ctx?.why ?? 'own' }), sid: s.id, ...(r.eid !== undefined && { eid: r.eid }) }, causes: r.causes ?? [] });
+  }
+  delete old.sops; delete old.runs; delete old.asked; delete (w.feed as { steps?: unknown } | undefined)?.steps;
+}
+
 /**
  * Bring a career from an older version up to date. Nothing the player did is changed:
  * people only gain the personality, parents and progress that this version needs.
  */
 export function migrate(old: World): World {
-  if ((old.schema as number) === 5) return old;
+  if (old.schema === 6) return old;
   const w = structuredClone(old) as World;
   w.contacts ??= []; w.talks ??= [];
   // use a separate random stream, so upgrading does not change the career's own luck
@@ -31,12 +47,13 @@ export function migrate(old: World): World {
   w.campaigns ??= []; w.rivals ??= newRivals(market); w.standing ??= {};
   const near = ['mirzo', 'mirzo', 'yunusabad', 'yashnabad', 'mirabad'];
   for (const s of w.students) { s.district ??= near[s.id % near.length]!; s.via ??= viaOf(s.source); }
-  // Stage 4: a team, and the steps they follow
-  w.staff ??= []; w.candidates ??= []; w.sops ??= {}; w.runs ??= [];
+  // Stage 4: a team
+  w.staff ??= []; w.candidates ??= [];
   // Stage 5: papers, things you teach with, debts. Careers that were running had receipts by default.
   w.law ??= { files: 'me', agreement: 'none', ...(w.business.registeredOn && { receipts: w.business.registeredOn }) }; w.kit ??= [{ id: 0, kind: 'laptop', grade: 'used', on: w.setup.startDate, wear: 35 }]; w.debts ??= []; w.paper ??= 1; w.sold ??= 0;
   w.rng = luck;
-  w.schema = 5;
+  dropSteps(w);
+  w.schema = 6;
   return w;
 }
 
@@ -47,7 +64,7 @@ export function importSave(text: string): World {
   const o = raw as { app?: string; world?: World };
   if (o?.app !== MARK || !o.world) throw new Error('This file is not a Tutor Simulator save.');
   let w = o.world;
-  if (![1, 2, 3, 4, 5].includes(w.schema)) throw new Error('This save was made by a newer version. Update the app first.');
+  if (![1, 2, 3, 4, 5, 6].includes(w.schema)) throw new Error('This save was made by a newer version. Update the app first.');
   const lists = [w.students, w.groups, w.commitments, w.ledger, w.inbox, w.scheduled, w.log];
   const numbers = [w.rng, w.nextId, w.me?.energy, w.me?.health, w.me?.family, w.me?.skill, w.business?.price, w.business?.reputation, w.job?.salary, w.setup?.monthlyExpenses, w.loan];
   const ok = lists.every(Array.isArray) && numbers.every(Number.isFinite) && validDate(w.date) && validDate(w.setup.startDate)

@@ -2,14 +2,12 @@ import { expect } from 'vitest';
 import { addDays } from '../src/engine/dates';
 import { DISTRICTS, activeStudents, canTeach, cash, freeSpot, isRegistered, openGroups, rand } from '../src/engine/core';
 import { CHANNELS, campaignBlock } from '../src/engine/market';
-import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, raiseGroup, register, setPlan, viewCard } from '../src/engine/cards';
+import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, raiseGroup, register, setLeave, setPlan, viewCard } from '../src/engine/cards';
 import { EVENTS } from '../src/data/events';
 import { askMove, openGroup, placesFor, starters } from '../src/engine/places';
-import { ACTS, CONDS, TASKS, WAITS, type TaskId } from '../src/data/sops';
-import { pickVersion, saveSop, switchSop } from '../src/engine/sop';
 import { assign, hireBlock, letGo, lookFor, offers, payMore } from '../src/engine/staff';
 import { KINDS, aheadBlock, bankBlock, buyKit, findMoney, payOff, sendNotice, setAgreement, setFiles, setPaper, setReceipts } from '../src/engine/office';
-import type { Setup, Step, World } from '../src/engine/types';
+import type { Setup, World } from '../src/engine/types';
 import { newWorld, runToNext } from '../src/engine/sim';
 export const SETUP: Setup = {
   name: '', startDate: '2027-01-01', yearsTeaching: 3, monthlyExpenses: 5_000_001, savings: 8_000_000, hasJob: true, salary: 6_000_000, jobHours: 40,
@@ -38,10 +36,9 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       if (rand(r) < 0.03) w = setThanks(w, [0, 70_000, 150_000][Math.floor(rand(r) * 3)]!);
       // papers, things, debts
       if (rand(r) < 0.02) w = [() => buyKit(w, KINDS[Math.floor(rand(r) * KINDS.length)]!.id, ['used', 'plain', 'good'][Math.floor(rand(r) * 3)]!), () => setPaper(w, Math.floor(rand(r) * 3) as 0), () => setReceipts(w), () => sendNotice(w), () => setAgreement(w, (['none', 'short', 'strict'] as const)[Math.floor(rand(r) * 3)]!), () => setFiles(w, rand(r) < 0.5 ? 'me' : 'accountant'), () => (bankBlock(w) ? w : findMoney(w, 'bank').world), () => (aheadBlock(w) ? w : findMoney(w, 'ahead').world), () => (w.debts[0] ? payOff(w, w.debts[0].id) : w)][Math.floor(rand(r) * 9)]!();
-      // a team that follows random steps
+      // a team that may decide more or less
       if (rand(r) < 0.04 && !hireBlock(w) && w.staff.length < 4) { const role = rand(r) < 0.5 ? 'assistant' : 'teacher'; w = lookFor(w, role, offers(w, role)[Math.floor(rand(r) * 3)]!); }
-      if (rand(r) < 0.04) { const t = TASKS[Math.floor(rand(r) * TASKS.length)]!.id; w = switchSop(saveSop(w, t, randomSteps(r, t)), t, true); }
-      if (rand(r) < 0.01) { const t = TASKS[Math.floor(rand(r) * TASKS.length)]!.id, v = w.sops[t]?.versions; if (v) w = pickVersion(w, t, v[0]!.n); }
+      if (rand(r) < 0.03) w = setLeave(w, { [['enquiry', 'place', 'trial', 'leaving', 'tests'][Math.floor(rand(r) * 5)]!]: rand(r) < 0.6 });
       if (w.staff.length && rand(r) < 0.03) { const x = w.staff[Math.floor(rand(r) * w.staff.length)]!, k = rand(r), g = openGroups(w); if (k < 0.25) w = letGo(w, x.id); else if (k < 0.5) w = payMore(w, x.id, 10); else if (x.role === 'teacher' && g.length) w = assign(w, g[Math.floor(rand(r) * g.length)]!.id, x.id); }
       const act = activeStudents(w), s = act[Math.floor(rand(r) * act.length)];
       if (s && canCheckIn(w, s)) {
@@ -63,28 +60,12 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
 }
 
 
-const OWN = 'Tell them a story about the city';
-/** Any mix of blocks the editor allows. */
-export function randomSteps(r: World, t: TaskId, id = { n: 0 }, deep = 0): Step[] {
-  const acts = ACTS.filter((a) => a.tasks.includes(t)), conds = CONDS.filter((c) => c.tasks.includes(t));
-  return Array.from({ length: 1 + Math.floor(rand(r) * (deep ? 3 : 7)) }, (): Step => {
-    const k = rand(r), n = ++id.n;
-    if (k < 0.18 && deep < 2) return { id: n, t: 'if', c: conds[Math.floor(rand(r) * conds.length)]!.id, yes: randomSteps(r, t, id, deep + 1), no: rand(r) < 0.5 ? [] : randomSteps(r, t, id, deep + 1) };
-    if (k < 0.28) return { id: n, t: 'wait', days: WAITS[Math.floor(rand(r) * WAITS.length)]! };
-    const a = acts[Math.floor(rand(r) * acts.length)]!.id, x = rand(r);
-    // the player's own words: some reviewed, some still waiting
-    if (x < 0.15) return { id: n, t: 'do', a: x < 0.07 ? a : '', text: rand(r) < 0.6 ? OWN : 'Words nobody has read' };
-    return { id: n, t: 'do', a };
-  });
-}
-
-const reviewedOwn = (w: World): World => ({ ...w, feed: { ...w.feed, steps: TASKS.map((t) => ({ task: t.id, kind: 'do' as const, text: OWN, min: 5, fx: [[3], [-6, 'quick']] as [number, string?][], reason: 'Test.' })) } });
 /** Ten three-year careers in different conditions, checked after every step. */
 export function longCareers(shard: number) {
   const seen = new Set<string>(); let joined = 0;
   for (let i = shard * 10; i < shard * 10 + 10; i++) {
     let checked = 0;
-    const w = autoplay(reviewedOwn(world({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97)), 1100, i, (x) => {
+    const w = autoplay(world({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97), 1100, i, (x) => {
       for (const v of [x.me.energy, x.me.health, x.me.family, x.business.reputation, x.business.curriculum]) if (!(v >= 0 && v <= 100)) throw new Error(`out of range: ${v}`);
       if (!Number.isInteger(cash(x))) throw new Error('cash is not whole');
       for (; checked < x.ledger.length; checked++) if (!Number.isInteger(x.ledger[checked]!.amount)) throw new Error('not whole sum');
@@ -98,8 +79,7 @@ export function longCareers(shard: number) {
       for (const g of openGroups(x)) if (g.teacher && g.teacher !== -1 && !x.staff.some((m) => m.id === g.teacher)) throw new Error('a group with a teacher who is gone');
       for (const d of x.debts) if (!(d.left > 0) || !Number.isInteger(d.left) || !Number.isInteger(d.monthly)) throw new Error('broken debt');
       for (const k of x.kit) if (!(k.wear >= 0 && k.wear <= 100)) throw new Error('broken thing');
-      if (x.runs.some((k) => k.state === 'open' && k.on < x.date)) throw new Error('work was forgotten');
-      for (const p of Object.values(x.sops)) for (const v of p.versions) if (v.runs < v.ok + v.failed + v.passed) throw new Error('results do not add up');
+      for (const s of x.students) if (s.status === 'lead' && !x.talks.some((t) => t.sid === s.id) && ![...x.inbox, ...x.scheduled].some((c) => c.ctx.sid === s.id)) throw new Error('somebody who asked was forgotten');
       if (x.talks.length > 1) throw new Error('two conversations at once');
       if (x.talks.length !== x.inbox.filter((c) => c.def === 'talk').length) throw new Error('a conversation was lost');
       for (const s of x.students) if (!(s.progress >= 0 && s.progress <= 100) || !Number.isInteger(s.price) || (!s.adult && !s.parent)) throw new Error('broken student');

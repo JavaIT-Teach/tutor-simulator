@@ -1,0 +1,86 @@
+/** What your team does by itself. How well it goes depends on who you hired, how they feel and who they talk to. */
+import type { Card, Cause, Job, Staff, Student, World } from './types';
+import { JOBS, addToFactor, canTeach, clamp, log, num, onTask, randInt } from './core';
+import { addDays, daysBetween } from './dates';
+import { handled, seat } from './auto';
+import { roll } from './effects';
+import { remember } from './people';
+import { placesFor, recommended } from './places';
+import { chargeFee, later, studentLeaves } from './sim';
+
+/** Who can do this today? The hours of an assistant are limited. */
+export function worker(w: World, t: Job): Staff | undefined {
+  if (!onTask(w, t)) return undefined;
+  const role = JOBS[t];
+  return w.staff.filter((s) => s.role === role && (!s.offUntil || s.offUntil < w.date) && (role === 'teacher' || s.minutes < (s.hours ?? num(w, 'staff.assistantHours')) * 60)).sort((a, b) => a.minutes - b.minutes)[0];
+}
+const first = (s: Staff) => s.name.split(' ')[0]!;
+/** Minutes for each piece of work. Guesses. */
+const MINUTES: Record<Job, number> = { enquiry: 7, trial: 50, late: 4, absent: 5, progress: 7, leaving: 10 };
+/** 0 is somebody ordinary. About -0.4 to 0.4. Talking to people is mostly warmth; a trial is half teaching. */
+const good = (x: Staff, t: Job) => ((t === 'trial' ? x.warm + x.skill : x.warm * 1.4 + x.skill * 0.6) / 2 - 58) / 100;
+const how = (x: Staff, t: Job, weight: number) => [
+  { label: `${first(x)} is ${good(x, t) >= 0 ? 'good' : 'not strong'} at this`, add: good(x, t) * weight },
+  { label: x.mood >= 55 ? `${first(x)} likes the job` : `${first(x)} is losing interest`, add: (x.mood - 60) * 0.002 }];
+const trust = (s: Student, weight = 0.003) => ({ label: 'How much they trusted you before', add: (s.trust - 50) * weight });
+const wait = (w: World, s: Student) => { s.status = 'waiting'; s.waitingSince ??= w.date; };
+
+/** Send something that came up to the team. Returns false when it stays with the player. */
+export function delegate(w: World, def: string, ctx: Card['ctx'], causes: Cause[]): boolean {
+  if (ctx.me || !['enquiry', 'trial', 'late', 'leaving'].includes(def)) return false;
+  const t = def as Job, x = worker(w, t), s = w.students.find((k) => k.id === ctx.sid);
+  if (!x || !s) return false;
+  x.minutes += MINUTES[t];
+  ({ enquiry, trial, late, leaving } as Record<string, (w: World, x: Staff, s: Student, causes: Cause[], ctx: Card['ctx']) => void>)[t]!(w, x, s, causes, ctx);
+  return true;
+}
+function lost(w: World, t: Job, s: Student, note: string, causes: Cause[]) {
+  s.status = 'left'; handled(w, t, true, `${s.name}: ${note}`);
+  log(w, 'students', `${s.name} did not join`, { detail: `${note}.`, causes });
+}
+function enquiry(w: World, x: Staff, s: Student, causes: Cause[]) {
+  const p = recommended(placesFor(w, s)), book = canTeach(w) && !!p?.gid && p.sure;
+  const r = roll(w, book ? 0.76 : 0.68, [...how(x, 'enquiry', 0.5), trust(s)]), why = [...causes, ...r.causes];
+  if (!r.ok) { lost(w, 'enquiry', s, book ? `did not want the trial ${first(x)} offered` : `did not want to wait for a place`, why); return; }
+  s.trust = clamp(s.trust + 1 + good(x, 'enquiry') * 8); handled(w, 'enquiry');
+  if (book) { later(w, randInt(w, 2, 4), 'trial', { sid: s.id }, [...causes, { label: `${first(x)} booked it` }]); return; }
+  wait(w, s); log(w, 'students', `${s.name} joined your waiting list`, { causes: why, tone: 'good' });
+}
+function trial(w: World, x: Staff, s: Student, causes: Cause[]) {
+  const over = clamp((s.budget - s.price) / num(w, 'price.market'), -0.5, 0.15);
+  const r = roll(w, 0.58, [...how(x, 'trial', 0.4), { label: over < 0 ? 'More than they can easily pay' : 'They can afford it', add: over }, trust(s)]), why = [...causes, ...r.causes];
+  if (!r.ok) { lost(w, 'trial', s, `did not join after the trial with ${first(x)}`, why); return; }
+  s.trust = clamp(s.trust + 5); wait(w, s); handled(w, 'trial');
+  log(w, 'students', `${s.name} wants to join`, { causes: why, tone: 'good' }); seat(w, s.id, r.causes);
+}
+/** A reminder first. If the money has still not come after a week, it is your decision. */
+function late(w: World, x: Staff, s: Student, causes: Cause[], ctx: Card['ctx']) {
+  const r = roll(w, 0.78, how(x, 'late', 0.4)), pay = w.scheduled.find((q) => q.def === 'sys:pay' && q.ctx.eid === ctx.eid), on = addDays(w.date, randInt(w, 1, 6));
+  handled(w, 'late', !r.ok, `${s.name}: the reminder did not work`);
+  if (r.ok) { if (!pay) later(w, daysBetween(w.date, on), 'sys:pay', { eid: ctx.eid! }); else if (pay.on > on) pay.on = on; }
+  else later(w, 7, 'late', { ...ctx, me: 1 }, [...causes, { label: `${first(x)} reminded them once` }]);
+}
+function leaving(w: World, x: Staff, s: Student, causes: Cause[], ctx: Card['ctx']) {
+  const base = { own: 0.27, summer: 0.72, unhappy: 0.45, price: 0.52 }[String(ctx.why ?? 'own')] ?? 0.3;
+  const r = roll(w, base, [...how(x, 'leaving', 0.4), trust(s, 0.004)]), why = [...causes, ...r.causes];
+  if (!r.ok) { handled(w, 'leaving', true, `${s.name}: left`); studentLeaves(w, s, why, `${first(x)} tried to keep them.`); return; }
+  handled(w, 'leaving');
+  if (ctx.why === 'summer') { s.status = 'paused'; s.nextFeeOn = addDays(w.date, 30); later(w, 30, 'sys:back', { sid: s.id }); } else chargeFee(w, s);
+  log(w, 'students', `${s.name} decided to stay`, { causes: why, tone: 'good' });
+}
+/** A small kindness, or a small annoyance. */
+const touch = (w: World, x: Staff, s: Student, label: string, by: number) => { const d = clamp(by + good(x, 'absent') * 5, -3, 4); addToFactor(s, label, d); s.trust = clamp(s.trust + d); if (d < -1.5) remember(w, s.mind, 'Your team was careless with them', -3); return d; };
+/** Two missed lessons in a row. */
+export function missed(w: World, s: Student) {
+  const x = worker(w, 'absent'); if (!x) return;
+  x.minutes += MINUTES.absent; const d = touch(w, x, s, 'Your assistant asked after them', 2.6); handled(w, 'absent', d < 0, `${s.name}: felt scolded for missing lessons`);
+}
+/** On the 26th, a few words about every student, as long as the hours last. */
+export function monthlyReports(w: World) {
+  let n = 0, sour = 0;
+  for (const s of w.students) if (s.status === 'active' && s.joinedOn && daysBetween(s.joinedOn, w.date) >= 20) { const x = worker(w, 'progress'); if (!x) break; x.minutes += MINUTES.progress; n++; if (touch(w, x, s, 'Progress reports', 0.7) < 0) sour++; }
+  if (n) handled(w, 'progress', sour * 2 > n, 'Progress reports: families found them cold');
+}
+
+/** What a hired teacher brings to every lesson. */
+export const teacherParts = (x: Staff): Cause[] => [{ label: 'A prepared teacher', points: 8 }, { label: `${first(x)}’s teaching skill`, points: (x.skill - 50) * 0.45 }, { label: x.mood >= 55 ? 'A teacher who likes working for you' : 'A teacher who is losing interest', points: (x.mood - 60) * 0.15 }];

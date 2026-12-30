@@ -1,7 +1,6 @@
 import type { World } from '../engine/types';
 import { advise, teamMonthly, type Advice } from '../engine/advice';
-import { task } from '../engine/sop';
-import type { TaskId } from '../data/sops';
+import { showDate } from '../engine/dates';
 import { Icon } from './art';
 import { Fold, Money, T } from './ui';
 
@@ -18,12 +17,13 @@ export function Notes({ w, go }: { w: World; go: (t: string) => void }) {
   const n = advise(w)[0]; if (!n) return null;
   return <button className={`panel tip ${n.tone}`} onClick={() => go(n.go)}><Icon name={SIGN[n.tone]} size={22} /><span><T>{n.text}</T></span><i aria-hidden>›</i></button>;
 }
-const DONE: Record<string, string> = { place: 'Found a group for someone', tests: 'Talked about a test' };
+const DONE: Record<string, string> = { enquiry: 'Answered new people', trial: 'Gave trial lessons', late: 'Chased late payments', absent: 'Asked about missed lessons', progress: 'Sent progress reports', leaving: 'Talked to people who wanted to stop', place: 'Found a group for someone', tests: 'Talked about a test' };
 /** What you did not have to do yourself. */
 export function TeamMonth({ w }: { w: World }) {
   const m = teamMonthly(w); if (!w.staff.length) return null;
   return <Fold title="Last 30 days" aside={<span className="muted small">{m.count} done{m.bad > 0 && <b className="bad">, {m.bad} badly</b>}</span>}>
     <dl className="stats"><div><dt>Saves you</dt><dd className="num">{m.hours} h a week</dd></div><div><dt>Costs</dt><dd><Money n={m.cost} /></dd></div></dl>
-    <ul className="list">{m.by.map(([k, n]) => <li key={k} className="row"><span>{DONE[k] ?? task(k as TaskId).name}</span><b className="num">{n}</b></li>)}</ul>
+    <ul className="list">{m.by.map(([k, n]) => <li key={k} className="row"><span>{DONE[k] ?? 'Other work'}</span><b className="num">{n}</b></li>)}</ul>
+    {m.notes.length > 0 && <><h3>What went badly</h3><ul className="list">{m.notes.map((x, i) => <li key={i} className="row"><span>{x.note}</span><time>{showDate(x.on)}</time></li>)}</ul></>}
   </Fold>;
 }

@@ -1,14 +1,14 @@
 /** Decisions the team takes without asking. Only safe ones: anything that costs money or may be refused still comes to the player. */
 import type { Card, Cause, World } from './types';
 import { groupAdvice, type Advice } from './advice';
-import { PARTS, freeSpot, log, membersOf, onTask } from './core';
+import { PARTS, freeSpot, log, membersOf } from './core';
 import { addDays, daysBetween } from './dates';
 import { placesFor, recommended, suggested, type NewGroup } from './places';
 import { RESULT_CARDS } from './results';
 import { addCard, joinGroup, newCard } from './sim';
 
-export const handled = (w: World, k: string, bad = false) => { (w.handled ??= []).push({ on: w.date, k, ...(bad && { bad }) }); if (w.handled.length > 300) w.handled = w.handled.filter((x) => x.on > addDays(w.date, -60)); };
-export const mayPlace = (w: World) => w.leave?.place !== false && onTask(w, 'enquiry');
+export const handled = (w: World, k: string, bad = false, note?: string) => { (w.handled ??= []).push({ on: w.date, k, ...(bad && { bad, ...(note && { note }) }) }); if (w.handled.length > 300) w.handled = w.handled.filter((x) => x.on > addDays(w.date, -60)); };
+export const mayPlace = (w: World) => w.leave?.place !== false && w.staff.some((s) => s.role === 'assistant');
 /** Put someone into a running group that suits them, or say no and let the player decide. */
 export function autoPlace(w: World, sid: number, causes: Cause[] = []): boolean {
   const s = w.students.find((x) => x.id === sid); if (!s || !mayPlace(w)) return false;
