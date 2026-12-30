@@ -1,21 +1,24 @@
 import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Result, Student, World } from './types';
 import {
-  clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
+  canTakeGroup, groupName, clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
   SPACES, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostPerMonth, totals, waiting, working, monthlyPicture, chance,
 } from './core';
 import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
 import { memoryOf, payerOf, remember } from './people';
-import { liftDistrict, placeBlock, setPlace, spread, startCampaign } from './market';
+import { adResult, campaignBlock, channel, liftDistrict, placeBlock, setPlace, startCampaign } from './market';
+import { RESULT_CARDS, aimText, askShare, gotText, makeAim, nextGoal, sit } from './results';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { noNewGroup, openPlace, placeOdds, placesFor, recommended } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
-import { runCauses, task } from './sop';
+import { TASKS } from '../data/sops';
+import { runCauses, task, turn } from './sop';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
 
+const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 const NOTHING: Result = { title: '', text: '', causes: [] };
 const LEVEL = { 1: 'A2', 2: 'B1', 3: 'B2' } as const;
 export const levelName = (n: 1 | 2 | 3) => LEVEL[n];
@@ -273,12 +276,12 @@ const H: Record<string, Handler> = {
 
   goal: {
     view(w, c) {
-      const s = subjectOf(w, c)!;
+      const s = subjectOf(w, c)!, o = w.results?.find((x) => x.id === c.ctx.rid);
       return {
-        dept: 'students', title: `${s.name} is ready`, body: `${s.attended} lessons, and ${s.name} has done what they came for: ${s.goal}. ${payerOf(s)} wants to thank you properly.`,
+        dept: 'students', title: `${s.name} did it`, body: `${o ? `The result: ${gotText(o)}.` : `${s.name} has done what they came for: ${s.goal}.`} ${payerOf(s)} wants to thank you properly.`,
         choices: [
-          { id: 'next', label: 'Suggest a harder goal and carry on', hint: 'Not certain' },
-          { id: 'story', label: 'Ask to share their story in your channel', hint: 'Not certain. Lessons end' },
+          { id: 'next', label: 'Suggest a new goal and carry on', hint: 'Not certain' },
+          { id: 'story', label: 'Ask to share the result', hint: 'Not certain. Lessons end' },
           { id: 'friends', label: 'Ask who else they know', hint: 'Lessons end' },
           { id: 'bye', label: 'Celebrate with cake and say goodbye', hint: `Costs ${money(120_000)}. Lessons end` },
         ],
@@ -286,30 +289,21 @@ const H: Record<string, Handler> = {
     },
     resolve(w, c, id) {
       const s = subjectOf(w, c)!;
-      w.business.reputation = clamp(w.business.reputation + (100 - w.business.reputation) / 35); // harder to improve near the top
-      spread(w, s, 6);
-      const e = log(w, 'students', `${s.name} reached their goal`, { detail: `They came for ${s.goal}.`, causes: [{ label: `${s.attended} lessons attended, ${s.missed} missed` }, ...factorCauses(s, 1)], major: true, tone: 'good' });
+      // a card from an older version had no test behind it
+      if (!s.aim) makeAim(w, s);
+      const o = w.results?.find((x) => x.id === c.ctx.rid) ?? sit(w, s);
+      const e = w.log.filter((l) => l.title === `${s.name} reached their goal`).pop(), done = [{ label: 'They got what they came for', ...(e && { logId: e.id }) }];
       const trust = { label: 'How much they trust you', add: (s.trust - 50) * 0.008 }, mem = { label: 'What they remember about you', add: memoryOf(w, s.mind) * 0.01 };
       if (id === 'next') {
         const r = roll(w, 0.45, [trust, mem, { label: 'How happy they are', add: (s.satisfaction - 65) * 0.01 }]);
-        if (r.ok) {
-          s.progress = 10; if (s.level < 3) s.level = (s.level + 1) as 2 | 3;
-          s.goal = peopleJson.goals.filter((g) => g !== s.goal)[s.id % (peopleJson.goals.length - 1)]!;
-          remember(w, s.mind, 'You got them to their goal', 10);
-          return { title: `${s.name} stays on`, text: `Next stop: ${s.goal}. They are a level higher now.`, causes: r.causes, tone: 'good' };
-        }
-        studentLeaves(w, s, [{ label: 'They got what they came for', logId: e.id }], 'They finished happy.');
+        if (r.ok) { nextGoal(w, s); return { title: `${s.name} stays on`, text: `Next: ${s.goal}. ${cap(aimText(s.aim!))} by ${showDate(s.aim!.by, true)}.`, causes: r.causes, tone: 'good' }; }
+        studentLeaves(w, s, done, 'They finished happy.');
         return { title: 'A happy ending', text: '“Maybe one day. For now, we did it.”', causes: r.causes };
       }
-      const cause = [{ label: `${s.name} reached their goal with you`, logId: e.id }];
+      const cause = [{ label: `${s.name} reached their goal with you`, ...(e && { logId: e.id }) }];
       let out: Result;
-      if (id === 'story') {
-        const r = roll(w, 0.55, [trust, mem, ...(s.mind.priority === 'status' ? [{ label: 'They like to be seen', add: 0.2 }] : [])]);
-        if (r.ok && canAdvertise(w)) { w.business.audience += 40; w.business.reputation = clamp(w.business.reputation + 3); }
-        out = r.ok
-          ? { title: 'They say yes', text: canAdvertise(w) ? 'The before and after recordings do more than any advert.' : 'They agree. Your contract does not let you post it yet, so you keep it for later.', causes: r.causes, tone: 'good' }
-          : { title: 'They would rather not', text: '“We are private people.” You respect that.', causes: r.causes };
-      } else if (id === 'friends') {
+      if (id === 'story') out = askShare(w, o);
+      else if (id === 'friends') {
         const r = roll(w, 0.6, [trust, mem]);
         if (r.ok) for (let i = 0; i < 2; i++) later(w, randInt(w, 3, 40), 'enquiry', { trust: 20, source: `${s.name}, who reached their goal` }, cause);
         out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? `${payerOf(s)} takes out a phone and starts scrolling. “My sister. And her neighbour.”` : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
@@ -319,8 +313,30 @@ const H: Record<string, Handler> = {
         later(w, randInt(w, 60, 220), 'enquiry', { trust: 24, source: `${s.name}, who never forgot the cake` }, cause);
         out = { title: 'A good goodbye', text: 'Candles, photos, crumbs on the grammar book. Everyone is a little emotional.', causes: [], tone: 'good' };
       }
-      studentLeaves(w, s, [{ label: 'They got what they came for', logId: e.id }], 'They finished happy.');
+      studentLeaves(w, s, done, 'They finished happy.');
       return out;
+    },
+  },
+  ...RESULT_CARDS,
+
+  adReport: {
+    view(w, c) {
+      const a = w.campaigns.find((x) => x.id === c.ctx.ad)!, ch = channel(a.channel), r = adResult(w, a), k = campaignBlock(w, ch, a.district, a.budget), big = ch.tiers.find((x) => x > a.budget), k2 = big && campaignBlock(w, ch, a.district, big);
+      return {
+        dept: 'market', title: `${ch.name} is over. Did it work?`, body: `${districtName(a.district)}, ${ch.days} days. New students keep paying, so the money back can still grow.`,
+        stats: [['Spent', money(r.spent)], ['Asked', String(r.asked)], ['Joined', String(r.joined)], ['One enquiry', r.asked ? money(r.spent / r.asked) : 'none'], ['One student', r.joined ? money(r.spent / r.joined) : 'none'], ['Came back', money(r.earned)]],
+        choices: [
+          { id: 'same', label: 'Run it again', hint: `Costs ${money(a.budget)}. The same street is getting tired of it`, ...(k && { locked: k }) },
+          ...(big ? [{ id: 'more', label: 'Run it again, bigger', hint: `Costs ${money(big)}. The same street is getting tired of it`, ...(k2 && { locked: k2 }) }] : []),
+          { id: 'stop', label: 'Leave it there' },
+        ],
+      };
+    },
+    resolve(w, c, id) {
+      const a = w.campaigns.find((x) => x.id === c.ctx.ad)!, ch = channel(a.channel);
+      if (id === 'stop') return NOTHING;
+      startCampaign(w, a.channel, a.district, id === 'more' ? ch.tiers.find((x) => x > a.budget)! : a.budget, a.say);
+      return { title: 'Running again', text: `${ch.name} in ${districtName(a.district)}, for ${ch.days} days.`, causes: [] };
     },
   },
 
@@ -406,7 +422,26 @@ const H: Record<string, Handler> = {
       }
       const x = w.candidates.find((k) => k.id === Number(id.slice(5)))!;
       hire(w, x, c.causes);
-      return { title: `${x.name} joins you`, text: x.role === 'assistant' ? 'They do exactly what your steps say. Write some in the Team tab.' : 'Give them a group, and steps for a lesson, in the Team tab.', causes: [], tone: 'good' };
+      return { title: `${x.name} joins you`, text: x.role === 'assistant' ? 'They work for you from today. Next: the contract, then what they should do.' : 'They work for you from today. Next: the contract, then their first group.', causes: [], tone: 'good' };
+    },
+  },
+  /** Nobody should be paid to wait: the first day decides what a new person does. */
+  firstDay: {
+    view(w, c) {
+      const x = w.staff.find((k) => k.id === c.ctx.wid);
+      if (!x) return { dept: 'team', title: 'An empty desk', body: 'They have already gone.', choices: [{ id: 'later', label: 'Carry on' }] };
+      if (x.role === 'assistant') return { dept: 'team', title: `What should ${x.name.split(' ')[0]} do?`, body: 'They follow your steps, word for word. You can switch each job on or off in Team.', choices: [
+        { id: 'all', label: 'Answer enquiries and run the office', hint: 'New people, late payments, missed lessons, reports, and those who want to stop' },
+        { id: 'office', label: 'Only the office. I answer new people myself' }, { id: 'later', label: 'Keep it as it is in Team', hint: `${TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length} of 5 jobs are switched on` }] };
+      const free = openGroups(w).filter((g) => (!g.teacher || g.teacher === -1) && canTakeGroup(w, g.id, x.id));
+      return { dept: 'team', title: `Which group should ${x.name.split(' ')[0]} teach?`, body: free.length ? 'They follow your lesson steps. Students need a little time to get used to someone new.' : 'You have no group to hand over yet. Open one in People and choose them as the teacher.', choices: [
+        ...free.slice(0, 6).map((g) => ({ id: `g:${g.id}`, label: groupName(w, g), hint: `${membersOf(w, g.id).length} students` })), { id: 'later', label: 'None for now', hint: 'You choose later in People' }] };
+    },
+    resolve(w, c, id) {
+      const x = w.staff.find((k) => k.id === c.ctx.wid); if (!x) return NOTHING;
+      if (id === 'all' || id === 'office') { for (const t of TASKS) if (t.role === 'assistant') turn(w, t.id, id === 'all' || (t.id !== 'enquiry' && t.id !== 'leaving') || !!w.sops[t.id]?.on); return { title: `${x.name.split(' ')[0]} starts today`, text: 'You will see their work, and what went wrong, in Team.', causes: [], tone: 'good' }; }
+      if (id.startsWith('g:')) { const g = w.groups.find((k) => k.id === Number(id.slice(2)))!; g.teacher = x.id; turn(w, 'lesson', true); for (const s of membersOf(w, g.id)) addToFactor(s, 'A new teacher', -2); log(w, 'team', `${x.name.split(' ')[0]} took over a group`); return { title: `${x.name.split(' ')[0]} takes the group`, text: `${groupName(w, g)}. They follow your lesson steps.`, causes: [], tone: 'good' }; }
+      return NOTHING;
     },
   },
   staffQuits: {
@@ -565,7 +600,7 @@ export const setPrice = (w0: World, price: number) => act(w0, (w) => {
   log(w, 'market', `You changed your price to ${money(price)}`, { detail: `It was ${money(w.business.price)}. Current students keep their price.` });
   w.business.price = Math.max(0, Math.round(price));
 });
-export const launch = (w0: World, ch: string, district: string, budget: number) => act(w0, (w) => startCampaign(w, ch, district, budget));
+export const launch = (w0: World, ch: string, district: string, budget: number, say?: 'price' | number) => act(w0, (w) => startCampaign(w, ch, district, budget, say));
 export const movePlace = (w0: World, space: SpaceId, district: string) => act(w0, (w) => setPlace(w, space, district));
 export const setThanks = (w0: World, n: number) => act(w0, (w) => { w.business.thanks = n; });
 export { SPACES, placeBlock };

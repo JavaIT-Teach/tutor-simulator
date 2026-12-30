@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Card, World } from '../engine/types';
 import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
+import { TASKS } from '../data/sops';
 import { upcoming } from '../engine/sim';
 import { viewCard } from '../engine/cards';
 import { Figure, Icon, Room, Runway, Thing, moodTone } from './art';
+import { Climb } from './Results';
 import { Trace } from './Trace';
 import { Money, Short, T, Tags, calm } from './ui';
 
@@ -33,6 +35,8 @@ function CardBox({ w, card, count, onChoose, go }: { w: World; card: Card; count
       {v.lines && <div className="chat" aria-live="polite">{v.lines.map((l, i) => <p key={`${l.text}${i}`} className={l.note ? 'aside' : l.me ? 'me' : ''}><T>{l.text}</T></p>)}</div>}
       {v.body && <p className={v.lines ? 'muted' : ''}>{v.lines ? <T>{v.body}</T> : <Short>{v.body}</Short>}</p>}
       {card.def === 'sopFailed' && w.runs.some((r) => r.id === card.ctx.rid) && <><Trace run={w.runs.find((r) => r.id === card.ctx.rid)!} short /><button className="link" onClick={() => go('team')}>Open your steps</button></>}
+      {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
+      {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
         {v.choices.map((c) => (
@@ -119,6 +123,9 @@ function hintFor(w: World, go: (t: string) => void) {
   const link = (tab: string, t: string) => <button className="link" onClick={() => go(tab)}>{t}</button>;
   if (w.job.status === 'employed') return <>When you are ready to leave, {link('you', 'give notice')}.</>;
   if (!w.business.registeredOn && !w.business.registerDoneOn) return <>Before you can take paying students, {link('business', 'register')}.</>;
+  const post = w.scheduled.find((x) => x.def === 'applicants');
+  if (post) return <>Your job post is out. People answer by {showDate(post.on)}. Press Continue.</>;
+  if (!w.staff.length && w.business.registeredOn && TASKS.some((t) => w.sops[t.id]?.on)) return <>Your steps are ready, but nobody works for you yet. {link('team', 'Hire someone')}.</>;
   if (w.students.some((s) => s.status === 'waiting') && w.business.registeredOn) return <>People are waiting. {link('people', 'Find them a place')}.</>;
   if (!w.students.some((s) => s.status === 'active')) return <>Few people know you yet. {link('city', 'Advertise in a district')}.</>;
   return null;

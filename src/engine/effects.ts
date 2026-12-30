@@ -20,6 +20,7 @@ const original = (id: string) => builtIn.get(id);
 export const findEvent = (w: World, id: string): EventDef | undefined => (original(id) ? rewritten(original(id)!, w.feed.rewrites) : undefined) ?? w.feed.events.find((e) => e.id === id);
 export const subjectOf = (w: World, c: Card): Student | undefined => w.students.find((s) => s.id === c.ctx.sid);
 
+const since = (w: World) => (w.results ?? []).filter((o) => daysBetween(o.date, w.date) <= 365);
 export function metric(w: World, m: Metric, s?: Student): number {
   switch (m) {
     case 'energy': case 'health': case 'family': case 'skill': return w.me[m];
@@ -52,6 +53,8 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'staff': return w.staff.length;
     case 'teachers': return w.staff.filter((x) => x.role === 'teacher').length;
     case 'assistants': return w.staff.filter((x) => x.role === 'assistant').length;
+    case 'reached': return since(w).filter((o) => o.met).length;
+    case 'missed': return since(w).filter((o) => !o.met).length;
     case 'permit': return Number(!!w.permitOn);
   }
 }

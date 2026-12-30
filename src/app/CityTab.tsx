@@ -1,26 +1,31 @@
 import { useState } from 'react';
-import type { World } from '../engine/types';
+import type { Result, World } from '../engine/types';
 import { DISTRICTS, SPACES, activeStudents, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
-import { CHANNELS, campaignBlock, channel, channelResults, expectedLeads, moveCost, placeBlock, pull, running, standing } from '../engine/market';
-import { launch, movePlace, setThanks } from '../engine/cards';
-import { daysBetween, monthOf } from '../engine/dates';
+import { CHANNELS, campaignBlock, channel, sayLift, expectedLeads, moveCost, placeBlock, pull, running, standing } from '../engine/market';
+import { gotText, shareable } from '../engine/results';
+import { Marketing } from './Marketing';
+import { launch, movePlace } from '../engine/cards';
+import { monthOf } from '../engine/dates';
 import { City, Icon, Year } from './art';
 import { Money, Section, Sheet } from './ui';
 
 type Lens = 'name' | 'pay' | 'rent' | 'rivals' | 'demand';
 const LENS: [Lens, string][] = [['demand', 'Demand'], ['name', 'Your name'], ['pay', 'Budgets'], ['rent', 'Room prices'], ['rivals', 'Rivals']];
 
-export function CityTab({ w, apply }: { w: World; apply: (w: World) => void }) {
+export function CityTab({ w, apply, report }: { w: World; apply: (w: World) => void; report: (r: { world: World; result: Result }) => void }) {
+  const [page, setPage] = useState<'map' | 'ads'>('map'), [say, setSay] = useState<'price' | number>();
   const [lens, setLens] = useState<Lens>('demand'), [sel, setSel] = useState(w.business.base), [open, setOpen] = useState<'ads' | 'place'>(), [ch, setCh] = useState('telegram'), [tier, setTier] = useState(0);
   const raw = (l: Lens, d: string) => ({ name: standing(w, d) / 100, pay: dist(w, d, 'income') / 1.6, rent: dist(w, d, 'rent') / 1.5, rivals: dist(w, d, 'rivals') / 1.6, demand: pull(w, d) * dist(w, d, 'density') / 2 })[l];
   const spreadOut = (l: Lens, d: string) => { const all = DISTRICTS.map((x) => raw(l, x.id)), lo = Math.min(...all), hi = Math.max(...all); return l === 'name' ? raw(l, d) : hi - lo < 0.001 ? 0.5 : 0.08 + 0.92 * (raw(l, d) - lo) / (hi - lo); };
   const mine = (d: string) => activeStudents(w).filter((s) => s.district === d).length;
-  const live = running(w), rows = channelResults(w), most = Math.max(1, ...rows.map((r) => r.asked)), here = DISTRICTS.find((d) => d.id === sel)!, rivals = w.rivals.filter((r) => r.district === sel);
-  const season = Array.from({ length: 12 }, (_, i) => num(w, `season.m${i + 1}`)), c = channel(ch), budget = c.tiers[tier]!, block = campaignBlock(w, c, sel, budget), leads = expectedLeads(w, c, sel, budget) * season[monthOf(w.date) - 1]!;
-  const market = num(w, 'price.market');
+  const live = running(w), here = DISTRICTS.find((d) => d.id === sel)!, rivals = w.rivals.filter((r) => r.district === sel);
+  const season = Array.from({ length: 12 }, (_, i) => num(w, `season.m${i + 1}`)), c = channel(ch), budget = c.tiers[tier]!, block = campaignBlock(w, c, sel, budget), leads = expectedLeads(w, c, sel, budget, say) * season[monthOf(w.date) - 1]!;
+  const stories = shareable(w).slice(-4).reverse();
   return (
     <main>
       <h1>City</h1>
+      <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'map'} onClick={() => setPage('map')}><Icon name="pin" size={18} />Map</button><button aria-pressed={page === 'ads'} onClick={() => setPage('ads')}><Icon name="level" size={18} />Marketing</button></div>
+      {page === 'ads' ? <Marketing w={w} apply={apply} report={report} advertise={() => setOpen('ads')} /> : <>
       <div className="chips" role="group" aria-label="What the height shows">{LENS.map(([id, t]) => <button key={id} aria-pressed={lens === id} onClick={() => setLens(id)}>{t}</button>)}</div>
       <City sel={sel} onSel={setSel} words={(d) => `${districtName(d)}, ${LENS.find(([l]) => l === lens)![1]} ${Math.round(spreadOut(lens, d) * 100)} out of 100, ${mine(d)} students`}
         towers={DISTRICTS.map((d) => ({ id: d.id, v: spreadOut(lens, d.id), pins: mine(d.id), base: d.id === w.business.base, rival: w.rivals.some((r) => r.district === d.id), live: live.some((x) => x.district === d.id) }))} />
@@ -34,28 +39,21 @@ export function CityTab({ w, apply }: { w: World; apply: (w: World) => void }) {
 
       <Section title="The year"><Year values={season} month={monthOf(w.date)} /></Section>
 
-      {live.length > 0 && <Section title="Running now"><ul className="list">{live.map((x) => { const k = channel(x.channel), done = daysBetween(x.from, w.date) / k.days, got = w.students.filter((s) => s.campaign === x.id).length; return (
-        <li key={x.id}><div className="row"><span>{k.name}<small>{districtName(x.district)}</small></span><b className="num">{got} asked</b></div><div className="track"><i style={{ transform: `scaleX(${done})` }} /></div></li>); })}</ul></Section>}
-
-      {rows.length > 0 && <Section title="What works">
-        <ul className="list funnel">{rows.map((r) => <li key={r.id}>
-          <div className="row"><span>{r.name}</span><span className="num small">{r.spent > 0 && <><Money n={-r.spent} /> · </>}<b className="good"><Money n={r.earned} /></b></span></div>
-          <div className="pair" role="img" aria-label={`${r.asked} asked, ${r.joined} joined`}><i style={{ transform: `scaleX(${r.asked / most})` }} /><b style={{ transform: `scaleX(${r.joined / most})` }} /></div>
-          <small>{r.asked} asked, {r.joined} joined{r.spent > 0 && r.joined > 0 && <>, <Money n={r.spent / r.joined} /> each</>}</small></li>)}</ul>
-      </Section>}
-
-      <Section title="Thank-you for a friend"><div className="picks">{[0, 0.1, 0.2].map((k) => { const n = Math.round(market * k / 10_000) * 10_000; return <button key={k} aria-pressed={w.business.thanks === n} onClick={() => apply(setThanks(w, n))}>{n ? <Money n={n} /> : 'Nothing'}</button>; })}</div></Section>
       <p className="muted small">A drawing, not to scale. District names are real, the rivals are invented and most figures are guesses. See More, Assumptions.</p>
+      </>}
 
       {open === 'ads' && <Sheet title="Advertise" onClose={() => setOpen(undefined)}>
         <h2>Advertise in {here.name}</h2>
         {!canAdvertise(w) && <p className="error">Your contract does not allow advertising yet.</p>}
         <div className="tiles">{CHANNELS.map((x) => { const f = expectedLeads(w, x, sel, x.tiers[0]!) / x.tiers[0]!, top = Math.max(...CHANNELS.map((y) => expectedLeads(w, y, sel, y.tiers[0]!) / y.tiers[0]!)); return (
           <button key={x.id} aria-pressed={ch === x.id} onClick={() => setCh(x.id)}><b>{x.name}</b><small>{x.short}</small><span className="mini"><Icon name="people" size={15} /><i><em style={{ transform: `scaleX(${f / top})` }} /></i></span><span className="mini"><Icon name="clock" size={15} />{x.hours} h a week</span></button>); })}</div>
-        <div className="picks wide">{c.tiers.map((n, i) => <button key={n} aria-pressed={tier === i} onClick={() => setTier(i)}><Money n={n} /></button>)}</div>
+        <h3>Where</h3><select className="where" aria-label="District" value={sel} onChange={(e) => setSel(e.target.value)}>{DISTRICTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+        <h3>What it says</h3><div className="says">{([[undefined, 'What you teach', 'Plain'], ['price', 'Your price', 'More people, tighter budgets'], ...stories.map((o) => [o.id, `${o.name}: ${gotText(o)}`, 'Proof. People come with more trust'] as [number, string, string])] as [typeof say, string, string][]).map(([v, t, n]) => <button key={String(v)} aria-pressed={say === v} onClick={() => setSay(v)}><b>{t}</b><small>{n}{sayLift(w, v) > 1 && `, about ${Math.round((sayLift(w, v) - 1) * 100)}% more ask`}</small></button>)}</div>
+        {!stories.length && <p className="muted small">When a student reaches a goal and agrees, you can show the result here.</p>}
+        <h3>How much</h3><div className="picks wide">{c.tiers.map((n, i) => <button key={n} aria-pressed={tier === i} onClick={() => setTier(i)}><Money n={n} /></button>)}</div>
         <dl className="stats"><div><dt>Runs</dt><dd className="num">{c.days} days</dd></div><div><dt>May ask</dt><dd className="num">about {leads < 1 ? '1 or none' : Math.round(leads)}</dd></div><div><dt>Each</dt><dd><Money n={budget / Math.max(leads, 0.5)} /></dd></div></dl>
         <p className="muted small">An estimate built on guesses. Asking is not joining.</p>
-        <div className="actions"><button className="primary" disabled={!!block} onClick={() => { apply(launch(w, ch, sel, budget)); setOpen(undefined); }}>{block ?? <>Start for <Money n={budget} /></>}</button></div>
+        <div className="actions"><button className="primary" disabled={!!block} onClick={() => { apply(launch(w, ch, sel, budget, say)); setOpen(undefined); }}>{block ?? <>Start for <Money n={budget} /></>}</button></div>
       </Sheet>}
 
       {open === 'place' && <Sheet title="Teach here" onClose={() => setOpen(undefined)}>

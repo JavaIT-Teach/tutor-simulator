@@ -12,7 +12,7 @@ import type { ContactKind, Dept, Priority } from '../engine/types';
 export type Metric =
   | 'energy' | 'health' | 'family' | 'skill' | 'goodwill' | 'reputation' | 'trust' | 'satisfaction'
   | 'students' | 'waiting' | 'roomGroups' | 'onlineGroups' | 'month' | 'daysIn' | 'canTeach' | 'canAdvertise'
-  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants' | 'receipts' | 'debts' | 'copied' | 'registered';
+  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants' | 'receipts' | 'debts' | 'copied' | 'registered' | 'reached' | 'missed';
 
 export type Fx =
   | { op: 'cash'; amount: number; note: string }

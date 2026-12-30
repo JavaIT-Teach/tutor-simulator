@@ -1,5 +1,5 @@
 {
- "note": "How each channel behaves. All guesses. Cost per enquiry is in assumptions.json.",
+ "note": "How each channel behaves. All guesses. Cost per enquiry is in assumptions.json. \"thousand\" is the price of being seen by 1,000 people, also a guess.",
  "channels": [
   {
    "id": "telegram",
@@ -13,7 +13,8 @@
    ],
    "days": 21,
    "hours": 1,
-   "trust": 0
+   "trust": 0,
+   "thousand": 35000
   },
   {
    "id": "instagram",
@@ -27,7 +28,8 @@
    ],
    "days": 28,
    "hours": 4,
-   "trust": 4
+   "trust": 4,
+   "thousand": 18000
   },
   {
    "id": "leaflets",
@@ -41,7 +43,8 @@
    ],
    "days": 14,
    "hours": 5,
-   "trust": 1
+   "trust": 1,
+   "thousand": 350000
   },
   {
    "id": "mahalla",
@@ -55,7 +58,8 @@
    ],
    "days": 28,
    "hours": 4,
-   "trust": 8
+   "trust": 8,
+   "thousand": 120000
   },
   {
    "id": "openday",
@@ -69,7 +73,8 @@
    ],
    "days": 14,
    "hours": 7,
-   "trust": 15
+   "trust": 15,
+   "thousand": 400000
   }
  ]
 }

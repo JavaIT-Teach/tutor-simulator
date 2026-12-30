@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { Run, World } from '../engine/types';
+import type { Result, Run, World } from '../engine/types';
 import { TASKS, type Role, type TaskId } from '../data/sops';
 import { num, onTask, openGroups, groupName } from '../engine/core';
 import { basic, current, pickVersion, saveSop, switchSop } from '../engine/sop';
 import { partingCost } from '../engine/office';
 import { hireBlock, hiring, letGo, lookFor, offers, payMore, roleName, trait } from '../engine/staff';
+import { record } from '../engine/results';
 import { daysBetween, showDate } from '../engine/dates';
 import { Figure, Icon } from './art';
 import { Review } from './Review';
@@ -12,20 +13,33 @@ import { SopEditor } from './SopEditor';
 import { Trace } from './Trace';
 import { Money, Section, Sheet } from './ui';
 
-export function TeamTab({ w, apply, home }: { w: World; apply: (w: World) => void; home: () => void }) {
+export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
   const [open, setOpen] = useState<TaskId>(), [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [sure, setSure] = useState(false);
   const p = w.staff.find((s) => s.id === who), block = hireBlock(w), busy = hiring(w);
-  if (open) return <TaskPage w={w} t={open} apply={apply} back={() => { setOpen(undefined); scrollTo(0, 0); }} />;
+  const post = busy && 'on' in busy ? busy : undefined, forWho = (busy as { ctx: { role?: string } } | undefined)?.ctx.role === 'teacher' ? 'a teacher' : 'an assistant';
+  const jobs = (x: (typeof w.staff)[number]) => (x.role === 'teacher' ? openGroups(w).filter((g) => g.teacher === x.id).length : TASKS.filter((t) => t.role === 'assistant' && w.sops[t.id]?.on).length);
+  const Hiring = () => (
+    <div className="hiring">
+      {busy && <><p><b>{post ? `Your job post for ${forWho} is out.` : 'Three people want the job.'}</b><small>{post ? `Nobody is hired yet. People answer by ${showDate(post.on)}. Press Continue until then.` : 'Nobody is hired until you choose one.'}</small></p>
+        <ol className="hire"><li className="done">Job posted</li><li className={post ? 'on' : 'done'}>People answer</li><li className={post ? '' : 'on'}>You choose</li><li>They start</li></ol>
+        {!post && <div className="actions"><button className="primary" onClick={home}>Choose now</button></div>}</>}
+      {!busy && block && <><p className="muted">{block}.</p>{!w.business.registeredOn && !w.business.registerDoneOn && <div className="actions"><button onClick={() => go('business')}>Register in Money</button></div>}</>}
+      {!busy && !block && <><div className="actions"><button className="primary" onClick={() => setRole('assistant')}>Hire an assistant</button><button className="primary" onClick={() => setRole('teacher')}>Hire a teacher</button></div>
+        <p className="muted small">You post a job, three people answer within days, and you choose one. An assistant does messages and payments. A teacher takes over groups.</p></>}
+    </div>);
+  const seek = role && <Sheet title="Post a job" onClose={() => setRole(undefined)}>
+        <h2>Post a job for {role === 'teacher' ? 'a teacher' : 'an assistant'}</h2>
+        <p className="muted">{role === 'teacher' ? 'Paid for each lesson.' : `About ${num(w, 'staff.assistantHours')} hours a week, paid monthly.`} What you offer decides who answers. You pay nothing until someone starts.</p>
+        <div className="choices">{offers(w, role).map((n, i) => <button key={n} onClick={() => { const next = lookFor(w, role, n), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `Nobody is hired yet. People answer by ${on ? showDate(on) : 'next week'}. Press Continue, and you will choose between them.`, causes: [], tone: 'good' } }); }}><span><Money n={n} /> {role === 'teacher' ? 'a lesson' : 'a month'}</span><span className="tags"><small><Icon name="people" size={16} />{['Below the usual', 'About the usual', 'Above the usual'][i]}</small></span></button>)}</div>
+      </Sheet>;
+  if (open) return <><TaskPage w={w} t={open} apply={apply} back={() => { setOpen(undefined); scrollTo(0, 0); }} status={busy ? post ? `Your job post is out. People answer by ${showDate(post.on)}.` : 'People have answered your job post. Choose one on Home.' : undefined} hire={!block && !busy ? setRole : undefined} />{seek}</>;
   return (
     <main>
       <h1>Team</h1>
-      <Section title={w.staff.length ? 'People' : 'Only you so far'}>
+      <Section title={w.staff.length ? 'Who works for you' : 'Nobody works for you yet'}>
         {w.staff.length > 0 && <ul className="list">{w.staff.map((s) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.minutes / 60 / num(w, 'staff.assistantHours'); return (
-          <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' && `, ${groups} ${groups === 1 ? 'group' : 'groups'}`}</small></span></span><Money n={s.wage} /></button></li>); })}</ul>}
-        {!w.staff.length && <p className="muted">Every message, payment and lesson is yours. Someone can take work over, but they do exactly what your steps say.</p>}
-        {busy ? <p className="row"><span>{busy.def === 'applicants' && 'on' in busy ? `People are answering. Ready by ${showDate(busy.on)}.` : 'Three people are waiting for your answer.'}</span>{!('on' in busy) && <button onClick={home}>See them</button>}</p>
-          : block ? <p className="muted small">{block}.</p>
-            : <div className="actions"><button onClick={() => setRole('assistant')}>Find an assistant</button><button onClick={() => setRole('teacher')}>Find a teacher</button></div>}
+          <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : jobs(s) > 0 && `, does ${jobs(s)} of 5 jobs`}</small>{!jobs(s) && <small className="bad">{s.role === 'teacher' ? 'Has no group. Give them one in People' : 'Has nothing to do. Switch jobs on below'}</small>}</span></span><Money n={s.wage} /></button></li>); })}</ul>}
+        <Hiring />
       </Section>
       <Review w={w} apply={apply} />
       <Section title="Work and steps">
@@ -34,15 +48,12 @@ export function TeamTab({ w, apply, home }: { w: World; apply: (w: World) => voi
             <span className="with"><i className={`bead ${on ? 'money' : 'idle'}`}><Icon name={t.icon} size={18} /></i><span>{t.name}<small>{on ? `Your ${t.role} does it` : s?.on ? `Waiting for ${t.role === 'teacher' ? 'a teacher' : 'an assistant'}` : 'You do it. Steps are ready'}</small></span></span>
             <span className="last" role="img" aria-label={last.length ? `Last ${last.length}: ${last.filter((r) => r.state === 'ok').length} went well` : 'Not done yet'}>{last.map((r) => <i key={r.id} className={r.state} />)}</span></button></li>); })}</ul>
       </Section>
-      {role && <Sheet title="Find someone" onClose={() => setRole(undefined)}>
-        <h2>{role === 'teacher' ? 'Find a teacher' : 'Find an assistant'}</h2>
-        <p className="muted">{role === 'teacher' ? 'Paid for each lesson.' : `About ${num(w, 'staff.assistantHours')} hours a week, paid monthly.`} What you offer decides who answers.</p>
-        <div className="choices">{offers(w, role).map((n, i) => <button key={n} onClick={() => { apply(lookFor(w, role, n)); setRole(undefined); }}><span><Money n={n} /> {role === 'teacher' ? 'a lesson' : 'a month'}</span><span className="tags"><small><Icon name="people" size={16} />{['Below the usual', 'About the usual', 'Above the usual'][i]}</small></span></button>)}</div>
-      </Sheet>}
+      {seek}
       {p && <Sheet title={p.name} onClose={() => { setWho(undefined); setSure(false); }}>
         <header className="card-top"><h2>{p.name}</h2><Figure id={p.id} size={84} tone={p.mood >= 58 ? 'good' : p.mood >= 42 ? 'mid' : 'bad'} ring={100} /></header>
         <p>{roleName(p.role)} since {showDate(p.from, true)}. {p.about}. {p.mood >= 58 ? 'Seems happy here.' : p.mood >= 42 ? 'Has been quiet lately.' : 'Looks at the clock a lot.'}{p.offUntil && p.offUntil >= w.date && ` Away until ${showDate(p.offUntil)}.`}</p>
         {(p.seen || daysBetween(p.from, w.date) > 30) && <dl className="stats"><div><dt>With people</dt><dd>{trait(p.warm)}</dd></div>{p.role === 'teacher' && <div><dt>Teaching</dt><dd>{trait(p.skill)}</dd></div>}<div><dt>This week</dt><dd className="num">{Math.round(p.minutes / 6) / 10} h</dd></div></dl>}
+        {p.role === 'teacher' && record(w, p.id, '').all > 0 && <p><b>{record(w, p.id, '').met} of {record(w, p.id, '').all}</b> of their students reached their goal.</p>}
         {p.role === 'teacher' && <ul className="list">{openGroups(w).filter((g) => g.teacher === p.id).map((g) => <li key={g.id}>{groupName(w, g)}, {g.place}</li>)}</ul>}
         {p.role === 'teacher' && !openGroups(w).some((g) => g.teacher === p.id) && <p className="muted">No groups yet. Open a group in People and change its teacher, or choose them when you place a student.</p>}
         {!sure ? <div className="actions"><button onClick={() => { apply(payMore(w, p.id, 10)); setWho(undefined); }}>Pay 10% more</button><button className="quiet" onClick={() => setSure(true)}>Let them go</button></div>
@@ -52,7 +63,7 @@ export function TeamTab({ w, apply, home }: { w: World; apply: (w: World) => voi
   );
 }
 
-function TaskPage({ w, t, apply, back }: { w: World; t: TaskId; apply: (w: World) => void; back: () => void }) {
+function TaskPage({ w, t, apply, back, status, hire }: { w: World; t: TaskId; apply: (w: World) => void; back: () => void; status?: string; hire?: (r: Role) => void }) {
   const [edit, setEdit] = useState<number | true>(), [run, setRun] = useState<Run>();
   const task = TASKS.find((x) => x.id === t)!, sop = w.sops[t], v = current(sop), steps = v?.steps ?? basic(w, t), runs = w.runs.filter((r) => r.task === t).slice(-12).reverse();
   if (edit) return <SopEditor w={w} t={t} start={steps} first={edit === true ? undefined : edit} back={() => { setEdit(undefined); scrollTo(0, 0); }} save={(x) => { apply(saveSop(w, t, x)); setEdit(undefined); scrollTo(0, 0); }} />;
@@ -61,6 +72,7 @@ function TaskPage({ w, t, apply, back }: { w: World; t: TaskId; apply: (w: World
     <main>
       <button className="link" onClick={back}>‹ Team</button>
       <h1>{task.name}</h1>
+      {nobody && <div className="alert"><p><b>No {task.role} works for you yet.</b> You still do this yourself. These steps start when you hire one.</p>{status ? <p>{status}</p> : hire ? <button className="primary" onClick={() => hire(task.role)}>Hire {task.role === 'teacher' ? 'a teacher' : 'an assistant'}</button> : <p>Register as a sole trader before you hire.</p>}</div>}
       <section className="panel">
         <label className="row check"><span><b>{task.role === 'teacher' ? 'Teachers follow these steps' : 'Your assistant does this'}</b><small>{nobody ? `You have no ${task.role} yet` : sop?.on ? 'They follow your steps exactly' : 'Off: it comes to you'}</small></span><input type="checkbox" checked={!!sop?.on} onChange={(e) => apply(switchSop(w, t, e.target.checked))} /></label>
         <SopEditor w={w} t={t} start={steps} view fails={v?.fails} onPick={(id) => setEdit(id)} />

@@ -40,6 +40,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
    - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/events4.ts`, `src/data/events5.ts`, `src/data/events6.ts`, `src/data/talk.ts` and what `world.json` already holds.
    - Run `npm run review` (about a minute). It plays simulated careers, then replays the same moment with each choice. It lists what each choice led to, and flags events that never turn up and choices that beat the others at everything.
    - The replays are random play with few samples. Treat small differences as noise.
+   - Students now have a target and a test date (`src/engine/results.ts`, `src/data/goals.json`). Look for moments around tests, results, parents who compare, and adverts that show a result.
    - Look for: a choice that is always right; a choice with no lasting effect; a result that does not follow from what the player did; an opportunity that never costs anything; new features no event touches yet.
    - **Top up the challenges: 6 to 8 new events every week**, also in weeks without news. Never more than 12, follow-ups included. Then rewrite up to 5 weak consequences.
    - First list the title and theme of every event in the game. A new one must not repeat a theme that is there. No more cousins' weddings, parents' check-ups or requests for private lessons.
@@ -72,6 +73,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - Do not hint at the right answer. A choice that looks sensible may have a cost that shows later.
 - An event about one person needs `subject` (`any`, `happy`, `unhappy`, `pupil`, `adult`). Then `{student}` is the student and `{payer}` is the parent or the adult student.
 - `staff`, `teachers` and `assistants` count the player’s team and can be used in `when`. Do not use `{staff}` or the department `team`: those events live in code.
+- `reached` and `missed` count the student tests of the last year that went well or badly. Use them for events about reputation, parents who compare, and proud or angry families.
 - Use only effects and conditions that already exist. A new kind needs code, so it waits.
 - The news has a source, but the size of the effect on a tutor is nearly always your guess. If so, label the event `guess`.
 - Keep at most 150 events. Over that, remove the oldest ones about news first. Saves that still use one keep their own copy.

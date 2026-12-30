@@ -129,7 +129,7 @@ describe('contacts', () => {
 describe('goals', () => {
   it('finish when a student gets there, and every ending works', () => {
     for (const id of ['next', 'story', 'friends', 'bye']) {
-      const w = world({ hasJob: false, startDate: '2027-01-03' }); const s = enrolled(w); s.progress = 99.9; w.inbox = [];
+      const w = world({ hasJob: false, startDate: '2027-01-03' }); const s = enrolled(w); s.progress = 100; s.aim!.extra = 3; s.aim!.by = addDays(w.date, 5); w.inbox = [];
       for (let i = 0; i < 12 && !w.inbox.some((c) => c.def === 'goal'); i++) { w.inbox = []; tick(w); }
       const c = w.inbox.find((x) => x.def === 'goal')!; const r = decide(w, c.id, id);
       expect(r.world.log.some((l) => l.title.endsWith('reached their goal'))).toBe(true); expect(r.result.title).toBeTruthy();

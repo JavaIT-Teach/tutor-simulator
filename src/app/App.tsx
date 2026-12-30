@@ -113,8 +113,8 @@ export function App() {
       <div className={`view ${way}`} key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} running={running} />}
         {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
-        {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} />}
-        {tab === 'city' && <CityTab w={w} apply={apply} />}
+        {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
+        {tab === 'city' && <CityTab w={w} apply={apply} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'business' && <Business w={w} apply={apply} />}
         {tab === 'you' && <You w={w} apply={apply} />}
         {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={async (x) => { await keepNow(w).catch(() => {}); open(x); }} restart={async () => { await keepNow(w).catch(() => {}); now.current = undefined; setW(undefined); }} />}

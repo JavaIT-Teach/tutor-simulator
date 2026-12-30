@@ -81,6 +81,15 @@ export interface Law {
 export interface Kit { id: number; kind: string; grade: string; on: ISODate; wear: number }
 export interface Debt { id: number; kind: 'bank' | 'tax' | 'room' | 'staff'; name: string; left: number; monthly: number; rate: number; missed: number }
 
+/** What they are working towards, on a scale close to the IELTS band. */
+export interface Aim {
+  goal: string; from: ISODate; by: ISODate; start: number; want: number; extra?: number;
+  /** Quality of the lessons they came to: total and count. */
+  sum: number; n: number; came: number; missed: number; tries: number; told?: ISODate; hist: [ISODate, number][];
+}
+/** A test somebody took, for good or bad. */
+export interface Outcome { id: number; sid: number; name: string; goal: string; start: number; want: number; got: number; met: boolean; date: ISODate; months: number; teacher?: number; gone?: boolean; share?: 'yes' | 'no'; posted?: ISODate }
+
 export interface Student {
   id: number; name: string; adult: boolean; goal: string; level: 1 | 2 | 3;
   part: Part; status: 'lead' | 'waiting' | 'active' | 'paused' | 'left';
@@ -89,7 +98,12 @@ export interface Student {
   trust: number; satisfaction: number;
   price: number; groupId?: number; joinedOn?: ISODate; nextFeeOn?: ISODate; feeCount: number; waitingSince?: ISODate;
   mind: Mind; parent?: { name: string; relation: 'mother' | 'father' };
-  progress: number; prepaid?: number; talkedOn?: ISODate;
+  progress: number; aim?: Aim;
+  /** How fast they learn. 1 is usual. Hidden. */
+  flair?: number;
+  /** The day of their trial lesson. */
+  tried?: ISODate;
+  prepaid?: number; talkedOn?: ISODate;
   district: string;
   /** Where they heard of you: a marketing channel, or friends, people, follow, school, tutor, other. */
   via: string; campaign?: number;
@@ -110,7 +124,9 @@ export interface Group {
 }
 
 /** One paid push in one district. */
-export interface Campaign { id: number; channel: string; district: string; budget: number; from: ISODate; until: ISODate; expected: number }
+export interface Campaign { id: number; channel: string; district: string; budget: number; from: ISODate; until: ISODate; expected: number;
+  /** What the advert says: nothing special, a low price, or the number of a result. */
+  say?: 'price' | number }
 export interface Rival { id: string; name: string; district: string; price: number; strength: number; heat: number; lastMove?: string }
 
 export interface Staff {
@@ -185,6 +201,7 @@ export interface World {
   /** People who want to work for you, until you decide. */
   candidates: Staff[];
   sops: Partial<Record<TaskId, Sop>>;
+  results?: Outcome[];
   /** The player's own steps that were already handed in for review. */
   asked?: string[];
   /** The latest pieces of work done by your team, with every step. */

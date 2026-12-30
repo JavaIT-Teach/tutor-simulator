@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { World } from '../src/engine/types';
 import { DISTRICTS, addToFactor, cash, dist, monthlyPicture, num, ownRent, roomCostPerLesson, roomCostPerMonth, steps } from '../src/engine/core';
-import { campaignBlock, campaignFit, channel, channelResults, drawDistrict, expectedLeads, moveCost, placeBlock, pull, rivalsMove, spread, standing } from '../src/engine/market';
+import { campaignBlock, campaignFit, adResults, channel, freeResults, drawDistrict, expectedLeads, moveCost, placeBlock, pull, rivalsMove, spread, standing } from '../src/engine/market';
 import { decide, launch, movePlace, setAssumption, setThanks, viewCard } from '../src/engine/cards';
 import { addCard, joinGroup, newLead, nextDay, studentLeaves, tick } from '../src/engine/sim';
 import { addDays } from '../src/engine/dates';
@@ -46,7 +46,7 @@ describe('campaigns', () => {
   });
   it('bring about as many people as expected', () => {
     let got = 0, want = 0;
-    for (let i = 0; i < 120; i++) { let w = free(i); w.overrides['season.m1'] = 1; w.overrides['demand.base'] = 0; w.plan.outreach = 0; w = launch(w, 'telegram', 'yunusabad', 1_200_000); want += w.campaigns[0]!.expected; days(w, 22); got += channelResults(w).find((r) => r.id === 'telegram')!.asked; }
+    for (let i = 0; i < 120; i++) { let w = free(i); w.overrides['season.m1'] = 1; w.overrides['demand.base'] = 0; w.plan.outreach = 0; w = launch(w, 'telegram', 'yunusabad', 1_200_000); want += w.campaigns[0]!.expected; days(w, 22); got += adResults(w).total.asked; }
     expect(got / want).toBeGreaterThan(0.8); expect(got / want).toBeLessThan(1.2);
   });
   it('fit some districts better than others, and wear out when repeated', () => {
@@ -59,9 +59,11 @@ describe('campaigns', () => {
     expect(campaignBlock(free(1, 50_000), channel('mahalla'), 'mirzo', 100_000)).toBe('Not enough cash');
   });
   it('keep separate results, and count only money that arrived', () => {
-    const w = free(); const s = newLead(w, 'Telegram ads', 0, { via: 'telegram', district: 'mirzo' }); s.reliability = 1; w.groups.push({ id: 900, pattern: 'A', part: 'evening', place: 'online', openedOn: w.date, roomOwed: 0, lessons: 0 }); joinGroup(w, s, 900);
-    expect(channelResults(w)).toEqual([{ id: 'telegram', name: 'Telegram ads', spent: 0, asked: 1, joined: 1, earned: 700_000 }]);
-    w.ledger.at(-1)!.paidOn = undefined; expect(channelResults(w)[0]!.earned).toBe(0);
+    const w = free(); w.campaigns.push({ id: 77, channel: 'telegram', district: 'mirzo', budget: 500_000, from: w.date, until: w.date, expected: 4 }); const s = newLead(w, 'Telegram ads', 0, { via: 'telegram', district: 'mirzo', campaign: 77 }); s.reliability = 1; w.groups.push({ id: 900, pattern: 'A', part: 'evening', place: 'online', openedOn: w.date, roomOwed: 0, lessons: 0 }); joinGroup(w, s, 900);
+    newLead(w, 'People asking around');
+    const { total, by } = adResults(w); expect(total).toMatchObject({ spent: 500_000, asked: 1, joined: 1, now: 1, earned: 700_000, paidBack: w.date }); expect(by.map((x) => x.ch.id)).toEqual(['telegram']);
+    expect(freeResults(w).map((x) => [x.id, x.row.asked])).toEqual([['people', 1]]);
+    w.ledger.at(-1)!.paidOn = undefined; expect(adResults(w).total.earned).toBe(0); expect(adResults(w).total.paidBack).toBeUndefined(); expect(adResults(w, '2099-01-01').total.spent).toBe(0);
   });
   it('a thank-you is paid only when a friend joins', () => {
     const w = setThanks(free(), 70_000), c = cash(w); const s = newLead(w, 'Happy students talking'); s.reliability = 1; expect(cash(w)).toBe(c);

@@ -22,7 +22,7 @@ export interface WorldData {
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
-const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks', 'staff', 'teachers', 'assistants', 'receipts', 'debts', 'copied', 'registered'];
+const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks', 'staff', 'teachers', 'assistants', 'receipts', 'debts', 'copied', 'registered', 'reached', 'missed'];
 const DEPTS = ['job', 'students', 'money', 'life', 'market', 'legal', 'teaching', 'space'];
 const builtIn = new Set(EVENTS.map((e) => e.id));
 

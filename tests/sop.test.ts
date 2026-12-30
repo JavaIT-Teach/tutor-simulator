@@ -247,3 +247,19 @@ describe('opening groups', () => {
     expect(suggested(w, { spot: { pattern: 'A', part: 'evening', slot: 0 }, place: 'room' }).sort()).toEqual(a.slice(0, 2).sort());
   });
 });
+
+describe('hiring', () => {
+  const post = (role: 'assistant' | 'teacher', w = free(3)) => { w = lookFor(w, role, offers(w, role)[1]!); expect(w.staff).toHaveLength(0); for (let i = 0; i < 20 && !w.inbox.some((c) => c.def === 'applicants'); i++) { w.inbox = []; w = nextDay(w); } return w; };
+  const pick = (w: World, def: string, id: string) => { const c = w.inbox.find((x) => x.def === def)!; return decide(w, c.id, id).world; };
+  it('ends with an assistant who has work from the first day', () => {
+    for (const how of ['all', 'office', 'later']) {
+      let w = post('assistant'); w = pick(w, 'applicants', `hire:${w.candidates[0]!.id}`); expect(w.staff).toHaveLength(1);
+      expect(w.inbox.map((c) => c.def).filter((d) => d === 'papers' || d === 'firstDay')).toEqual(['papers', 'firstDay']); w = pick(pick(w, 'papers', 'full'), 'firstDay', how);
+      expect(TASKS.filter((t) => w.sops[t.id]?.on).length).toBe({ all: 5, office: 3, later: 0 }[how]); expect(w.sops.lesson?.on).toBeFalsy();
+    }
+  });
+  it('ends with a teacher who has a group and lesson steps', () => {
+    const w0 = free(3); seat(w0, 900); let w = post('teacher', w0); w = pick(w, 'applicants', `hire:${w.candidates[0]!.id}`); const c = viewCard(w, w.inbox.find((x) => x.def === 'firstDay')!); expect(c.choices[0]!.id).toBe('g:900');
+    w = pick(w, 'firstDay', 'g:900'); expect(w.groups[0]!.teacher).toBe(w.staff[0]!.id); expect(w.sops.lesson!.on).toBe(true);
+  });
+});

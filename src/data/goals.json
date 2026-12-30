@@ -1,0 +1,12 @@
+{
+ "note": "What students come for, how long they have and how it is checked. The exam names are real. Lengths, targets and pass marks are guesses. One scale is used for everyone: roughly the IELTS band, where B1 starts near 4, B2 near 5.5 and C1 near 7.",
+ "starts": { "1": [3.2, 3.9], "2": [4.1, 5.3], "3": [5.5, 6.3] },
+ "goals": [
+  { "goal": "an IELTS exam", "short": "IELTS", "who": "all", "days": [130, 390], "step": 0.5, "book": true, "ask": "IELTS exam" },
+  { "goal": "university entrance", "short": "Entrance test", "who": "all", "day": "07-10", "atLeast": 100, "ask": "entrance test" },
+  { "goal": "school grades", "short": "School exam", "who": "pupil", "day": "05-25", "or": "12-22", "atLeast": 80, "ask": "school exam" },
+  { "goal": "a job interview", "short": "Job interview", "who": "adult", "days": [80, 170], "ask": "job interview" },
+  { "goal": "moving abroad", "short": "Visa interview", "who": "all", "days": [150, 330], "book": true, "ask": "language interview" },
+  { "goal": "everyday speaking", "short": "Speaking test", "who": "all", "days": [160, 300], "book": true, "ask": "speaking test" }
+ ]
+}

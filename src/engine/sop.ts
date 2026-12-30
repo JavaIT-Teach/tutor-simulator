@@ -421,7 +421,8 @@ export const saveSop = (w0: World, t: TaskId, list: Step[]) => edit(w0, (w) => {
   log(w, 'team', `New steps for “${task(t).name.toLowerCase()}”`, { detail: `Version ${n}.` });
 });
 /** Switching a task on for the first time uses the ready steps. */
-export const switchSop = (w0: World, t: TaskId, on: boolean) => edit(w0, (w) => { if (on && !w.sops[t]) w.sops[t] = { on: false, use: 1, versions: [{ n: 1, from: w.date, steps: basic(w, t), runs: 0, ok: 0, failed: 0, passed: 0, fails: {} }] }; const s = w.sops[t]; if (s) s.on = on && !!current(s)?.steps.length; });
+export const switchSop = (w0: World, t: TaskId, on: boolean) => edit(w0, (w) => turn(w, t, on));
+export const turn = (w: World, t: TaskId, on: boolean) => { if (on && !w.sops[t]) w.sops[t] = { on: false, use: 1, versions: [{ n: 1, from: w.date, steps: basic(w, t), runs: 0, ok: 0, failed: 0, passed: 0, fails: {} }] }; const s = w.sops[t]; if (s) s.on = on && !!current(s)?.steps.length; };
 export const pickVersion = (w0: World, t: TaskId, n: number) => edit(w0, (w) => { const s = w.sops[t]; if (s?.versions.some((v) => v.n === n)) { s.use = n; log(w, 'team', `Back to version ${n} of “${task(t).name.toLowerCase()}”`); } });
 export const handIn = (w0: World, keys: string[]) => edit(w0, (w) => { w.asked = [...new Set([...(w.asked ?? []), ...keys])]; });
 export type { Role, TaskId };

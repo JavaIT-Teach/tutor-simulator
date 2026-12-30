@@ -6,6 +6,7 @@ A phone-first simulator of leaving a job to run a private English tutoring pract
 - `src/data`: numbers, events and holidays, each group with a label: verified, estimate or guess.
 - `src/app`: the interface.
 - `public/world/world.json`: exchange rate and real-world news, refreshed weekly. See `docs/WEEKLY_UPDATE.md`.
+- `src/data/goals.json`: what students come for, how long they have and how it is tested.
 - Steps you write for your team in your own words start to work after the weekly review. You hand them in through a public GitHub issue, so leave out real names.
 - `tests`: money, time, contract rules, saves, world updates and long automatic careers.
 

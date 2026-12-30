@@ -1,17 +1,17 @@
 import channelsJson from '../data/channels.json';
 import rivalsJson from '../data/rivals.json';
-import type { Campaign, Cause, Rival, Student, World } from './types';
+import type { Campaign, Cause, ISODate, LedgerEntry, Rival, Student, World } from './types';
 import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, post, rand, spaceNow, steps, type SpaceId } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 import { contactOf } from './people';
 
-export interface Channel { id: string; name: string; short: string; lean: number; tiers: number[]; days: number; hours: number; trust: number }
+export interface Channel { id: string; name: string; short: string; lean: number; tiers: number[]; days: number; hours: number; trust: number; /** What it costs to be seen by 1,000 people. */ thousand: number }
 export const CHANNELS = channelsJson.channels as Channel[];
 export const channel = (id: string) => CHANNELS.find((c) => c.id === id)!;
 export const ORGANIC: Record<string, string> = { friends: 'Friends of students', people: 'People asking around', follow: 'Your own channel', outreach: 'Your outreach hours', school: 'A school', tutor: 'Another tutor', other: 'Other ways' };
 /** How careers from older versions, and events, name their sources. */
 export function viaOf(source: string): string {
-  if (source === 'Happy students talking' || /family|friend/i.test(source)) return 'friends';
+  if (source === 'Happy students talking' || source === 'Results people talk about' || /family|friend/i.test(source)) return 'friends';
   return { 'People asking around': 'people', 'Your outreach hours': 'outreach', 'Your channel': 'follow', 'The school that recommends you': 'school', 'The tutor who sends you students': 'tutor' }[source] ?? 'other';
 }
 export const newRivals = (market: number): Rival[] => rivalsJson.rivals.map((r) => ({ ...r, price: Math.round(r.price * market / 10_000) * 10_000, heat: 0 }));
@@ -51,8 +51,15 @@ export function campaignFit(w: World, ch: Channel, d: string): number {
   const again = w.campaigns.filter((c) => c.channel === ch.id && c.district === d && daysBetween(c.until, w.date) < 60).length;
   return clamp(1 + (dist(w, d, 'west') - 50) / 50 * ch.lean, 0.35, 1.6) * pull(w, d) * (num(w, 'mk.tired') / 100) ** again;
 }
-export const expectedLeads = (w: World, ch: Channel, d: string, budget: number) =>
-  ch.tiers[0]! / num(w, `mk.${ch.id}`) * (budget / ch.tiers[0]!) ** 0.8 * campaignFit(w, ch, d);
+/** A real result pulls more people than a plain advert. It fades with age and with use. */
+export function sayLift(w: World, say?: Campaign['say']): number {
+  if (say === 'price') return 1.35;
+  const o = say === undefined ? undefined : w.results?.find((x) => x.id === say); if (!o) return 1;
+  const age = daysBetween(o.date, w.date), used = w.campaigns.filter((c) => c.say === say).length;
+  return 1 + (0.2 + clamp((o.got - o.start) * 0.25, 0, 0.5)) * (age < 200 ? 1 : age < 400 ? 0.7 : 0.4) * 0.75 ** used;
+}
+export const expectedLeads = (w: World, ch: Channel, d: string, budget: number, say?: Campaign['say']) =>
+  ch.tiers[0]! / num(w, `mk.${ch.id}`) * (budget / ch.tiers[0]!) ** 0.8 * campaignFit(w, ch, d) * sayLift(w, say);
 export const running = (w: World) => w.campaigns.filter((c) => c.until >= w.date);
 export function campaignBlock(w: World, ch: Channel, d: string, budget: number): string | undefined {
   if (!canAdvertise(w)) return 'Your contract does not allow advertising';
@@ -61,27 +68,51 @@ export function campaignBlock(w: World, ch: Channel, d: string, budget: number):
   if (running(w).length >= 3) return 'Three at once is the most one person can run';
   return undefined;
 }
-export function startCampaign(w: World, chId: string, d: string, budget: number) {
+export function startCampaign(w: World, chId: string, d: string, budget: number, say?: Campaign['say']) {
   const ch = channel(chId);
   if (campaignBlock(w, ch, d, budget)) return;
-  const c: Campaign = { id: newId(w), channel: chId, district: d, budget, from: w.date, until: addDays(w.date, ch.days), expected: expectedLeads(w, ch, d, budget) };
+  const c: Campaign = { id: newId(w), channel: chId, district: d, budget, from: w.date, until: addDays(w.date, ch.days), expected: expectedLeads(w, ch, d, budget, say), ...(say !== undefined && { say }) };
   w.campaigns.push(c);
   post(w, 'marketing', -budget, `${ch.name}, ${districtName(d)}`);
   w.commitments.push({ id: newId(w), label: `${ch.name}, ${districtName(d)}`, hours: ch.hours, until: c.until, weeklyPay: 0 });
   lift(w, d, 1);
   log(w, 'market', `You started ${ch.name.toLowerCase().replace('telegram', 'Telegram').replace('instagram', 'Instagram')} in ${districtName(d)}`, { detail: `${money(budget)} for ${ch.days} days.` });
 }
-export interface ChannelRow { id: string; name: string; spent: number; asked: number; joined: number; earned: number }
-/** What each channel cost and brought, over the whole career. */
-export function channelResults(w: World): ChannelRow[] {
-  const paid = new Map<number, number>();
-  for (const e of w.ledger) if (e.studentId !== undefined && e.category === 'fees' && e.paidOn && !e.void) paid.set(e.studentId, (paid.get(e.studentId) ?? 0) + e.amount);
-  const row = (id: string, name: string): ChannelRow => {
-    const mine = w.students.filter((s) => s.via === id);
-    const spent = w.campaigns.filter((c) => c.channel === id).reduce((s, c) => s + c.budget, 0) + (id === 'friends' ? -w.ledger.filter((e) => e.category === 'marketing' && e.note.startsWith('Thank-you')).reduce((s, e) => s + e.amount, 0) : 0);
-    return { id, name, spent, asked: mine.length, joined: mine.filter((s) => s.joinedOn).length, earned: mine.reduce((s, x) => s + (paid.get(x.id) ?? 0), 0) };
-  };
-  return [...CHANNELS.map((c) => row(c.id, c.name)), ...Object.entries(ORGANIC).map(([id, n]) => row(id, n))].filter((r) => r.asked || r.spent).sort((a, b) => b.earned - a.earned || b.asked - a.asked);
+/** One line of the marketing report. Money counts only what those people have really paid you. */
+export interface AdRow { spent: number; seen: number; asked: number; tried: number; joined: number; now: number; earned: number; hours: number; paidBack?: ISODate }
+const feesOf = (w: World) => { const m = new Map<number, LedgerEntry[]>(); for (const e of w.ledger) if (e.studentId !== undefined && e.category === 'fees' && e.paidOn && !e.void) m.set(e.studentId, [...(m.get(e.studentId) ?? []), e]); return m; };
+function tally(w: World, people: Student[], ads: Campaign[], fees = feesOf(w), more = 0): AdRow {
+  const spent = ads.reduce((s, c) => s + c.budget, 0) + more, came = people.flatMap((s) => fees.get(s.id) ?? []).sort((a, b) => (a.paidOn! < b.paidOn! ? -1 : 1));
+  let sum = 0, paidBack: ISODate | undefined; for (const e of came) { sum += e.amount; if (!paidBack && spent > 0 && sum >= spent) paidBack = e.paidOn!; }
+  return { spent, earned: sum, asked: people.length, tried: people.filter((s) => s.tried || s.joinedOn).length, joined: people.filter((s) => s.joinedOn).length, now: people.filter((s) => s.joinedOn && s.status !== 'left').length, ...(paidBack && { paidBack }),
+    seen: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + c.budget / ch.thousand * 1000 * clamp(daysBetween(c.from, w.date) / ch.days, 0, 1) * (0.85 + c.id % 7 * 0.05); }, 0)),
+    hours: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + ch.hours * clamp(daysBetween(c.from, w.date), 0, ch.days) / 7; }, 0)) };
+}
+export const adResult = (w: World, c: Campaign) => tally(w, w.students.filter((s) => s.campaign === c.id), [c]);
+/** All paid adverts that started on or after a date, together and by channel. */
+export function adResults(w: World, since = '') {
+  const fees = feesOf(w), ads = w.campaigns.filter((c) => c.from >= since), ids = new Set(ads.map((c) => c.id)), people = w.students.filter((s) => s.campaign && ids.has(s.campaign));
+  return { total: tally(w, people, ads, fees), by: CHANNELS.map((ch) => ({ ch, row: tally(w, people.filter((s) => s.via === ch.id), ads.filter((c) => c.channel === ch.id), fees) })).filter((x) => x.row.spent).sort((a, b) => b.row.earned / b.row.spent - a.row.earned / a.row.spent) };
+}
+/** People who came without an advert. A thank-you to a friend is the only thing they cost. */
+export function freeResults(w: World) {
+  const fees = feesOf(w), thanks = -w.ledger.filter((e) => e.category === 'marketing' && e.note.startsWith('Thank-you')).reduce((s, e) => s + e.amount, 0);
+  return Object.entries(ORGANIC).map(([id, name]) => ({ id, name, row: tally(w, w.students.filter((s) => s.via === id && !s.campaign), [], fees, id === 'friends' ? thanks : 0) })).filter((x) => x.row.asked).sort((a, b) => b.row.earned - a.row.earned || b.row.asked - a.row.asked);
+}
+/** What a student has paid on average, and for how long people stay. */
+export function studentWorth(w: World) {
+  const fees = feesOf(w), all = w.students.filter((s) => s.joinedOn && daysBetween(s.joinedOn, w.date) >= 30);
+  return all.length < 3 ? undefined : { paid: Math.round(all.reduce((t, s) => t + (fees.get(s.id) ?? []).reduce((x, e) => x + e.amount, 0), 0) / all.length), count: all.length };
+}
+/** Plain words for a return. Small numbers get no verdict. */
+export function judge(r: AdRow, ended?: number): { word: string; tone: 'good' | 'mid' | 'bad' } {
+  const k = r.earned / Math.max(1, r.spent);
+  if (k >= 3) return { word: 'Strong', tone: 'good' };
+  if (k >= 1) return { word: 'Paid for itself', tone: 'good' };
+  if (ended === undefined || ended < 45) return { word: 'Too early to say', tone: 'mid' };
+  if (!r.asked) return { word: 'Nobody asked', tone: 'bad' };
+  if (!r.joined) return { word: 'Nobody joined', tone: 'bad' };
+  return { word: 'Has not paid off', tone: 'bad' };
 }
 
 // ---------------- where you teach ----------------

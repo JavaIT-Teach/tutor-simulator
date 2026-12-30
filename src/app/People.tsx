@@ -11,6 +11,8 @@ import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
 import { NewGroup } from './NewGroup';
 import { Trace } from './Trace';
+import { Climb, Results, away } from './Results';
+import { levelOf, testName } from '../engine/results';
 import { Causes, Money, Section, Sheet, Tags } from './ui';
 
 const mood = (s: Student) => (s.satisfaction >= 78 ? 'Very happy' : s.satisfaction >= 65 ? 'Happy' : s.satisfaction >= 55 ? 'Unsure' : 'Unhappy');
@@ -27,18 +29,20 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
   /** Someone whose level or time does not match the group they are in. */
   const misfit = (q: Student) => { const x = w.groups.find((k) => k.id === q.groupId)!, others = membersOf(w, x.id).filter((m) => m.id !== q.id); return x.part !== q.part || (others.length > 0 && others.every((m) => m.level !== q.level)); };
   const name = (x: (typeof groups)[number]) => groupName(w, x);
-  const [fresh, setFresh] = useState(false);
+  const [fresh, setFresh] = useState(false), [page, setPage] = useState<'groups' | 'results'>('groups');
   return (
     <main>
       <div className="row head"><h1>People</h1><button disabled={!ready} onClick={() => setFresh(true)}><Icon name="plus" size={19} />New group</button></div>
+      <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'groups'} onClick={() => setPage('groups')}><Icon name="people" size={18} />Groups</button><button aria-pressed={page === 'results'} onClick={() => setPage('results')}><Icon name="goal" size={18} />Results</button></div>
       {fresh && <NewGroup w={w} onClose={() => setFresh(false)} report={report} />}
+      {page === 'results' ? <Results w={w} report={report} /> : <>
       {!groups.length && !list.length && <p className="muted">No students yet. More outreach hours bring more enquiries. Set them in You, or advertise in City.</p>}
       {groups.map((x) => {
         const m = membersOf(w, x.id), income = m.filter((q) => q.status === 'active').reduce((t, q) => t + q.price, 0), left = income - (x.place === 'room' ? roomCostPerMonth(w) : 0);
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
             <p className="muted small">{cap(x.part)}, {x.place === 'room' ? 'in a room' : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'Nobody'} teaches` : ''} · after room cost <b className={left < 0 ? 'bad' : 'good'}><Money n={left} /></b> a month</p>
-            <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelName(q.level)}</small></button>)}</div>
+            <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelOf(q)}{q.aim && `, ${away(w, q.aim.by).replace(' months', ' mo').replace(' weeks', ' wk')}`}</small></button>)}</div>
           </Section>
         );
       })}
@@ -51,12 +55,14 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
         <ul className="list">{w.contacts.map((x) => <li key={x.id}><button className="rowbtn" onClick={() => setCid(x.id)}><span className="with"><Figure id={x.id} size={46} /><span>{x.name}<small>{CONTACTS[x.kind].role}</small></span></span><span className={x.dealUntil && x.dealUntil >= w.date ? 'good' : 'muted'}>{x.dealUntil && x.dealUntil >= w.date ? 'Deal' : closeness(x.stance)}</span></button></li>)}</ul>
       </Section>}
       {activeStudents(w).length > 0 && <p className="key small muted"><i className="good" />happy <i className="mid" />unsure <i className="bad" />unhappy. The ring fills as they near their goal.</p>}
+      </>}
 
       {s && <Sheet title={s.name} onClose={close}>
         <header className="card-top"><h2>{s.name}</h2><Figure id={s.id} ring={s.progress} tone={moodTone(s)} size={84} /></header>
-        <p>{mood(s)}. {districtName(s.district)}. {s.adult ? 'Adult' : 'School pupil'}, {levelName(s.level)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
+        <p>{mood(s)}. {districtName(s.district)}. {s.adult ? 'Adult' : 'School pupil'}, {levelOf(s)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
+        <Climb w={w} s={s} />
         <p className="muted">{s.mind.known ? `${LEARNED[s.mind.priority].note}.` : `You do not know yet what matters most to ${payerOf(s)}.`}</p>
-        <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>Goal</dt><dd className="num">{Math.round(s.progress)}%</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
+        <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>{s.aim ? testName(s.aim.goal) : 'Goal'}</dt><dd className="num">{s.aim ? away(w, s.aim.by) : `${Math.round(s.progress)}%`}</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
         {s.status === 'active' && !ask && <div className="actions">
           <button disabled={!canCheckIn(w, s)} onClick={() => { close(); report(checkIn(w, s.id)); }}>Catch up{!canCheckIn(w, s) && ', later'}</button>
           <button disabled={busy || !canCheckIn(w, s)} onClick={() => setAsk('raise')}>Ask for more</button>
