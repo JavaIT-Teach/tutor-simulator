@@ -53,6 +53,7 @@ describe('world updates', () => {
     expect(bad((d) => { d.rate.source = ''; })).toThrow('source');
     expect(bad((d) => { d.rate.uzsPerUsd = 0; })).toThrow('rate');
     expect(bad((d) => { d.assumptions[0].id = 'nope'; })).toThrow('no assumption');
+    expect(bad((d) => { d.assumptions[0].id = 'rule.room'; d.assumptions[0].value = 6; })).toThrow('own rule');
     expect(bad((d) => { d.assumptions[0].value = 1; })).toThrow('number from');
     expect(bad((d) => { d.events[0].id = 'wedding'; })).toThrow('w_');
     expect(bad((d) => { d.events[0].choices.pop(); })).toThrow('2 to 4');

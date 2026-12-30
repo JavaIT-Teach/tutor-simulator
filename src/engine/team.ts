@@ -5,7 +5,7 @@ import { addDays, daysBetween } from './dates';
 import { handled, seat } from './auto';
 import { roll } from './effects';
 import { remember } from './people';
-import { placesFor, recommended } from './places';
+import { placesFor } from './places';
 import { chargeFee, later, studentLeaves } from './sim';
 
 /** Who can do this today? The hours of an assistant are limited. */
@@ -39,7 +39,7 @@ function lost(w: World, t: Job, s: Student, note: string, causes: Cause[]) {
   log(w, 'students', `${s.name} did not join`, { detail: `${note}.`, causes });
 }
 function enquiry(w: World, x: Staff, s: Student, causes: Cause[]) {
-  const p = recommended(placesFor(w, s)), book = canTeach(w) && !!p?.gid && p.sure;
+  const book = canTeach(w) && placesFor(w, s).some((p) => p.gid && p.part === s.part && p.fit >= 10 && (p.place === 'room' || s.onlineOk));
   const r = roll(w, book ? 0.76 : 0.68, [...how(x, 'enquiry', 0.5), trust(s)]), why = [...causes, ...r.causes];
   if (!r.ok) { lost(w, 'enquiry', s, book ? `did not want the trial ${first(x)} offered` : `did not want to wait for a place`, why); return; }
   s.trust = clamp(s.trust + 1 + good(x, 'enquiry') * 8); handled(w, 'enquiry');
@@ -56,7 +56,7 @@ function trial(w: World, x: Staff, s: Student, causes: Cause[]) {
 /** A reminder first. If the money has still not come after a week, it is your decision. */
 function late(w: World, x: Staff, s: Student, causes: Cause[], ctx: Card['ctx']) {
   const r = roll(w, 0.78, how(x, 'late', 0.4)), pay = w.scheduled.find((q) => q.def === 'sys:pay' && q.ctx.eid === ctx.eid), on = addDays(w.date, randInt(w, 1, 6));
-  handled(w, 'late', !r.ok, `${s.name}: the reminder did not work`);
+  handled(w, 'late', !r.ok, r.ok ? undefined : `${s.name}: the reminder did not work`);
   if (r.ok) { if (!pay) later(w, daysBetween(w.date, on), 'sys:pay', { eid: ctx.eid! }); else if (pay.on > on) pay.on = on; }
   else later(w, 7, 'late', { ...ctx, me: 1 }, [...causes, { label: `${first(x)} reminded them once` }]);
 }
@@ -73,13 +73,13 @@ const touch = (w: World, x: Staff, s: Student, label: string, by: number) => { c
 /** Two missed lessons in a row. */
 export function missed(w: World, s: Student) {
   const x = worker(w, 'absent'); if (!x) return;
-  x.minutes += MINUTES.absent; const d = touch(w, x, s, 'Your assistant asked after them', 2.6); handled(w, 'absent', d < 0, `${s.name}: felt scolded for missing lessons`);
+  x.minutes += MINUTES.absent; const d = touch(w, x, s, 'Your assistant asked after them', 2.6); handled(w, 'absent', d < 0, d >= 0 ? undefined : `${s.name}: felt scolded for missing lessons`);
 }
 /** On the 26th, a few words about every student, as long as the hours last. */
 export function monthlyReports(w: World) {
   let n = 0, sour = 0;
   for (const s of w.students) if (s.status === 'active' && s.joinedOn && daysBetween(s.joinedOn, w.date) >= 20) { const x = worker(w, 'progress'); if (!x) break; x.minutes += MINUTES.progress; n++; if (touch(w, x, s, 'Progress reports', 0.7) < 0) sour++; }
-  if (n) handled(w, 'progress', sour * 2 > n, 'Progress reports: families found them cold');
+  if (n) handled(w, 'progress', sour * 2 > n, sour * 2 <= n ? undefined : 'Progress reports: families found them cold');
 }
 
 /** What a hired teacher brings to every lesson. */

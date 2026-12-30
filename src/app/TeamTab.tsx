@@ -8,12 +8,13 @@ import { daysBetween, showDate } from '../engine/dates';
 import { Figure } from './art';
 import { TeamMonth, Verdict } from './Advice';
 import { hireAdvice } from '../engine/advice';
-import { setLeave } from '../engine/cards';
-import { Fold, Money, Section, Sheet } from './ui';
+import { mayPlace } from '../engine/auto';
+import { setAssumption, setLeave } from '../engine/cards';
+import { Fold, Money, Section, Sheet, Stepper } from './ui';
 
-const DOES: Record<Role, string> = { assistant: 'Answers new people, chases late payments and keeps families informed.', teacher: 'Teaches your groups and gives trial lessons.' };
+const DOES: Record<Role, string> = { assistant: 'Answers new people, arranges your groups and chases late payments.', teacher: 'Teaches your groups and gives trial lessons.' };
 /** Decisions you can keep for yourself. */
-const MAY = [['assistant', 'enquiry', 'Answer new people'], ['assistant', 'place', 'Give new students a group'], ['assistant', 'leaving', 'Talk to people who want to stop'], ['teacher', 'trial', 'Give trial lessons'], ['teacher', 'tests', 'Prepare their own students for tests']] as const;
+const MAY = [['assistant', 'enquiry', 'Answer new people'], ['assistant', 'place', 'Arrange the groups'], ['assistant', 'leaving', 'Talk to people who want to stop'], ['teacher', 'trial', 'Give trial lessons'], ['teacher', 'tests', 'Prepare their own students for tests']] as const;
 
 export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
   const [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [half, setHalf] = useState(true), [sure, setSure] = useState(false);
@@ -43,12 +44,16 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
       <h1>Team</h1>
       <Section title={w.staff.length ? 'Who works for you' : 'Nobody works for you yet'}>
         {w.staff.length > 0 && <ul className="list">{w.staff.map((s) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.minutes / 60 / (s.hours ?? num(w, 'staff.assistantHours')); return (
-          <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : `, ${s.hours ?? num(w, 'staff.assistantHours')} hours a week`}</small>{s.role === 'teacher' && !groups && <small className="bad">Has no group. Give them one in People</small>}</span></span><Money n={s.wage} /></button></li>); })}</ul>}
+          <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : `, ${s.hours ?? num(w, 'staff.assistantHours')} hours a week`}</small>{s.role === 'teacher' && !groups && <small className="bad">{mayPlace(w) ? `Waits for a group of ${num(w, 'rule.teacher')}` : 'Has no group. Give them one in People'}</small>}</span></span><Money n={s.wage} /></button></li>); })}</ul>}
         <Hiring />
       </Section>
       <TeamMonth w={w} />
       {w.staff.length > 0 && <Fold title="They may decide">
         {MAY.filter(([r]) => w.staff.some((s) => s.role === r)).map(([, k, label]) => <label key={k} className="row check"><span>{label}</span><input type="checkbox" checked={w.leave?.[k] !== false} onChange={(e) => apply(setLeave(w, { [k]: e.target.checked }))} /></label>)}
+        {mayPlace(w) && <><h3>Rules for groups</h3>
+          <Stepper label="Students for a room" unit="" value={num(w, 'rule.room')} min={1} max={num(w, 'group.max') + 1} onChange={(n) => apply(setAssumption(w, 'rule.room', n))} />
+          <Stepper label="Students for a hired teacher" unit="" value={num(w, 'rule.teacher')} min={1} max={num(w, 'group.max') + 1} onChange={(n) => apply(setAssumption(w, 'rule.teacher', n))} />
+          <p className="muted small">Smaller groups are online, and you teach until then. Nobody moves if it would lose money.</p></>}
       </Fold>}
       {seek}
       {p && <Sheet title={p.name} onClose={() => { setWho(undefined); setSure(false); }}>

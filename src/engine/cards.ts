@@ -10,7 +10,7 @@ import { memoryOf, payerOf, remember } from './people';
 import { adResult, campaignBlock, channel, liftDistrict, placeBlock, setPlace, startCampaign } from './market';
 import { RESULT_CARDS, aimText, askShare, gotText, makeAim, nextGoal, sit } from './results';
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
-import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended } from './places';
+import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended, setGroupPlace } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
 import { queuePlans } from './auto';
@@ -430,7 +430,7 @@ const H: Record<string, Handler> = {
   queue: {
     view(w) {
       const n = w.students.filter((s) => s.status === 'waiting').length, plans = queuePlans(w);
-      return { dept: 'space', title: `${n} ${n === 1 ? 'person waits' : 'people wait'} for a group`, body: 'No running group suits them. These new groups are possible.', choices: [
+      return { dept: 'space', title: `${n} ${n === 1 ? 'person waits' : 'people wait'} for a group`, body: 'A new group would pay, but your week is full. Do you take it?', choices: [
         ...plans.map((p) => ({ id: `q:${p.g.place}:${p.g.spot.part}`, label: `Open ${p.g.place === 'room' ? 'a room' : 'an online'} group for ${p.ids.length}, ${p.g.spot.part}s${p.g.teacher ? ` with ${w.staff.find((x) => x.id === p.g.teacher)!.name.split(' ')[0]}` : ''}`, hint: `${p.a.word} · ${p.a.lines.find((l) => l.startsWith('It would')) ?? p.a.lines[0]!}`, ...(p === plans[0] && p.a.tone === 'good' && { best: 'it pays for itself' }) })),
         { id: 'wait', label: 'Let them wait', hint: 'Some will give up. You get asked again later' }] };
     },
@@ -636,9 +636,7 @@ export { meetingBlock };
 export const moveGroup = (w0: World, gid: number, place: 'room' | 'online') => act(w0, (w) => {
   const g = w.groups.find((x) => x.id === gid);
   if (!g || g.closedOn || g.place === place) return;
-  g.place = place;
-  for (const s of membersOf(w, gid)) if (place === 'online') addToFactor(s, 'Lessons moved online', s.onlineOk ? 0 : -9);
-  log(w, 'space', place === 'online' ? 'You moved a group online' : 'You moved a group into a room');
+  setGroupPlace(w, g, place);
 });
 export const closeGroup = (w0: World, gid: number) => act(w0, (w) => {
   for (const s of membersOf(w, gid)) {

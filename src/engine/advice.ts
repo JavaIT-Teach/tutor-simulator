@@ -1,6 +1,6 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
-import { activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, prepNeeded, roomCostPerMonth, waiting, week } from './core';
+import { activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostPerMonth, waiting, week } from './core';
 import { adResults, studentWorth } from './market';
 import { hiring, usual } from './staff';
 import { showDate, addDays } from './dates';
@@ -77,11 +77,16 @@ export function advise(w: World): Note[] {
   const idle = w.staff.find((s) => s.role === 'assistant' && !w.staff.some((x) => x !== s && x.role === 'assistant') && activeStudents(w).length * num(w, 'time.adminPerStudent') < num(w, 'time.perStaff'));
   if (idle) out.push({ tone: 'bad', go: 'team', text: `${idle.name.split(' ')[0]} has too little to do` });
   if (net < 0 && (lasts(w, net) ?? 99) < 4) { const m = monthlyPicture(w), top = ([['rooms', m.room], ['your team', m.wages], ['living costs', m.living]] as [string, number][]).sort((a, b) => b[1] - a[1])[0]!; out.push({ tone: 'bad', go: 'business', text: `You lose ${money(-net)} a month, mostly on ${top[0]}` }); }
+  const helped = w.leave?.place !== false && w.staff.some((s) => s.role === 'assistant');
   if (canTeach(w) && isRegistered(w)) {
     const need = groupMoney(w, { place: 'room' }).need, part = (['morning', 'afternoon', 'evening'] as const).map((p) => ({ p, n: waiting(w).filter((s) => s.part === p).length })).sort((a, b) => b.n - a.n)[0]!;
-    if (part.n >= Math.min(need, groupMax(w, 'room')) && part.n > 1) out.push({ tone: 'good', go: 'people', text: `${part.n} people want ${part.p}s. Open a group` });
+    if (!helped && part.n >= Math.min(need, groupMax(w, 'room')) && part.n > 1) out.push({ tone: 'good', go: 'people', text: `${part.n} people want ${part.p}s. Open a group` });
+    const big = openGroups(w).find((g) => !g.teacher && membersOf(w, g.id).length >= num(w, 'rule.teacher')), hired = w.staff.some((s) => s.role === 'teacher' && openGroups(w).filter((g) => g.teacher === s.id).length < 5);
+    if (helped && !hired && !hiring(w) && (big ? hireAdvice(w, 'teacher', usual(w, 'teacher')).tone !== 'bad' : waiting(w).length > 2 && week(w).rest < num(w, 'time.restNeed'))) out.push({ tone: 'good', go: 'team', text: big ? `A group has ${membersOf(w, big.id).length} students. A teacher could take it` : `${waiting(w).length} people wait and your week is full. Hire a teacher` });
     const ads = adResults(w).total; if (ads.asked >= 8 && ads.joined / ads.asked < 0.25) out.push({ tone: 'mid', go: 'city', text: `Only ${ads.joined} of ${ads.asked} from adverts joined` });
     if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const half = num(w, 'staff.assistantHours') / 2, a = hireAdvice(w, 'assistant', usual(w, 'assistant', half), half); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An assistant would save you ${h1(assistantGain(w, half))} a week` }); }
+    const hall = openGroups(w).filter((g) => g.place === 'room').length * roomCostPerMonth(w), own = ownRent(w, w.business.base);
+    if (w.business.space === 'cowork' && hall > own * 1.4 && cash(w) > own * 3 + num(w, 'space.ownSetup')) out.push({ tone: 'good', go: 'city', text: `Room hire costs ${money(hall)} a month. Your own room costs about ${money(own)}` });
     const spare = week(w).rest - num(w, 'time.restNeed'); if (spare >= 8 && net < w.setup.monthlyExpenses) out.push({ tone: 'mid', go: 'you', text: `You have ${h1(Math.floor(spare))} free each week` });
   }
   return out;
@@ -94,5 +99,5 @@ export function teamMonthly(w: World) {
   for (const x of list) by.set(x.k, (by.get(x.k) ?? 0) + 1);
   const alone = { ...w, staff: [] as Staff[] };
   const lessons = openGroups(w).filter((g) => g.teacher && g.teacher !== -1).reduce((t, g) => t + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60 + num(w, 'time.prepPerGroup'), 0);
-  return { count: list.length, bad: list.filter((x) => x.bad).length, notes: list.flatMap((x) => (x.note ? [{ on: x.on, note: x.note }] : [])).slice(-4).reverse(), by: [...by].sort((a, b) => b[1] - a[1]), hours: Math.round((adminHours(alone) - adminHours(w) + lessons) * 10) / 10, cost: monthlyPicture(w).wages };
+  return { count: list.length, bad: list.filter((x) => x.bad).length, notes: list.filter((x) => x.note && x.bad).slice(-4).reverse(), changes: list.filter((x) => x.note && !x.bad).slice(-6).reverse(), by: [...by].sort((a, b) => b[1] - a[1]), hours: Math.round((adminHours(alone) - adminHours(w) + lessons) * 10) / 10, cost: monthlyPicture(w).wages };
 }

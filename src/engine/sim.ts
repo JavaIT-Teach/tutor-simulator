@@ -1,4 +1,4 @@
-import { autoWaiting } from './auto';
+import { arrange } from './arrange';
 import { CONTACTS } from '../data/talk';
 import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, World } from './types';
 import {
@@ -232,7 +232,7 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
 function weekly(w: World) {
   for (const s of w.staff) s.minutes = 0;
   const coach = w.plan.coach ?? 0; if (coach && w.staff.length) for (const s of w.staff) { const up = coach / w.staff.length * num(w, 'staff.coach') / 100; s.skill = clamp(s.skill + (100 - s.skill) * up, 0, 95); s.warm = clamp(s.warm + (100 - s.warm) * up, 0, 95); s.mood = clamp(s.mood + Math.min(1, coach / w.staff.length * 0.4)); }
-  autoWaiting(w);
+  arrange(w);
   for (const c of w.commitments) if (c.weeklyPay) post(w, 'work', c.weeklyPay, c.label);
   for (const g of openGroups(w)) if (g.roomOwed) { post(w, 'room', -g.roomOwed, 'Room hire for the week'); g.roomOwed = 0; }
   const spare = Math.max(0, w.plan.prep - prepNeeded(w));

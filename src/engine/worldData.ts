@@ -118,6 +118,7 @@ export function parseWorldData(raw: unknown): WorldData {
   const known = new Set(ASSUMPTIONS.map((a) => a.id)), seen = new Set<string>();
   for (const a of d.assumptions) {
     need(known.has(a.id), `no assumption called ${a.id}`);
+    need(!a.id.startsWith('rule.'), `${a.id} is the player's own rule`);
     need(!seen.has(a.id), `assumption ${a.id} appears twice`); seen.add(a.id);
     const base = ASSUMPTIONS.find((x) => x.id === a.id)!.value;
     within(a.value, base / 10, base * 10, `assumption ${a.id}`);

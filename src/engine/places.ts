@@ -152,7 +152,7 @@ export function openGroup(w0: World, g: NewGroup, sids: number[]): { world: Worl
   return r ? { world: w, result: r } : { world: w0, result: { title: 'That time is gone', text: 'Choose another time.', causes: [] } };
 }
 /** The same, inside a world that is already being changed. */
-export function gather(w: World, g: NewGroup, sids: number[]): Result | undefined {
+export function gather(w: World, g: NewGroup, sids: number[], by = 'You'): Result | undefined {
   if (spotTaken(w, g.spot, g.teacher, g.place) || !canTeach(w) || !isRegistered(w)) return undefined;
   const gid = startGroup(w, g.spot, g.place, g.teacher), yes: string[] = [], no: string[] = [];
   for (const sid of sids.slice(0, groupMax(w, g.place))) {
@@ -160,12 +160,12 @@ export function gather(w: World, g: NewGroup, sids: number[]): Result | undefine
     const here = s.status === 'active', p: Place = { id: '', part: g.spot.part, place: g.place, teacher: g.teacher, label: '', hint: '', fit: 0, why: '', sure: false };
     const odds = here ? moveMods(w, s, p, 'plain') : placeOdds(w, s, p.part, p.place), r = odds ? roll(w, here ? 0.72 : 0.78, odds) : { ok: true, causes: [] };
     if (here) s.movedAsk = w.date;
-    if (!r.ok) { no.push(s.name); if (here) addToFactor(s, 'You asked them to change group', -1); else s.trust = clamp(s.trust - 5); log(w, 'students', `${s.name} did not join the new group`, { causes: r.causes }); continue; }
+    if (!r.ok) { no.push(s.name); if (here) addToFactor(s, 'You asked them to change group', -1); else { s.trust = clamp(s.trust - (by === 'You' ? 5 : 1)); if (by !== 'You') s.movedAsk = w.date; } log(w, 'students', `${s.name} did not join the new group`, { causes: r.causes }); continue; }
     yes.push(s.name);
-    if (here) { s.groupId = gid; log(w, 'students', `${s.name} changed group`, { detail: 'You asked, and they agreed.', causes: r.causes, tone: 'good' }); } else joinGroup(w, s, gid, r.causes);
+    if (here) { s.groupId = gid; log(w, 'students', `${s.name} changed group`, { detail: `${by} asked, and they agreed.`, causes: r.causes, tone: 'good' }); } else joinGroup(w, s, gid, r.causes);
     w.inbox = w.inbox.filter((c) => !(c.def === 'place' && c.ctx.sid === sid));
   }
-  if (!yes.length) w.groups = w.groups.filter((x) => x.id !== gid); else log(w, 'space', `You opened a group: ${groupName(w, g.spot)}`, { major: true });
+  if (!yes.length) w.groups = w.groups.filter((x) => x.id !== gid); else log(w, 'space', `${by} opened a group: ${groupName(w, g.spot)}`, { major: true });
   closeEmpty(w);
   const said = no.length ? ` ${no.join(', ')} said no.` : '';
   return yes.length ? { title: 'Your new group starts', text: `${yes.join(', ')} ${yes.length === 1 ? 'comes' : 'come'} on ${groupName(w, g.spot)}.${said}`, causes: [], tone: 'good' } : { title: 'Nobody wants this time', text: `The group does not open.${said}`, causes: [], tone: 'bad' };
@@ -181,16 +181,31 @@ export function mergeTargets(w: World, g: Group): Merge[] {
     .sort((a, b) => a.worry.length - b.worry.length).slice(0, 3);
 }
 export const mergeLocked = (w: World, g: Group) => membersOf(w, g.id).some((s) => s.movedAsk && daysBetween(s.movedAsk, w.date) < 14);
+/** Ask each of them. Whoever says no stays where they are. */
+export function moveAll(w: World, g: Group, to: Group, by: string): { yes: string[]; no: string[] } {
+  const yes: string[] = [], no: string[] = [], p: Place = { id: '', gid: to.id, part: to.part, place: to.place, teacher: to.teacher, label: '', hint: '', fit: 0, why: '', sure: false };
+  for (const s of membersOf(w, g.id)) {
+    const r = roll(w, 0.8, moveMods(w, s, p, 'plain')); s.movedAsk = w.date;
+    if (r.ok) { s.groupId = to.id; yes.push(s.name); } else { no.push(s.name); addToFactor(s, 'You asked them to change group', -1); }
+    log(w, 'students', r.ok ? `${s.name} changed group` : `${s.name} stays in their group`, { detail: `${by} asked.`, causes: r.causes });
+  }
+  closeEmpty(w); return { yes, no };
+}
+/** Ask one person to change to a running group that suits them better. */
+export function movePerson(w: World, s: Student, p: Place, by: string): boolean {
+  const r = roll(w, 0.7, moveMods(w, s, p, 'why')); s.movedAsk = w.date;
+  if (r.ok) s.groupId = p.gid;
+  log(w, 'students', r.ok ? `${s.name} changed group` : `${s.name} stays in their group`, { detail: `${by} asked.`, causes: r.causes }); closeEmpty(w); return r.ok;
+}
+export function setGroupPlace(w: World, g: Group, place: 'room' | 'online', by = 'You') {
+  g.place = place; g.movedOn = w.date;
+  for (const s of membersOf(w, g.id)) if (place === 'online') addToFactor(s, 'Lessons moved online', s.onlineOk ? 0 : -9);
+  log(w, 'space', place === 'online' ? `${by} moved a group online` : `${by} moved a group into a room`, { detail: `${groupName(w, g)}.` });
+}
 /** Ask everybody in one small group to join another one. Those who say no stay where they are. */
 export function mergeInto(w0: World, gid: number, toId: number): { world: World; result: Result } {
   const w = clone(w0), g = w.groups.find((x) => x.id === gid)!, to = mergeTargets(w, g).find((x) => x.to.id === toId)?.to;
   if (!to || mergeLocked(w, g)) return { world: w0, result: { title: 'Not possible now', text: 'Choose another group, or ask again in two weeks.', causes: [] } };
-  const yes: string[] = [], no: string[] = [], p: Place = { id: '', gid: to.id, part: to.part, place: to.place, teacher: to.teacher, label: '', hint: '', fit: 0, why: '', sure: false };
-  for (const s of membersOf(w, gid)) {
-    const r = roll(w, 0.8, moveMods(w, s, p, 'plain')); s.movedAsk = w.date;
-    if (r.ok) { s.groupId = to.id; yes.push(s.name); } else { no.push(s.name); addToFactor(s, 'You asked them to change group', -1); }
-    log(w, 'students', r.ok ? `${s.name} changed group` : `${s.name} stays in their group`, { causes: r.causes });
-  }
-  closeEmpty(w); const shut = !!w.groups.find((x) => x.id === gid)?.closedOn;
+  const { yes, no } = moveAll(w, g, to, 'You'), shut = !!w.groups.find((x) => x.id === gid)?.closedOn;
   return { world: w, result: { title: shut ? 'Two groups became one' : yes.length ? 'Some of them moved' : 'Nobody wants to move', text: `${yes.length ? `${yes.join(', ')} said yes. ` : ''}${no.length ? `${no.join(', ')} said no, so the old group stays open.` : g.place === 'room' ? `You save ${money(roomCostPerMonth(w))} a month in room hire.` : ''}`, causes: [], tone: shut ? 'good' : yes.length ? undefined : 'bad' } };
 }

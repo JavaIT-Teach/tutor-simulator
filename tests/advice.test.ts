@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adAdvice, advise, assistantGain, groupAdvice, groupMoney, hireAdvice, teamMonthly } from '../src/engine/advice';
-import { autoPlace } from '../src/engine/auto';
+import { offerSeat } from '../src/engine/arrange';
 import { activeStudents, adminHours, membersOf, openGroups, post, week } from '../src/engine/core';
 import { decide, setLeave, viewCard } from '../src/engine/cards';
 import { mergeInto, mergeTargets, placesFor, recommended } from '../src/engine/places';
@@ -55,9 +55,9 @@ describe('two small groups', () => {
 describe('a team that takes work away', () => {
   const ready = () => { const w = free(); group(w, 902, 3); staff(w, 'assistant'); const s = Object.assign(newLead(w, 'x'), { level: 2, part: 'evening', district: 'mirzo', status: 'waiting', waitingSince: w.date }); return { w, s }; };
   it('gives a new student a running group that suits them, and only then', () => {
-    const { w, s } = ready(); expect(autoPlace(w, s.id)).toBe(true); expect(s.groupId).toBe(902); expect(teamMonthly(w).by).toEqual([['place', 1]]);
-    const b = ready(); b.s.part = 'morning'; b.s.onlineOk = false; expect(autoPlace(b.w, b.s.id)).toBe(false); expect(b.s.status).toBe('waiting');
-    const c = ready(), off = setLeave(c.w, { place: false }); expect(autoPlace(off, c.s.id)).toBe(false);
+    const { w, s } = ready(); expect(offerSeat(w, s)).toBe(true); expect(s.groupId).toBe(902); expect(teamMonthly(w).by).toEqual([['place', 1]]);
+    const b = ready(); b.s.part = 'morning'; b.s.onlineOk = false; expect(offerSeat(b.w, b.s)).toBe(false); expect(b.s.status).toBe('waiting');
+    const c = ready(), off = setLeave(c.w, { place: false }); expect(offerSeat(off, c.s)).toBe(false);
   });
   it('a teacher watches the tests of their own students', () => {
     const w = free(); const t = staff(w, 'teacher'); group(w, 902, 3, 'room', {}, { teacher: t.id }); expect(week(w).lessons).toBe(0); expect(teamMonthly(w).hours).toBeGreaterThan(5);
