@@ -71,6 +71,9 @@ describe('currency', () => {
     expect(fullMoney(-1_234_567, 'UZS', rate)).toBe('−1 234 567 sum');
     expect(fullMoney(1_234_567, 'USD', rate)).toBe('$98.77');
     expect(shortMoney(0, 'USD', rate)).toBe('$0');
+    // a rich school: millions of dollars, billions of sum
+    expect(shortMoney(31_650_000_000, 'USD', rate)).toBe('$2.53M'); expect(shortMoney(-31_680_000_000, 'UZS', rate)).toBe('−31.7B');
+    expect(shortMoney(6_250_000_000, 'USD', rate)).toBe('$500k'); expect(shortMoney(12_499_000_000, 'USD', rate)).toBe('$1M'); expect(shortMoney(983_300_000, 'UZS', rate)).toBe('983.3M'); expect(shortMoney(999_600_000, 'UZS', rate)).toBe('1B');
   });
   it('switches amounts inside saved text', () => {
     expect(showText('Pays ⟦700000⟧ a month', 'UZS', rate)).toBe('Pays 700k sum a month');
