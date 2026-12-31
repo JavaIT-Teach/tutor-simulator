@@ -103,6 +103,7 @@ function checkStory(e: EventDef, ids: Set<string>) {
     text(c.label, `${ca} label`, 70);
     if (c.hint !== undefined) text(c.hint, `${ca} hint`, 80);
     need(c.lock === undefined || ['employerStudents', 'privateWork'].includes(c.lock), `${ca} lock`);
+    need(c.run === undefined || (c.run === true && !!e.board && !e.followUp), `${ca}: only a decision from managers can be run by somebody`);
     need(!!c.chance === !!c.fail, `${ca}: a chance needs a fail result, and a fail result needs a chance`);
     if (c.chance) {
       within(c.chance.base, 0.05, 0.95, `${ca} chance`);
@@ -178,7 +179,7 @@ export function parseWorldData(raw: unknown): WorldData {
  * money, people and history stay as they are. Events still in use are kept even if dropped upstream.
  */
 export function applyWorldData(w: World, d: WorldData): World {
-  const used = new Set([...w.inbox.map((c) => c.def), ...w.scheduled.map((s) => s.def)]);
+  const used = new Set([...w.inbox.map((c) => c.def), ...w.scheduled.map((s) => s.def), ...w.inbox.flatMap((c) => (c.def === 'runner' ? [String(c.ctx.from)] : [])), ...(w.projects ?? []).flatMap((p) => [p.choice.ok, p.choice.fail]).flatMap((o) => o?.fx ?? []).flatMap((f) => (f.op === 'later' ? [f.event] : []))]);
   // an old event in use may itself lead to another one, so follow those links too
   const old = new Map(w.feed.events.map((e) => [e.id, e]));
   const queue = [...used];

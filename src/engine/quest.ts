@@ -85,7 +85,7 @@ export function questDay(w: World) {
     const l = choices(w); w.seen.quest = w.date; if (l.length) addCard(w, 'quest', Object.fromEntries(l.map((c, i) => [`c${i}`, c.id])));
   }
   // your managers come to you with what is not theirs to decide
-  if (weekday(w.date) === 1 && !w.inbox.length && stageOf(w) >= 3 && since(w, w.seen.board) >= 18 && rand(w) < 0.6) {
+  if (weekday(w.date) === 1 && !w.inbox.length && stageOf(w) >= 3 && since(w, w.seen.board) >= 18 && (w.projects?.length ?? 0) < 3 && rand(w) < 0.6) {
     const c = drawEvent(w, 'board'); if (c) { w.seen[c.def] = w.date; w.seen.board = w.date; w.inbox.push(c); }
   }
   if (day === 12 && !w.inbox.length && since(w, w.seen.big) >= 75 / Math.max(0.7, hardness(w)) && canCarry(w) && rand(w) < 0.45 + 0.15 * hardness(w)) {

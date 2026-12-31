@@ -6,6 +6,7 @@ import { upcoming } from '../engine/sim';
 import { adResult, nextRoi, percent, roi } from '../engine/market';
 import { viewCard } from '../engine/cards';
 import { findEvent } from '../engine/effects';
+import { running as plansOf } from '../engine/meeting';
 import { NAMES, measure, progress, showGoal } from '../engine/quest';
 import { Figure, Icon, Room, Runway, Sign, Thing, moodTone } from './art';
 import { Notes } from './Advice';
@@ -44,7 +45,7 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
   const [picked, setPicked] = useState<string>(), [past, setPast] = useState(false), [every, setEvery] = useState(false), done = useRef(false);
   const answer = (id: string) => { if (done.current) return; done.current = true; if (calm()) { onChoose(id); return; } setPicked(id); setTimeout(() => onChoose(id), 260); };
   // at most four answers at first: the best one, the first two and the last. The others are one tap away
-  const list = v.choices, few = every || list.length < 5 ? list : list.filter((c, i) => i < 2 || c.best !== undefined || (card.def === 'place' && i === list.findIndex((x) => /^(room|online):/.test(x.id))) || (talk ? c.id === 'decide' : i === list.length - 1));
+  const list = v.choices, few = every || list.length < 5 || card.def === 'runner' ? list : list.filter((c, i) => i < 2 || c.best !== undefined || (card.def === 'place' && i === list.findIndex((x) => /^(room|online):/.test(x.id))) || (talk ? c.id === 'decide' : i === list.length - 1));
   return (
     <article className={`card${picked ? ' leaving' : ''}`}>
       <header className="card-top">
@@ -58,10 +59,11 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
       {v.body && <p className={v.lines ? 'muted' : ''}><Short>{v.body}</Short></p>}
       {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
-      {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
+      {['goal', 'missed', 'projectEnd'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.filter((c) => card.def !== 'projectEnd' || (c.points && c.label !== 'Starting chance')).slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
       {v.views && <ul className="views">{v.views.map((x) => <li key={x.role}><Figure id={x.id} size={40} /><p><b>{x.name}</b> <small>{x.role}</small><br />“{x.text}”</p></li>)}</ul>}
       {why && !v.views && <p className="muted small">Why: {why}</p>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
+      {!!v.asks?.length && <div className="asks"><small>{v.left === 1 ? 'One more question' : 'Ask first, two questions'}</small><div>{v.asks.map((a) => <button key={a.id} onClick={() => { if (!done.current) onChoose(a.id); }}>{a.label}</button>)}</div></div>}
       <div className="choices">
         {few.map((c) => (
           <button key={c.id} disabled={!!c.locked} className={`${c.best !== undefined ? 'best' : ''}${picked === c.id ? ' picked' : ''}`} onClick={() => answer(c.id)}>
@@ -116,11 +118,12 @@ function Change({ w }: { w: World }) {
 }
 /** The big goal, how far you are and how long you have. */
 function Goal({ w }: { w: World }) {
-  const q = w.quest, now = q && measure(w, q.kind), extra = [...new Set((w.twists ?? []).map((t) => t.label))]; if (!q && !extra.length) return null;
+  const q = w.quest, now = q && measure(w, q.kind), extra = [...new Set((w.twists ?? []).map((t) => t.label))], plans = plansOf(w); if (!q && !extra.length && !plans.length) return null;
   return <section className="panel quest">
     {q && <><div className="row"><h2>{q.title}</h2><time>{daysBetween(w.date, q.until)} days left</time></div>
       <progress value={progress(w, q)} max={1} aria-label={`${q.title}: ${Math.round(progress(w, q) * 100)}%`} />
       <p className="row small"><span>{NAMES[q.kind]}</span><b className={`num ${q.how === 'keep' ? (now! >= q.goal ? 'good' : 'bad') : ''}`}><T>{showGoal(q.kind, now!)}</T> {q.how === 'keep' ? '/ stay above ' : 'of '}<T>{showGoal(q.kind, q.goal)}</T></b></p></>}
+    {plans.length > 0 && <><h2 className={q ? 'sub' : ''}>Plans running</h2><ul className="list">{plans.map((p) => <li key={p.id} className="row"><span>{p.title}<small>{p.who}{p.bad ? ', in trouble' : ''}</small></span><time>{p.days} days</time></li>)}</ul></>}
     {extra.length > 0 && <p className="muted small">In the city now: {extra.join(', ').toLowerCase()}.</p>}
   </section>;
 }

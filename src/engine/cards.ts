@@ -23,6 +23,7 @@ import { DECK } from './deck';
 import { delegate, helper } from './team';
 import { STUDY_CARDS } from './study';
 import { PRO_CARDS } from './pros';
+import { MEETING_CARDS, isMeeting, meet, meetingView } from './meeting';
 import { QUEST_CARDS } from './quest';
 import { books } from './finance';
 import { doFinding } from './finance-do';
@@ -334,6 +335,7 @@ const CARDS: Record<string, Handler> = {
   ...STUDY_CARDS,
   ...PRO_CARDS,
   ...QUEST_CARDS,
+  ...MEETING_CARDS,
 
   adReport: {
     view(w, c) {
@@ -549,7 +551,7 @@ export function viewCard(w: World, c: Card): CardView {
     const s = subjectOf(w, c), who = staffOf(w, c);
     return {
       dept: def.dept, title: fill(w, def.title, s, who), body: fill(w, def.body, s, who), quote: def.quote, ...(def.views && { views: def.views.flatMap((v) => { const x = (who?.role === v.role ? who : undefined) ?? w.staff.find((k) => k.role === v.role); return x ? [{ id: x.id, name: x.name.split(' ')[0]!, role: ROLES[v.role].name, text: v.text }] : []; }) }),
-      choices: def.choices.map((x) => ({ id: x.id, label: fill(w, x.label, s, who), hint: choiceHint(w, x), locked: choiceLock(w, x) })),
+      ...(isMeeting(def) ? meetingView(w, c, def) : { choices: def.choices.map((x) => ({ id: x.id, label: fill(w, x.label, s, who), hint: choiceHint(w, x), locked: choiceLock(w, x) })) }),
     };
   }
   const h = CARDS[c.def];
@@ -562,11 +564,11 @@ export function decide(w0: World, cardId: number, choiceId: string): { world: Wo
   const w = clone(w0);
   const card = w.inbox.find((c) => c.id === cardId);
   if (!card) throw new Error('That card is gone');
-  const choice = viewCard(w, card).choices.find((c) => c.id === choiceId);
+  const view = viewCard(w, card), choice = [...view.choices, ...(view.asks ?? [])].find((c) => c.id === choiceId);
   if (!choice || choice.locked) throw new Error('That choice is not available');
   w.inbox = w.inbox.filter((c) => c !== card);
   const def = findEvent(w, card.def);
-  const result = def ? resolveEvent(w, card, def, choiceId) : CARDS[card.def]!.resolve(w, card, choiceId);
+  const result = def && isMeeting(def) ? meet(w, card, def, choiceId) : def ? resolveEvent(w, card, def, choiceId) : CARDS[card.def]!.resolve(w, card, choiceId);
   return { world: w, result };
 }
 

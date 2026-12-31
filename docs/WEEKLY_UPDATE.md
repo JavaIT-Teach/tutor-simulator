@@ -87,6 +87,9 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - `when` must hold a real number of the business: `use` and `useLow` (rooms in use in the fullest and the emptiest branch, percent), `wageShare` (pay as percent of fees), `pass` (percent who reach their goal in six months), `cashMonths` (months of fees held in cash), `teamMood`, `waiting`, `staff`, `teachers`, `branches`, `reputation`, `stage`.
 - The text may show these numbers: `{use}`, `{useLow}`, `{wageShare}`, `{pass}`, `{cashMonths}`, `{waiting}`, and the branch names `{full}` and `{empty}`.
 - `views`: up to 2 opinions that disagree, for example `{"role":"finance","text":"…"}`. Roles: `hr`, `marketing`, `manager`, `finance`, `head`. The event only comes if all of them work for the player.
+- They are played as a meeting. The player may ask two questions (“Will it work?”, “What does it bring in?”, “What will students say?”, “What will the team say?”). The game answers them from the effects you wrote, so give the plans different strengths there, and never the same answer for all.
+- Set `"run": true` on a choice that takes weeks and that somebody must lead. Then the player picks who runs it, a report comes from halfway, and the result comes at the end. Costs (`share` below zero) are paid at the start. Give most events one or two such choices, with a `chance` and a `fail` result. Leave it out for a simple yes or no.
+- The label of a `run` choice is also the name of the plan, so it must make sense next to the event title.
 - Each choice gives up something real. If a manager could decide it alone, it is not a board event.
 
 **`big` events**: serious trouble or a serious chance. Set `"big": true` and the condition `["stage", ">=", 3]` or higher. They only come when the business can carry them.

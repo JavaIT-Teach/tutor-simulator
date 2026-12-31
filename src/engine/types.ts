@@ -7,7 +7,7 @@ export type Fix = 'extra' | 'mock' | 'calls' | 'dates';
 export interface Crew { cleaner?: ISODate | 'no'; guard?: ISODate | 'no' }
 /** Work the team can take over. */
 export type Job = 'enquiry' | 'trial' | 'late' | 'absent' | 'progress' | 'leaving' | 'goal';
-import type { EventDef, Rewrite } from '../data/events';
+import type { EventChoice, EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
 export type Label = 'verified' | 'estimate' | 'guess';
@@ -169,7 +169,7 @@ export interface Commitment { id: number; label: string; hours: number; until: I
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
 export interface ChoiceView { /** Opens this page after the choice. */ go?: string; id: string; label: string; hint?: string; locked?: string; /** Why this one fits best, if it does. */ best?: string }
-export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines']; /** Opinions of your managers. */ views?: { id: number; name: string; role: string; text: string }[]; /** How a talk is going, from 1 (badly) to 4 (they are ready). */ level?: number }
+export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines']; /** Questions you may still ask before you choose. */ asks?: ChoiceView[]; left?: number; /** Opinions of your managers. */ views?: { id: number; name: string; role: string; text: string }[]; /** How a talk is going, from 1 (badly) to 4 (they are ready). */ level?: number }
 export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
 
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
@@ -177,6 +177,8 @@ export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<s
 /** Something in the city that is stronger or weaker for a while. 1 is normal. */
 export type Knob = 'demand' | 'leave' | 'wages' | 'rent';
 export interface Twist { knob: Knob; times: number; until: ISODate; label: string }
+/** A plan from a meeting that somebody is running now. `who` 0 is the player. `trouble` is missing until the report from halfway. */
+export interface Project { id: number; title: string; about: string; dept: Dept; choice: EventChoice; who: number; on: ISODate; next: ISODate; ctx: Card['ctx']; mods: { label: string; add: number }[]; trouble?: boolean }
 export interface Quest { id: string; title: string; kind: Measure; how: 'grow' | 'keep'; base: number; goal: number; from: ISODate; until: ISODate; prize: number }
 
 export interface World {
@@ -237,7 +239,7 @@ export interface World {
   /** A consulting agency, paid by the month. */
   agency?: { from: ISODate };
   /** The big goal you are working on, and the ones behind you. */
-  quest?: Quest; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];
+  quest?: Quest; projects?: Project[]; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];
   /** How hard the game pushes: 1 is normal. It rises when you win and falls when you lose. */
   hard?: number;
   /** Things that are different in the city for a while. */

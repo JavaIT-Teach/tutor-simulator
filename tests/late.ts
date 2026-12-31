@@ -31,7 +31,7 @@ export function playLate(seed: number, days: number, good: boolean): Late {
   while (w.date < end) {
     const c = w.inbox[0]; if (!c) { w = clone(w); tick(w); worst = Math.min(worst, cash(w)); continue; }
     cards[c.def] = (cards[c.def] ?? 0) + 1; quiet = Math.max(quiet, daysBetween(last, w.date)); last = w.date;
-    const l = viewCard(w, c).choices.filter((x) => !x.locked), goals = c.def === 'quest' ? l.filter((x) => x.id !== 'no') : [], best = good && l.find((x) => x.best !== undefined), pool = goals.length ? goals : l, o = best || pool[Math.floor(rand(r) * pool.length)]!;
+    const l = viewCard(w, c).choices.filter((x) => !x.locked && x.id !== 'back'), goals = c.def === 'quest' ? l.filter((x) => x.id !== 'no') : [], best = good && l.find((x) => x.best !== undefined), pool = goals.length ? goals : l, o = best || pool[Math.floor(rand(r) * pool.length)]!;
     w = decide(w, c.id, o.id).world;
   }
   const q = w.quests ?? [], by: Late['byQuest'] = {}; for (const x of q) { const b = (by[x.id] ??= [0, 0]); b[0] += Number(x.won); b[1]++; }

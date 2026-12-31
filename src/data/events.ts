@@ -57,6 +57,8 @@ export interface EventChoice {
   lock?: 'employerStudents' | 'privateWork';
   chance?: { base: number; mods: Mod[] };
   ok: Outcome; fail?: Outcome;
+  /** For decisions from managers: it takes weeks, and somebody has to run it. */
+  run?: boolean;
 }
 /** A new consequence for one choice of a built-in event. Written by the weekly review, stored in world.json. */
 export interface Rewrite { event: string; choice: string; ok?: EventDef['choices'][number]['ok']; fail?: EventDef['choices'][number]['fail']; base?: number }
