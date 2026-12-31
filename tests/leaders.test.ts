@@ -109,6 +109,12 @@ describe('a chain', () => {
     w.inbox.push({ id: 5555, def: 'agency', date: w.date, ctx: {}, causes: [] }); const v = viewCard(w, w.inbox[0]!); expect(v.choices[0]!.locked).toBeUndefined(); const n = decide(w, 5555, v.choices[0]!.id).world;
     expect(branches(n)).toHaveLength(2); expect(n.standing[k.open!.d]!).toBeGreaterThan(w.standing[k.open!.d] ?? 50); expect(stopAgency(n).agency).toBeUndefined();
   });
+  it('a missing name does not stop the advice, and the report says where to choose one', () => {
+    const w = big(36); w.business.rooms = 3; for (const r of ['assistant', 'manager', 'hr', 'marketing'] as const) team(w, r); for (let i = 0; i < 12; i++) { const s = newLead(w, 'test'); s.status = 'waiting'; s.waitingSince = w.date; }
+    expect(nextStep(w)!.id).toBe('brand'); expect(counsel(w)).toEqual(counsel(setBrand(w, 'X'))); w.inbox = [{ id: 5555, def: 'agency', date: w.date, ctx: {}, causes: [] }];
+    expect(viewCard(w, w.inbox[0]!).choices.find((c) => c.id === 'name')!.go).toBe('growth'); expect(decide(w, 5555, 'name').world.inbox).toHaveLength(0);
+  });
+  it('the report has a button for what comes first', () => { const w = big(1); w.inbox = [{ id: 5555, def: 'agency', date: w.date, ctx: {}, causes: [] }]; expect(viewCard(w, w.inbox[0]!).choices[0]).toMatchObject({ id: 'first', go: 'people' }); });
   it('the agency says rent a room before you open a branch', () => { const w = big(18); w.adBudget = 0; team(w, 'assistant'); team(w, 'manager'); team(w, 'hr'); team(w, 'marketing'); const n = setBrand(w, 'X'); for (let i = 0; i < 12; i++) newLead(n, 't').status = 'waiting'; expect(counsel(n).room).toBeDefined(); expect(counsel(n).open).toBeUndefined(); });
   it('one name helps only when several places are busy', () => { const w = setBrand(big(2), 'Test'), s = JSON.stringify(w.standing); brandMonth(w); expect(JSON.stringify(w.standing)).toBe(s); });
   it('survives a save file', () => { const w = setBrand(big(2), 'Test'); team(w, 'manager'); expect(importSave(JSON.stringify({ app: 'tutor-simulator-save', world: w })).brand!.name).toBe('Test'); expect(activeStudents(w).length).toBe(14); });

@@ -85,10 +85,10 @@ export function App() {
   const toCard = () => setTimeout(() => (document.querySelector('.told') ?? document.querySelector('.card'))?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }), 60);
   const choose = (card: number, id: string) => {
     const r = decide(w, card, id); apply(r.world);
-    const c = w.inbox.find((x) => x.id === card), same = c && viewCard(w, c).choices.find((x) => x.id === id)?.label === r.result.title;
+    const c = w.inbox.find((x) => x.id === card), picked = c && viewCard(w, c).choices.find((x) => x.id === id), same = picked?.label === r.result.title;
     // the player just read the choice, so its name is not repeated
     setTold(r.result.title ? { ...r.result, title: same ? r.result.text : r.result.title } : undefined);
-    if (r.world.inbox.length) toCard(); else scrollTo({ top: 0 });
+    if (picked?.go) go(picked.go); else if (r.world.inbox.length) toCard(); else scrollTo({ top: 0 });
   };
   const run = async () => {
     if (running) { stop.current = true; return; }

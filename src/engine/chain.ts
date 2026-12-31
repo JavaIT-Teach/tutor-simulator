@@ -58,9 +58,10 @@ export function agencyDay(w: World) {
   if (w.date === addDays(w.agency.from, 14) || (dayOf(w.date) === 5 && w.date > addDays(w.agency.from, 30))) addCard(w, 'agency');
 }
 /** What they would do in your place this month. */
-export function counsel(w: World): { text: string; open?: Pick; /** One more room here. */ room?: { at?: number } } {
-  const step = nextStep(w), top = bestPlaces(w)[0]; if (!top) return { text: 'You are in every district. Make each branch better.' };
-  if (step && step.go !== 'new') return { text: `Do not open yet. First: ${step.how.charAt(0).toLowerCase()}${step.how.slice(1)}.` };
+export function counsel(w: World): { text: string; open?: Pick; /** One more room here. */ room?: { at?: number }; /** What has to come first. */ first?: Step } {
+  // a missing name is worth a reminder, but it is no reason to wait
+  const step = road(w).find((s) => !s.done && s.go !== 'brand'), top = bestPlaces(w)[0]; if (!top) return { text: 'You are in every district. Make each branch better.' };
+  if (step && step.go !== 'new') return { text: `Too early for a new branch. First, ${step.how.charAt(0).toLowerCase()}${step.how.slice(1)}.`, first: step };
   const all = branches(w).map((at) => ({ at, u: usedShare(w, at), name: districtName(siteOf(w, at).base) })).sort((a, b) => a.u - b.u), low = all[0], tight = all.find((x) => x.u >= 0.7 && roomsAt(w, x.at) < 3);
   if (low && low.u < 0.6) return { text: `Fill ${low.name} before you open more.` };
   if (tight) return roomAdvice(w, tight.at).tone === 'good' ? { text: `Rent one more room in ${tight.name}. It is cheaper than a new branch.`, room: { at: tight.at } } : { text: `${tight.name} is nearly full. Find more people, then rent one more room there.` };
@@ -73,10 +74,12 @@ export const CHAIN_CARDS: Record<string, { view(w: World, c: Card): CardView; re
   agency: {
     view(w) {
       const k = counsel(w), t = k.open ?? bestPlaces(w)[0], no = k.open && siteBlock(w, 'own', k.open.d);
-      return { dept: 'market', title: 'The agency’s report', body: k.text, ...(t && !k.room && { stats: [['Best district', districtName(t.d)], ['Your people nearby', String(t.near)], ['Rent', money(ownRent(w, t.d))]] as [string, string][] }), choices: [
+      return { dept: 'market', title: 'The agency’s report', body: k.text, ...(t && !k.room && { stats: [[k.open ? 'Best district' : 'Best district, for later', districtName(t.d)], ['Your people nearby', String(t.near)], ['Rent a month', money(ownRent(w, t.d))]] as [string, string][] }), choices: [
         ...(k.open ? [{ id: `open:${k.open.d}`, label: `Open in ${districtName(k.open.d)}`, hint: `Costs ${money(siteCost(w, 'own', k.open.d))}`, ...(no ? { locked: no } : k.open.a.tone === 'good' && { best: 'the figures fit' }) }] : []),
         ...(k.room ? [{ id: `room:${k.room.at ?? 0}`, label: 'Rent the room', hint: `Costs ${money(roomPrice(w, k.room.at).today)}`, ...(roomBlock(w, k.room.at) ? { locked: roomBlock(w, k.room.at) } : { best: 'you have people for it' }) }] : []),
-        { id: 'ok', label: k.open || k.room ? 'Not this month' : 'Thank them' }, { id: 'stop', label: 'End the contract', hint: `Saves ${money(num(w, 'office.agency'))} a month` }] };
+        ...(k.first ? [{ id: 'first', label: k.first.how, hint: 'Opens the right page', go: { place: 'city', team: 'team', people: 'people', brand: 'growth', new: 'growth' }[k.first.go] }] : []),
+        ...(!w.brand ? [{ id: 'name', label: 'Choose a brand name', hint: 'One name for all your branches', go: 'growth' }] : []),
+        { id: 'ok', label: k.open || k.room ? 'Not this month' : 'OK' }, { id: 'stop', label: 'End the contract', hint: `Saves ${money(num(w, 'office.agency'))} a month` }] };
     },
     resolve(w, _c, id) {
       if (id === 'stop') { stop(w); return { title: 'The contract ends', text: 'The last report stays with you.', causes: [] }; }
