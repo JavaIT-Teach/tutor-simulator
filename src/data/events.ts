@@ -56,7 +56,7 @@ export interface EventDef {
   subject?: 'any' | 'happy' | 'unhappy' | 'pupil' | 'adult';
   priority?: Priority;
   /** The event is about one person on your team. Write {staff} for their name. */
-  staff?: 'any' | 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager';
+  staff?: 'any' | 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head';
   when?: [Metric, '>=' | '<=', number][];
   why: string; major?: boolean;
   choices: EventChoice[];

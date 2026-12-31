@@ -19,6 +19,12 @@ import { LEADER_CARDS, films } from './leaders';
 import { ROLES, per, roomBusy } from './core';
 import { queuePlans } from './auto';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
+import { DECK } from './deck';
+import { delegate, helper } from './team';
+import { STUDY_CARDS } from './study';
+import { PRO_CARDS } from './pros';
+import { books } from './finance';
+import { doFinding } from './finance-do';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
 
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
@@ -44,7 +50,7 @@ function quoteOf(w: World, s: Student) {
   const pool = r < 0.92 ? peopleJson.tight : r < 1.22 ? peopleJson.normal : peopleJson.easy;
   return pool[s.id % pool.length];
 }
-const H: Record<string, Handler> = {
+const CARDS: Record<string, Handler> = {
   ...OFFICE_CARDS,
   enquiry: {
     view(w, c) {
@@ -304,7 +310,7 @@ const H: Record<string, Handler> = {
       let out: Result | undefined;
       if (id === 'story') { out = askShare(w, o); if (o.share === 'yes' && canAdvertise(w)) { const p = publish(w, o); out = { ...p, text: `${p.text} You can use it in paid adverts too.`, causes: out.causes }; } }
       else if (id === 'friends') {
-        const r = roll(w, 0.6, [trust, mem]);
+        const r = roll(w, 0.6, [trust, mem, ...helper(w, c)]);
         if (r.ok) for (let i = 0; i < 2; i++) later(w, randInt(w, 3, 40), 'enquiry', { trust: 20, source: `${s.name}, who reached their goal` }, cause);
         out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? '“My sister. And her neighbour.”' : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
       } else if (id === 'bye') {
@@ -313,7 +319,7 @@ const H: Record<string, Handler> = {
         later(w, randInt(w, 60, 220), 'enquiry', { trust: 24, source: `${s.name}, who never forgot the cake` }, cause);
         out = { title: 'Candles and photos', text: 'Everyone is a little emotional.', causes: [], tone: 'good' };
       }
-      const r = roll(w, { next: 0.5, bye: 0.3 }[id] ?? 0.22, [trust, mem, { label: 'How happy they are', add: (s.satisfaction - 65) * 0.01 }]);
+      const r = roll(w, { next: 0.5, bye: 0.3 }[id] ?? 0.22, [trust, mem, { label: 'How happy they are', add: (s.satisfaction - 65) * 0.01 }, ...helper(w, c)]);
       let end: string;
       if (r.ok) { nextGoal(w, s); end = `${s.name} stays on. Next: ${s.goal}.`; } else { studentLeaves(w, s, done, 'They finished happy.'); end = `${s.name} finishes here, happy.`; }
       if (!out) return { title: r.ok ? `${s.name} stays on` : 'A happy ending', text: r.ok ? `Next: ${s.goal}. ${cap(aimText(s.aim!))} by ${showDate(s.aim!.by, true)}.` : '“Maybe one day. For now, we did it.”', causes: r.causes, ...(r.ok && { tone: 'good' as const }) };
@@ -324,6 +330,8 @@ const H: Record<string, Handler> = {
   ...LEADER_CARDS,
   ...CHAIN_CARDS,
   ...SITE_CARDS,
+  ...STUDY_CARDS,
+  ...PRO_CARDS,
 
   adReport: {
     view(w, c) {
@@ -500,12 +508,12 @@ const H: Record<string, Handler> = {
       const left = w.log.filter((l) => l.date >= from && l.date <= to && l.title.endsWith(' left')).length;
       return {
         dept: 'money', title: `${showMonth(from)} in review`,
-        body: '',
+        body: books(w)[0] ? `${books(w)[0]!.text}.` : '',
         stats: [['Money in', money(t.income)], ['Money out', money(t.spent)], ['Difference', money(t.net)], ['Rooms and ads', money(-(t.by.room ?? 0) - (t.by.marketing ?? 0))], ...(t.by.wages ? [['Your team', money(-t.by.wages)] as [string, string]] : []), ...((t.by.supplies ?? 0) + (t.by.office ?? 0) + (t.by.debt ?? 0) < 0 ? [['Things, papers, debts', money(-(t.by.supplies ?? 0) - (t.by.office ?? 0) - (t.by.debt ?? 0))] as [string, string]] : []), ['Students now', String(activeStudents(w).length)], ['Joined / left', `${joined} / ${left}`]],
-        choices: [{ id: 'ok', label: 'Carry on' }],
+        choices: [...books(w).filter((f) => f.act).slice(0, 2).map((f) => ({ id: `do:${f.id}`, label: f.act!.label, hint: f.act!.hint })), { id: 'ok', label: 'Carry on' }],
       };
     },
-    resolve: () => ({ title: '', text: '', causes: [] }),
+    resolve(w, _c, id) { if (id === 'ok') return { title: '', text: '', causes: [] }; const r = doFinding(w, id.slice(3)); Object.assign(w, r.world); return r.result; },
   },
 
   jobEnded: {
@@ -532,6 +540,7 @@ export const lowPrice = (p: number) => Math.round((p * 0.85) / 10_000) * 10_000;
 const SELL = [1_500_000, 1_000_000, 600_000, 200_000];
 const loanSize = (w: World) => Math.ceil((Math.max(0, -cash(w)) + w.setup.monthlyExpenses) / 500_000) * 500_000 || 500_000;
 
+Object.assign(DECK, CARDS);
 export function viewCard(w: World, c: Card): CardView {
   const def = findEvent(w, c.def);
   if (def) {
@@ -541,7 +550,7 @@ export function viewCard(w: World, c: Card): CardView {
       choices: def.choices.map((x) => ({ id: x.id, label: fill(w, x.label, s, who), hint: choiceHint(w, x), locked: choiceLock(w, x) })),
     };
   }
-  const h = H[c.def];
+  const h = CARDS[c.def];
   if (!h) throw new Error(`Unknown card: ${c.def}`);
   return h.view(w, c);
 }
@@ -555,7 +564,7 @@ export function decide(w0: World, cardId: number, choiceId: string): { world: Wo
   if (!choice || choice.locked) throw new Error('That choice is not available');
   w.inbox = w.inbox.filter((c) => c !== card);
   const def = findEvent(w, card.def);
-  const result = def ? resolveEvent(w, card, def, choiceId) : H[card.def]!.resolve(w, card, choiceId);
+  const result = def ? resolveEvent(w, card, def, choiceId) : CARDS[card.def]!.resolve(w, card, choiceId);
   return { world: w, result };
 }
 
@@ -627,7 +636,7 @@ export const raiseGroup = (w0: World, gid: number, percent: number) => act(w0, (
     const gap = clamp((s.budget - price) / num(w, 'price.market'), -0.5, 0.3);
     const r = roll(w, 0.55, [{ label: gap < 0 ? 'More than they can easily pay' : 'They can afford it', add: gap }, { label: 'How they feel about the lessons', add: (s.satisfaction - 62) * 0.012 }, { label: 'How much they trust you', add: (s.trust - 50) * 0.006 }]);
     s.price = price; addToFactor(s, 'A price rise by message', -4); remember(w, s.mind, 'You raised the price by message', -4);
-    if (!r.ok) addCard(w, 'leaving', { sid: s.id, why: 'price' }, [{ label: 'The price rise', logId: e.id }, ...r.causes]);
+    const why = [{ label: 'The price rise', logId: e.id }, ...r.causes]; if (!r.ok && !delegate(w, 'leaving', { sid: s.id, why: 'price' }, why)) addCard(w, 'leaving', { sid: s.id, why: 'price' }, why);
   }
 });
 export const meetContact = (w0: World, cid: number) => act(w0, (w) => {

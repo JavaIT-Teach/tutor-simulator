@@ -1,3 +1,7 @@
+import { remedies, setFix } from '../src/engine/study';
+import { findings } from '../src/engine/finance';
+import { doFinding } from '../src/engine/finance-do';
+import { pros } from '../src/engine/pros';
 import { expect } from 'vitest';
 import { addDays } from '../src/engine/dates';
 import { hireAgency, setBrand, stopAgency } from '../src/engine/chain';
@@ -41,11 +45,12 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       // papers, things, debts
       if (rand(r) < 0.02) w = [() => buyKit(w, KINDS[Math.floor(rand(r) * KINDS.length)]!.id, ['used', 'plain', 'good'][Math.floor(rand(r) * 3)]!), () => setPaper(w, Math.floor(rand(r) * 3) as 0), () => setReceipts(w), () => sendNotice(w), () => setAgreement(w, (['none', 'short', 'strict'] as const)[Math.floor(rand(r) * 3)]!), () => setFiles(w, rand(r) < 0.5 ? 'me' : 'accountant'), () => (bankBlock(w) ? w : findMoney(w, 'bank').world), () => (aheadBlock(w) ? w : findMoney(w, 'ahead').world), () => (w.debts[0] ? payOff(w, w.debts[0].id) : w)][Math.floor(rand(r) * 9)]!();
       // directors, branch managers, an agency and a brand
-      if (daysIn(w) % 11 === 0) for (const role of ['hr', 'marketing', 'manager'] as const) { const at = branches(w).find((x) => !managerOf(w, x)); if (!hireBlock(w, role, at)) { w = lookFor(w, role, offers(w, role)[daysIn(w) % 3]!, undefined, at); break; } }
+      if (daysIn(w) % 11 === 0) for (const role of ['hr', 'marketing', 'manager', 'head', 'finance'] as const) { const at = branches(w).find((x) => !managerOf(w, x)); if (!hireBlock(w, role, at)) { w = lookFor(w, role, offers(w, role)[daysIn(w) % 3]!, undefined, at); break; } }
       if (daysIn(w) % 37 === 0) { w = w.agency ? stopAgency(w) : hireAgency(w).world; w = setBrand(w, `Name ${daysIn(w)}`); w = setAdBudget(w, 1_000_000); w = setCrew(w, 'guard', daysIn(w) % 2 === 0); w = daysIn(w) % 3 ? addRoom(w, branches(w).at(-1)) : dropRoom(w, branches(w).at(-1)); }
+      if (daysIn(w) % 41 === 0) { const x = remedies(w).filter((k) => !k.locked)[daysIn(w) % 5]; if (x) w = setFix(w, x.id, !x.on).world; const f = findings(w).find((k) => k.act); if (f) w = doFinding(w, f.id).world; pros(w); }
       // a team that may decide more or less
       if (rand(r) < 0.04 && !hireBlock(w) && w.staff.length < 4) { const role = rand(r) < 0.5 ? 'assistant' : 'teacher'; w = lookFor(w, role, offers(w, role)[Math.floor(rand(r) * 3)]!); }
-      if (rand(r) < 0.03) w = setLeave(w, { [['enquiry', 'place', 'trial', 'leaving', 'tests', 'film', 'ads', 'hire', 'quits', 'cover', 'crew'][Math.floor(rand(r) * 11)]!]: rand(r) < 0.6 });
+      if (rand(r) < 0.03) w = setLeave(w, { [['enquiry', 'place', 'trial', 'leaving', 'tests', 'film', 'ads', 'hire', 'quits', 'cover', 'crew', 'goal', 'debts'][Math.floor(rand(r) * 13)]!]: rand(r) < 0.6 });
       if (w.staff.length && rand(r) < 0.03) { const x = w.staff[Math.floor(rand(r) * w.staff.length)]!, k = rand(r), g = openGroups(w); if (k < 0.25) w = letGo(w, x.id); else if (k < 0.5) w = payMore(w, x.id, 10); else if (x.role === 'teacher' && g.length) w = assign(w, g[Math.floor(rand(r) * g.length)]!.id, x.id); }
       const act = activeStudents(w), s = act[Math.floor(rand(r) * act.length)];
       if (s && canCheckIn(w, s)) {
@@ -86,7 +91,7 @@ export function longCareers(shard: number) {
       for (const g of openGroups(x)) if (g.at && (g.place !== 'room' || !sitesOf(x).some((p) => p.id === g.at))) throw new Error('a group in a place that is closed');
       for (const m of x.staff) if (!(m.mood >= 0 && m.mood <= 100) || !Number.isInteger(m.owed) || !Number.isInteger(m.wage)) throw new Error('broken staff');
       for (const m of x.staff) if (m.role === 'manager' && m.at && !sitesOf(x).some((p) => p.id === m.at)) throw new Error('a manager of a closed branch');
-      for (const k of ['hr', 'marketing'] as const) if (x.staff.filter((m) => m.role === k).length > 1) throw new Error('two of the same director');
+      for (const k of ['hr', 'marketing', 'head', 'finance'] as const) if (x.staff.filter((m) => m.role === k).length > 1) throw new Error('two of the same director');
       for (const g of openGroups(x)) if (g.teacher && g.teacher !== -1 && !x.staff.some((m) => m.id === g.teacher)) throw new Error('a group with a teacher who is gone');
       for (const d of x.debts) if (!(d.left > 0) || !Number.isInteger(d.left) || !Number.isInteger(d.monthly)) throw new Error('broken debt');
       for (const k of x.kit) if (!(k.wear >= 0 && k.wear <= 100)) throw new Error('broken thing');

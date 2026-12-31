@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
-import { cash, num, totals } from '../engine/core';
+import { cash, num, papersBy, totals } from '../engine/core';
 import { DEBT_DAY, KINDS, PAPER, aheadBlock, bankBlock, bankSum, buyKit, findMoney, findings, gradeOf, have, kindOf, kitValue, paperCost, payOff, priceOf, sendNotice, setAgreement, setFiles, setPaper, setReceipts, taxBill } from '../engine/office';
 import { register } from '../engine/cards';
 import { showDate } from '../engine/dates';
@@ -31,10 +31,10 @@ export function Papers({ w, apply }: Props) {
       </ul>
       <h3>Tax reports</h3>
       <p className="small muted">Due on day {num(w, 'tax.dueDay')}. For this month so far: <Money n={next.turnover + next.social} />.</p>
-      <div className="picks">
+      {papersBy(w) === 'finance' ? <p>Your finance manager does them.</p> : <div className="picks">
         <button aria-pressed={l.files === 'me'} disabled={!!l.big} onClick={() => apply(setFiles(w, 'me'))}>Do them myself, {num(w, 'time.papers')} h a week</button>
         <button aria-pressed={l.files === 'accountant'} onClick={() => apply(setFiles(w, 'accountant'))}>Accountant, <Money n={num(w, 'office.accountant')} /> a month</button>
-      </div>
+      </div>}
       <h3>New students sign</h3>
       <div className="picks">{([['none', 'Nothing'], ['short', 'One page'], ['strict', 'Full contract']] as const).map(([id, t]) => <button key={id} aria-pressed={l.agreement === id} onClick={() => apply(setAgreement(w, id))}>{t}</button>)}</div>
       <p className="small muted">{{ none: 'Easy to start, and easy to pay late.', short: 'Fewer late payments. Most people like it.', strict: 'Fewest late payments. Some people trust you less.' }[l.agreement]}</p>

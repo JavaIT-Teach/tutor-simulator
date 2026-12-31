@@ -1,12 +1,14 @@
 /** What your team does by itself. How well it goes depends on who you hired, how they feel and who they talk to. */
 import type { Card, Cause, Job, Staff, Student, World } from './types';
-import { JOBS, addToFactor, canTeach, clamp, log, num, onTask, randInt } from './core';
+import { JOBS, addToFactor, canTeach, clamp, inOffice, log, num, onTask, randInt, waiting } from './core';
 import { addDays, daysBetween } from './dates';
 import { handled, seat } from './auto';
 import { roll } from './effects';
 import { remember } from './people';
 import { placesFor } from './places';
-import { chargeFee, later, studentLeaves } from './sim';
+import { chargeFee, later, newCard, studentLeaves } from './sim';
+import { freeSeats } from './advice';
+import { DECK } from './deck';
 
 /** Who can do this today? The hours of an assistant are limited. */
 export function worker(w: World, t: Job): Staff | undefined {
@@ -16,7 +18,7 @@ export function worker(w: World, t: Job): Staff | undefined {
 }
 const first = (s: Staff) => s.name.split(' ')[0]!;
 /** Minutes for each piece of work. Guesses. */
-const MINUTES: Record<Job, number> = { enquiry: 7, trial: 50, late: 4, absent: 5, progress: 7, leaving: 10 };
+const MINUTES: Record<Job, number> = { enquiry: 7, trial: 50, late: 4, absent: 5, progress: 7, leaving: 10, goal: 15 };
 /** 0 is somebody ordinary. About -0.4 to 0.4. Talking to people is mostly warmth; a trial is half teaching. */
 const good = (x: Staff, t: Job) => ((t === 'trial' ? x.warm + x.skill : x.warm * 1.4 + x.skill * 0.6) / 2 - 58) / 100;
 const how = (x: Staff, t: Job, weight: number) => [
@@ -27,12 +29,30 @@ const wait = (w: World, s: Student) => { s.status = 'waiting'; s.waitingSince ??
 
 /** Send something that came up to the team. Returns false when it stays with the player. */
 export function delegate(w: World, def: string, ctx: Card['ctx'], causes: Cause[]): boolean {
+  if (def === 'goal' || def === 'missed') return afterTest(w, def, ctx, causes);
+  if (def === 'late' && (ctx.me || !worker(w, 'late')) && collects(w, ctx, causes)) return true;
   if (ctx.me || !['enquiry', 'trial', 'late', 'leaving'].includes(def)) return false;
   const t = def as Job, x = worker(w, t), s = w.students.find((k) => k.id === ctx.sid);
   if (!x || !s) return false;
   x.minutes += MINUTES[t];
   ({ enquiry, trial, late, leaving } as Record<string, (w: World, x: Staff, s: Student, causes: Cause[], ctx: Card['ctx']) => void>)[t]!(w, x, s, causes, ctx);
   return true;
+}
+/** A little better or worse than you would be, depending on who asks. */
+export const helper = (w: World, c: Card) => { const x = w.staff.find((s) => s.id === c.ctx.wid); return x ? [{ label: `${first(x)} is ${good(x, 'goal') >= 0 ? 'good' : 'not strong'} at this`, add: good(x, 'goal') * 0.4 }] : []; };
+/** The test is over. The assistant celebrates or comforts, and asks them to stay. New people first while there are free places, otherwise a new goal. */
+function afterTest(w: World, def: 'goal' | 'missed', ctx: Card['ctx'], causes: Cause[]): boolean {
+  const x = worker(w, 'goal'), s = w.students.find((k) => k.id === ctx.sid); if (!x || !s) return false;
+  x.minutes += MINUTES.goal; const id = def === 'missed' ? 'again' : freeSeats(w) > 2 && waiting(w).length < 4 ? 'friends' : 'next';
+  const r = DECK[def]!.resolve(w, newCard(w, def, { ...ctx, wid: x.id }, causes), id), stays = s.status === 'active';
+  log(w, 'team', `${first(x)} spoke with ${s.name} after the test`, { detail: stays ? `They stay. Next: ${s.goal}.` : 'They finish here.', causes: r.causes }); handled(w, def, def === 'missed' && !stays, def === 'missed' && !stays ? `${s.name}: failed the test and left` : undefined);
+  return true;
+}
+/** Money that a reminder did not bring. The assistant agrees two smaller payments, or the finance manager when the assistant has no hours left. */
+function collects(w: World, ctx: Card['ctx'], causes: Cause[]): boolean {
+  const x = worker(w, 'late'); if (w.leave?.debts === false || (!x && !inOffice(w, 'finance')) || !w.students.some((s) => s.id === ctx.sid)) return false;
+  if (x) x.minutes += MINUTES.late;
+  DECK.late!.resolve(w, newCard(w, 'late', ctx, causes), 'half'); handled(w, 'debts'); return true;
 }
 function lost(w: World, t: Job, s: Student, note: string, causes: Cause[]) {
   s.status = 'left'; handled(w, t, true, `${s.name}: ${note}`);

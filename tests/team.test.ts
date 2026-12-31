@@ -38,9 +38,9 @@ describe('an assistant', () => {
     for (let i = 0; i < 60; i++) { const { w } = helper({ warm: 10, skill: 10 }, i), s = person(w); delegate(w, 'enquiry', { sid: s.id }, []); if (s.status !== 'left') continue; const m = teamMonthly(w); expect(m.bad).toBe(1); expect(m.notes[0]!.note).toContain(s.name); expect(w.log.at(-1)!.causes.some((c) => c.label.includes('not strong'))).toBe(true); return; }
     throw new Error('nobody was lost in 60 tries');
   });
-  it('reminds late payers once, then asks you', () => {
+  it('reminds late payers once, then asks you if you keep that decision', () => {
     let paid = 0, asked = 0;
-    for (let i = 0; i < 60; i++) { let { w } = helper({}, i); const s = w.students[0]!, e = owe(w, 'fees', s.price, 'x', { studentId: s.id, dueOn: w.date }); w.scheduled = []; delegate(w, 'late', { sid: s.id, eid: e.id }, []); expect(w.inbox).toHaveLength(0); for (let d = 0; d < 9; d++) { w.inbox = []; w = nextDay(w); if (w.inbox.some((c) => c.def === 'late' && c.ctx.eid === e.id)) { asked++; break; } } if (w.ledger.find((x) => x.id === e.id)!.paidOn) paid++; }
+    for (let i = 0; i < 60; i++) { let { w } = helper({}, i); w.leave = { ...w.leave, debts: false }; const s = w.students[0]!, e = owe(w, 'fees', s.price, 'x', { studentId: s.id, dueOn: w.date }); w.scheduled = []; delegate(w, 'late', { sid: s.id, eid: e.id }, []); expect(w.inbox).toHaveLength(0); for (let d = 0; d < 9; d++) { w.inbox = []; w = nextDay(w); if (w.inbox.some((c) => c.def === 'late' && c.ctx.eid === e.id)) { asked++; break; } } if (w.ledger.find((x) => x.id === e.id)!.paidOn) paid++; }
     expect(paid).toBeGreaterThan(30); expect(asked).toBeGreaterThan(2);
   });
   it('keeps some of the people who want to stop, and every answer ends cleanly', () => {

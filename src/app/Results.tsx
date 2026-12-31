@@ -4,6 +4,7 @@ import { canAdvertise } from '../engine/core';
 import { daysBetween, showDate } from '../engine/dates';
 import { askToShare, canAsk, comingTests, english, forecast, gotText, needs, nowText, onTrack, outcomes, postStory, record, score, testName } from '../engine/results';
 import { Icon } from './art';
+import { WhyFail } from './Pros';
 import { Section, Sheet } from './ui';
 
 type Report = (r: { world: World; result: Result }) => void;
@@ -29,12 +30,12 @@ export function Climb({ w, s }: { w: World; s: Student }) {
 }
 
 /** Tests to come and tests taken. This is what your name is built on. */
-export function Results({ w, report }: { w: World; report: Report }) {
+export function Results({ w, report, go }: { w: World; report: Report; go: (t: string) => void }) {
   const [id, setId] = useState<number>(), [all, setAll] = useState(false);
   const next = comingTests(w), done = outcomes(w).slice().reverse(), r = record(w), o = done.find((x) => x.id === id);
   if (!next.length && !done.length) return <p className="muted">When somebody joins, their goal and test date appear here.</p>;
   return (
-    <div className="results"><Section title="Did they reach their goals?">
+    <div className="results">{outcomes(w).length > 2 && <WhyFail w={w} report={report} go={go} />}<Section title="Did they reach their goals?">
       {!done.length && <p className="muted">Nobody has taken a test yet. How well you teach, how often they come and how much time is left decide the result.</p>}
       {r.all > 0 && <><p className="big"><b className="num">{r.met} of {r.all}</b> reached their goal in the last year</p><div className="marks" aria-hidden="true">{outcomes(w).slice(-24).map((x) => <i key={x.id} className={x.met ? 'met' : 'miss'} />)}</div></>}
       {next.length > 0 && <><h3>Next tests</h3><ul className="list">{next.slice(0, all ? 99 : 4).map((s) => { const ok = onTrack(w, s); return <li key={s.id} className="row"><span>{s.name}<small>{testName(s.aim!.goal)}, needs {needs(s.aim!)}</small></span><span className="num"><b className={ok ? 'good' : 'bad'}>{ok ? 'On track' : 'Behind'}</b><small>in {away(w, s.aim!.by)}</small></span></li>; })}</ul>

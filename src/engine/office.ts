@@ -1,6 +1,6 @@
 import supplies from '../data/supplies.json';
 import type { Card, CardView, Cause, Debt, Kit, Result, Staff, World } from './types';
-import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, log, membersOf, money, newId, num, openGroups, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
+import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
 import { addDays, addMonths, dayOf, daysBetween, monthOf, showDate, yearOf } from './dates';
 import { addCard, later, studentLeaves } from './sim';
 import { roll } from './effects';
@@ -78,7 +78,7 @@ export const taxBill = (w: World, turnover: number, month: number) => ({
 });
 export function taxDay(w: World, from: string, to: string, name: string) {
   const b = taxBill(w, totals(w, from, to).by.fees ?? 0, monthOf(w.date)), sum = b.turnover + b.social + b.staff;
-  if (w.law.files === 'me') {
+  if (papersBy(w) === 'me') {
     const tired = Math.max(0, 55 - w.me.energy) * 0.004, busy = week(w).rest < num(w, 'time.restNeed') ? 0.05 : 0;
     if (rand(w) < num(w, 'tax.forget') / 100 + tired + busy) {
       addCard(w, 'taxLate', { sum, name }, [{ label: 'You do your own tax reports' }, ...(tired > 0.02 ? [{ label: 'You were exhausted' }] : []), ...(busy ? [{ label: 'Your week was too full' }] : [])]); return;
@@ -168,7 +168,7 @@ export function officeDay(w: World) {
   const day = dayOf(w.date);
   if (w.date.slice(5) === '01-01' && w.law.big && (totals(w, `${yearOf(w.date) - 1}-01-01`, addDays(w.date, -1)).by.fees ?? 0) < num(w, 'tax.limit')) { delete w.law.big; log(w, 'legal', 'You are back on the simple tax', { detail: 'Last year stayed under the limit.' }); }
   if (day === 1) {
-    if (w.law.files === 'accountant' && isRegistered(w)) post(w, 'office', -num(w, 'office.accountant'), 'Accountant');
+    if (papersBy(w) === 'accountant' && isRegistered(w)) post(w, 'office', -num(w, 'office.accountant'), 'Accountant');
     const p = paperCost(w); if (p) post(w, 'supplies', -p, 'Printing');
     for (const s of w.staff) if (s.papers === 'trial' && daysBetween(s.from, w.date) >= num(w, 'law.trial') * 30) { s.papers = 'full'; log(w, 'team', `${s.name}’s trial period is over`, { detail: 'They have a normal contract now.' }); }
   }
@@ -186,7 +186,7 @@ const drop = (w: World) => { // costs that stop when you start again
   for (const s of [...w.staff]) { const n = partingCost(w, s); if (n) addDebt(w, 'staff', `Last pay for ${s.name}`, n, 4, 0); goodbye(w, s, `You let ${s.name} go`, [{ label: 'You could not pay them' }]); }
   if (w.business.lease) { addDebt(w, 'room', 'Rent you still owe', w.business.lease.monthly, 4, 0); delete w.business.lease; w.business.space = 'cowork'; }
   for (const x of [...sitesOf(w)]) { if (x.lease) { addDebt(w, 'room', `Rent you still owe, ${districtName(x.base)}`, x.lease.monthly, 4, 0); delete x.lease; } shutSite(w, x.id); }
-  delete w.business.crew; delete w.business.rooms; delete w.agency; delete w.adBudget;
+  delete w.business.crew; delete w.business.rooms; delete w.agency; delete w.adBudget; delete w.fixes;
   w.law.files = w.law.big ? 'accountant' : 'me'; w.frugal = true;
 };
 

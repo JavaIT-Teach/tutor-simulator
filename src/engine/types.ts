@@ -1,9 +1,11 @@
 import type { SpaceId } from './core';
-export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager';
+export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head';
+/** What the head of teaching runs all year. */
+export type Fix = 'extra' | 'mock' | 'calls' | 'dates';
 /** People who work in one branch: the day they started, or 'no' if you decided against them. */
 export interface Crew { cleaner?: ISODate | 'no'; guard?: ISODate | 'no' }
 /** Work the team can take over. */
-export type Job = 'enquiry' | 'trial' | 'late' | 'absent' | 'progress' | 'leaving';
+export type Job = 'enquiry' | 'trial' | 'late' | 'absent' | 'progress' | 'leaving' | 'goal';
 import type { EventDef, Rewrite } from '../data/events';
 
 export type ISODate = string; // YYYY-MM-DD
@@ -219,7 +221,9 @@ export interface World {
   /** What the team did without you, for the last two months. */
   handled?: { on: ISODate; k: string; bad?: boolean; note?: string }[];
   /** Decisions the player took back from the team. Missing means the team may decide. */
-  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean };
+  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean };
+  /** Fixes the player picked, and since when. */
+  fixes?: Partial<Record<Fix, ISODate>>;
   /** What the marketing director may spend on adverts in a month. */
   adBudget?: number;
   /** The name over every door. */

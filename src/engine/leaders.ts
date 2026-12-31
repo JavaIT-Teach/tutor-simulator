@@ -67,6 +67,7 @@ export function needs(w: World): Need[] {
   else if (helpers.every((s) => s.minutes >= (s.hours ?? num(w, 'staff.assistantHours')) * 57)) out.push({ role: 'assistant', why: `${first(helpers[0]!)} has no hours left` });
   for (const at of branches(w)) if (!managerOf(w, at) && hireAdvice(w, 'manager', wage('manager'), undefined, at).tone === 'good') out.push({ role: 'manager', at, why: `Nobody runs your branch in ${districtName(siteOf(w, at).base)}` });
   if (!w.staff.some((s) => s.role === 'marketing') && hireAdvice(w, 'marketing', wage('marketing')).tone === 'good') out.push({ role: 'marketing', why: 'You still do the marketing yourself' });
+  for (const [role, why] of [['head', 'Too many students miss their goals'], ['finance', 'Nobody checks where your money goes']] as const) if (!w.staff.some((s) => s.role === role) && hireAdvice(w, role, wage(role)).tone === 'good') out.push({ role, why });
   return out;
 }
 const hoursFor = (w: World, r: Role) => (r === 'assistant' ? num(w, 'staff.assistantHours') / 2 : undefined);

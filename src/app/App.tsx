@@ -26,7 +26,7 @@ interface Prefs { cur: Currency; seenNews: string }
 
 export function App() {
   const [w, setW] = useState<World>(), [data, setData] = useState<WorldData>(), [prefs, setPrefs] = useState<Prefs>({ cur: 'UZS', seenNews: '' });
-  const [tab, setTab] = useState<Tab>('home'), [page, setPage] = useState<Page>('more');
+  const [tab, setTab] = useState<Tab>('home'), [page, setPage] = useState<Page>('more'), [deep, setDeep] = useState('');
   const [result, setResult] = useState<Result>(), [told, setTold] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
   const now = useRef<World>(undefined), stop = useRef(false), [way, setWay] = useState('');
 
@@ -75,9 +75,9 @@ export function App() {
   }} /></>;
 
   const go = (to: string) => {
-    const t = to, at = (x: string) => TABS.findIndex(([id]) => id === x);
+    const t = { growth: 'city', results: 'people' }[to] ?? to, at = (x: string) => TABS.findIndex(([id]) => id === x);
     setWay(t === tab || at(t) < 0 || at(tab) < 0 ? '' : at(t) > at(tab) ? 'next' : 'back');
-    if (t === 'history') { setTab('more'); setPage('history'); } else setTab(t as Tab);
+    setDeep(to); if (t === 'history') { setTab('more'); setPage('history'); } else setTab(t as Tab);
     scrollTo(0, 0);
   };
   const goPage = (p: Page) => { setPage(p); scrollTo(0, 0); if (p === 'news') savePrefs({ ...prefs, seenNews: newest }); };
@@ -114,10 +114,10 @@ export function App() {
       </header>
       <div className={`view ${way}`} key={tab + page}>
         {tab === 'home' && <Home w={w} onChoose={choose} go={go} running={running} told={told} more={() => setResult(told)} />}
-        {tab === 'people' && <People w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
+        {tab === 'people' && <People start={deep === 'results' ? 'results' : undefined} go={go} w={w} apply={apply} home={() => go('home')} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
-        {tab === 'city' && <CityTab w={w} go={go} apply={apply} report={(r) => { apply(r.world); setResult(r.result); }} />}
-        {tab === 'business' && <Business w={w} apply={apply} />}
+        {tab === 'city' && <CityTab start={deep === 'growth' ? 'chain' : undefined} w={w} go={go} apply={apply} report={(r) => { apply(r.world); setResult(r.result); }} />}
+        {tab === 'business' && <Business w={w} apply={apply} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'you' && <You w={w} apply={apply} />}
         {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={async (x) => { await keepNow(w).catch(() => {}); open(x); }} restart={async () => { await keepNow(w).catch(() => {}); now.current = undefined; setW(undefined); }} />}
       </div>

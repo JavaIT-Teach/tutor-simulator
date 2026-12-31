@@ -4,7 +4,7 @@ import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, W
 import {
   clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
-  ROLES, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working,
+  ROLES, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on,
 } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent } from './effects';
@@ -16,6 +16,8 @@ import { applicants, teamMonth } from './staff';
 import { handled } from './auto';
 import { choose, crewDay, keep, leadersWeek } from './leaders';
 import { clashCards } from './sites';
+import { studyDay, studyWeek } from './study';
+import { prosWeek } from './pros';
 import { agencyDay, brandMonth } from './chain';
 import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf } from './people';
 
@@ -157,7 +159,7 @@ function teach(w: World) {
     if (sub) { /* paid above */ } else if (who) { who.owed += who.wage; who.minutes += w.setup.lessonMinutes; who.skill = clamp(who.skill + 0.03, 0, 90); } else w.me.skill = clamp(w.me.skill + 0.01, 0, 92);
     for (const s of members) {
       const far = g.place === 'room' ? farFrom(w, s, g.at) : 0;
-      const came = chance(w, clamp((num(w, 'attend.base') - busy(w, s)) / 100 - far * 0.015 + (s.satisfaction - 65) * 0.002, 0.3, 0.99));
+      const came = chance(w, clamp((num(w, 'attend.base') + (on(w, 'calls') ? num(w, 'teach.calls') : 0) - busy(w, s)) / 100 - far * 0.015 + (s.satisfaction - 65) * 0.002, 0.3, 0.99));
       if (!came) { s.missed++; s.streak = (s.streak ?? 0) + 1; if (s.streak === 2) missed(w, s); continue; }
       s.attended++; s.streak = 0;
       const parts = theirs ? [...common, ...theirs] : common;
@@ -239,12 +241,14 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
     { label: 'The tutor who sends you students', add: dealOn(w, 'tutor') ? num(w, 'deal.tutorRate') : 0 },
     { label: 'Your channel', add: canAdvertise(w) ? w.business.audience * num(w, 'demand.perFollower') : 0 },
   ];
-  const k = num(w, `season.m${monthOf(w.date)}`) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base);
+  const k = num(w, `season.m${monthOf(w.date)}`) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base) * (on(w, 'dates') ? 0.94 : 1);
   return { rate: parts.reduce((s, p) => s + p.add, 0) * k, parts };
 }
 
 function weekly(w: World) {
   leadersWeek(w);
+  studyWeek(w);
+  prosWeek(w);
   for (const s of w.staff) s.minutes = 0;
   const coach = w.plan.coach ?? 0; if (coach && w.staff.length) for (const s of w.staff) { const up = coach / w.staff.length * num(w, 'staff.coach') / 100; s.skill = clamp(s.skill + (100 - s.skill) * up, 0, 95); s.warm = clamp(s.warm + (100 - s.warm) * up, 0, 95); s.mood = clamp(s.mood + Math.min(1, coach / w.staff.length * 0.4)); }
   arrange(w);
@@ -388,6 +392,7 @@ export function tick(w: World) {
   monthlyMoney(w);
   officeDay(w);
   agencyDay(w);
+  studyDay(w);
   fees(w);
   wellbeing(w);
   if (!w.inbox.length) contacts(w);

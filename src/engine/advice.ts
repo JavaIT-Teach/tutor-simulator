@@ -5,6 +5,8 @@ import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
 import { roomAdvice, roomBlock, siteMoney } from './sites';
 import { idleManager } from './leaders';
+import { record } from './results';
+import { couldFind } from './finance';
 import { showDate, addDays } from './dates';
 
 export interface Advice { tone: 'good' | 'mid' | 'bad'; word: string; /** The figures that decide it. */ nums: [string, string][]; /** What to do about it, in a few words. */ key?: string; /** The full sums, for whoever wants them. */ lines: string[] }
@@ -38,12 +40,18 @@ export function assistantGain(w: World, hours: number): number {
   return Math.min(hours, now) - num(w, 'time.perStaff');
 }
 /** Directors and managers cost the same every month, so the business has to carry them first. */
-function leaderAdvice(w: World, role: 'marketing' | 'hr' | 'manager', wage: number, at?: number): Advice {
+function leaderAdvice(w: World, role: Exclude<Role, 'assistant' | 'teacher'>, wage: number, at?: number): Advice {
   const net = monthlyPicture(w).net, after = net - wage, pay = people(Math.ceil(wage / Math.max(1, w.business.price))), nums: Advice['nums'] = [['Costs', money(wage)], ['Paid for by', pay], ['Your month', money(after)]];
-  const does = { marketing: 'They ask people to be filmed, post the videos and run your adverts. It takes months to show.', hr: 'They see who is missing, choose new people, sign the papers and talk to anyone who wants to leave.', manager: 'They look after the cleaner, the security, the teachers and what breaks, and find a substitute when a teacher is away.' }[role], lines = [does, `They cost what ${pay} pay you.`, cashLine(w, after)];
+  const does = { marketing: 'They ask people to be filmed, post the videos and run your adverts. It takes months to show.', hr: 'They see who is missing, choose new people, sign the papers and talk to anyone who wants to leave.', manager: 'They look after the cleaner, the security, the teachers and what breaks, and find a substitute when a teacher is away.' , finance: 'They do the tax papers and show where money is lost. They bring no students.', head: 'They find out why students fail, train the teachers and offer you fixes. Better results bring more people.' }[role], lines = [does, `They cost what ${pay} pay you.`, cashLine(w, after)];
   const no = (word: string, key: string): Advice => ({ tone: 'bad', word, nums, key, lines });
   if (role === 'marketing' && !canAdvertise(w)) return no('Not yet', 'Your contract does not allow adverts yet.');
   if (role === 'hr' && w.staff.length < 3) return no('Not yet', `Helps from about 3 people. You have ${w.staff.length}.`);
+  if (role === 'finance') {
+    const found = couldFind(w), sums: Advice['nums'] = [['Costs', money(wage)], ['Could find', `about ${money(found)}`], ['Your month', money(after)]];
+    if (net < wage * 1.5) return no('Not yet', `Worth it when you keep about ${money(wage * 1.5)} a month.`);
+    return found >= wage && cash(w) >= wage * 3 ? { tone: 'good', word: 'Good idea', nums: sums, key: 'It pays when you follow the advice.', lines } : { tone: 'mid', word: 'Can wait', nums: sums, key: found >= wage ? 'Keep three months of their pay in cash.' : 'They could not find enough to pay for themselves.', lines };
+  }
+  if (role === 'head') { const r = record(w); if (r.all < 5) return no('Not yet', 'First you need some test results.'); if (r.met / r.all > 0.8) return { tone: 'mid', word: 'Can wait', nums, key: `${r.met} of ${r.all} reach their goal already.`, lines }; }
   const thin = cash(w) < wage * 3, save: Advice = { tone: 'mid', word: 'Save first', nums, key: 'Keep three months of their pay in cash.', lines };
   if (role === 'manager') {
     if (siteOf(w, at).space !== 'own') return no('Not yet', 'You need your own room first.');
@@ -51,9 +59,10 @@ function leaderAdvice(w: World, role: 'marketing' | 'hr' | 'manager', wage: numb
     if (left >= wage * 2 && after > 0 && thin) return save;
     return left >= wage * 2 && after > 0 ? { tone: 'good', word: 'You can afford it', nums, key: 'This buys you time and calm, not more money.', lines } : { tone: 'mid', word: 'Can wait', nums, key: 'Fill the branch a little more first.', lines };
   }
-  if (net < wage * 1.5) return no(net < wage ? 'Too risky' : 'Not yet', 'Your practice is too small for this pay.');
+  if (net < wage * 1.5) return no(net < wage ? 'Too risky' : 'Not yet', `Worth it when you keep about ${money(wage * 2.5)} a month.`);
   if (role === 'marketing' && waiting(w).length > 10) return { tone: 'mid', word: 'Make room first', nums, key: `${waiting(w).length} people wait already.`, lines };
   if (net >= wage * 2.5 && thin) return save;
+  if (role === 'head' && net >= wage * 2.5) return { tone: 'good', word: 'You can afford it', nums, key: 'Better results, not quick money.', lines };
   return net >= wage * 2.5 ? { tone: 'good', word: 'Good idea', nums, lines } : { tone: 'mid', word: 'Can wait', nums, key: 'It would take a big part of what you keep.', lines };
 }
 /** Why one more teacher would help now, if they would. */
@@ -64,7 +73,7 @@ export function teacherNeed(w: World): string | undefined {
   return big ? (hireAdvice(w, 'teacher', usual(w, 'teacher')).tone !== 'bad' ? `A group has ${membersOf(w, big.id).length} students. A teacher could take it` : undefined) : waiting(w).length > 2 && week(w).rest < num(w, 'time.restNeed') ? `${waiting(w).length} people wait and your week is full. Hire a teacher` : undefined;
 }
 export function hireAdvice(w: World, role: Role, wage: number, hours = num(w, 'staff.assistantHours'), at?: number): Advice {
-  if (role === 'marketing' || role === 'hr' || role === 'manager') return leaderAdvice(w, role, wage, at);
+  if (role !== 'assistant' && role !== 'teacher') return leaderAdvice(w, role, wage, at);
   const net = monthlyPicture(w).net, tight = week(w).rest < num(w, 'time.restNeed');
   if (role === 'assistant') {
     const gain = assistantGain(w, hours), after = net - wage, safe = lasts(w, after) ?? 99, enough = Math.ceil((4 + num(w, 'time.perStaff')) / num(w, 'time.adminPerStudent'));
@@ -125,6 +134,8 @@ export function advise(w: World): Note[] {
       const free = branches(w).find((at) => !managerOf(w, at)), good = (r: Role, at?: number) => !hireBlock(w, r, at) && hireAdvice(w, r, offers(w, r)[1]!, undefined, at).tone === 'good';
       if (branches(w).some((at) => !managerOf(w, at)) && !inOffice(w, 'hr') && good('manager', free)) out.push({ tone: 'good', go: 'team', text: `A manager could run ${districtName(siteOf(w, free).base)} for you` });
       if (good('hr')) out.push({ tone: 'good', go: 'team', text: 'An HR director could look after your team' });
+      if (!inOffice(w, 'hr') && good('head')) out.push({ tone: 'good', go: 'team', text: `Only ${record(w).met} of ${record(w).all} reached their goal. A head of teaching could find out why` });
+      if (!inOffice(w, 'hr') && good('finance')) out.push({ tone: 'good', go: 'team', text: 'A finance manager could check where your money goes' });
       if (!inOffice(w, 'hr') && good('marketing')) out.push({ tone: 'good', go: 'team', text: 'A marketing director could find students for you' });
     }
     const spare = week(w).rest - num(w, 'time.restNeed'); if (spare >= 8 && net < w.setup.monthlyExpenses) out.push({ tone: 'mid', go: 'you', text: `You have ${h1(Math.floor(spare))} free each week` });

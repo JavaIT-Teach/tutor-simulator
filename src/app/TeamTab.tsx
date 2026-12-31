@@ -9,14 +9,16 @@ import { daysBetween, showDate } from '../engine/dates';
 import { Figure, Icon } from './art';
 import { TeamMonth, Verdict } from './Advice';
 import { hireAdvice } from '../engine/advice';
+import { agencyAdvice } from '../engine/chain';
+import { Books, Next, WhyFail } from './Pros';
 import { mayPlace } from '../engine/auto';
 import { setAssumption, setLeave } from '../engine/cards';
 import { Fold, Money, Section, Sheet, Stepper } from './ui';
 
-const DOES: Record<Role, string> = { assistant: 'Answers new people, arranges your groups and chases late payments.', teacher: 'Teaches your groups and gives trial lessons.', marketing: 'Asks people to be filmed, posts the videos and runs your adverts.', hr: 'Sees who you need, hires them and keeps the team happy.', manager: 'Runs one branch: cleaner, security, teachers and repairs.' };
-const JOBS = ['assistant', 'teacher', 'manager', 'marketing', 'hr'] as const;
+const DOES: Record<Role, string> = { assistant: 'Answers new people, arranges your groups and chases late payments.', teacher: 'Teaches your groups and gives trial lessons.', marketing: 'Asks people to be filmed, posts the videos and runs your adverts.', hr: 'Sees who you need, hires them and keeps the team happy.', manager: 'Runs one branch: cleaner, security, teachers and repairs.', finance: 'Does the tax papers, shows where money is lost and what to do.', head: 'Finds out why students fail, trains teachers, offers fixes.' };
+const JOBS = ['assistant', 'teacher', 'manager', 'marketing', 'head', 'hr', 'finance'] as const;
 /** Decisions you can keep for yourself. */
-const MAY = [['assistant', 'enquiry', 'Answer new people'], ['assistant', 'place', 'Arrange the groups'], ['assistant', 'leaving', 'Talk to people who want to stop'], ['teacher', 'trial', 'Give trial lessons'], ['teacher', 'tests', 'Prepare their own students for tests'], ['marketing', 'film', 'Ask people to be filmed'], ['marketing', 'ads', 'Run adverts inside the budget'], ['hr', 'hire', 'Hire teachers without asking'], ['hr', 'quits', 'Talk to staff who want to leave'], ['manager', 'cover', 'Find substitute teachers'], ['manager', 'crew', 'Hire a cleaner and security, replace broken things']] as const;
+const MAY = [['assistant', 'enquiry', 'Answer new people'], ['assistant', 'place', 'Arrange the groups'], ['assistant', 'leaving', 'Talk to people who want to stop'], ['assistant', 'goal', 'Talk to students after a test'], ['assistant', 'debts', 'Split payments that stay late'], ['teacher', 'trial', 'Give trial lessons'], ['teacher', 'tests', 'Prepare their own students for tests'], ['marketing', 'film', 'Ask people to be filmed'], ['marketing', 'ads', 'Run adverts inside the budget'], ['hr', 'hire', 'Hire teachers without asking'], ['hr', 'quits', 'Talk to staff who want to leave'], ['manager', 'cover', 'Find substitute teachers'], ['manager', 'crew', 'Hire a cleaner and security, replace broken things']] as const;
 
 export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
   const [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [half, setHalf] = useState(true), [sure, setSure] = useState(false), [list, setList] = useState(false), [at, setAt] = useState<number>();
@@ -34,7 +36,8 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
   const verdict = (r: Role) => { const h = r === 'assistant' ? num(w, 'staff.assistantHours') / 2 : undefined; return hireAdvice(w, r, offers(w, r, h)[1]!, h, r === 'manager' ? open[0] : undefined); };
   const choice = list && <Sheet title="Hire somebody" onClose={() => setList(false)}>
     <h2>Who do you need?</h2>
-    <ul className="list">{JOBS.map((r) => { const no = hireBlock(w, r, r === 'manager' ? open[0] : undefined), a = verdict(r); return <li key={r}><button className="rowbtn" disabled={!!no} onClick={() => { setList(false); setOffer(1); setRole(r); }}><span>{ROLES[r].name}<small>{DOES[r]}</small></span><b className={`small ${no ? 'muted' : a.tone === 'mid' ? '' : a.tone}`}>{no ?? a.word}</b></button></li>; })}</ul>
+    <ul className="list">{JOBS.map((r) => { const no = hireBlock(w, r, r === 'manager' ? open[0] : undefined), a = verdict(r); return <li key={r}><button className="rowbtn" disabled={!!no} onClick={() => { setList(false); setOffer(1); setRole(r); }}><span>{ROLES[r].name}<small>{DOES[r]}</small></span><b className={`small ${no ? 'muted' : a.tone === 'mid' ? '' : a.tone}`}>{no ?? a.word}</b></button></li>; })}
+      <li><button className="rowbtn" onClick={() => { setList(false); go('growth'); }}><span>Expansion agency<small>Says where to open the next branch, and when to wait.</small></span><b className={`small ${w.agency ? 'muted' : agencyAdvice(w).tone}`}>{w.agency ? 'Works for you' : agencyAdvice(w).word}</b></button></li></ul>
   </Sheet>;
   const seek = role && <Sheet title="Post a job" onClose={() => setRole(undefined)}>
         <h2>Post a job for {ROLES[role].a}</h2>
@@ -55,6 +58,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
           <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : s.role === 'manager' ? (managerOf(w, s.at) === s ? `, ${districtName(siteOf(w, s.at).base)}` : '') : s.role === 'assistant' && `, ${s.hours ?? num(w, 'staff.assistantHours')} hours a week`}</small>{s.role === 'manager' && managerOf(w, s.at) !== s && <small className="bad">Has no branch</small>}{s.role === 'teacher' && !groups && <small className="bad">{mayPlace(w) ? `Waits for a group of ${num(w, 'rule.teacher')}` : 'Has no group. Give them one in People'}</small>}</span></span><Money n={s.wage} /></button></li>); })}</ul>}
         <Hiring />
       </Section>
+      <Next w={w} pick={(p) => { if (p === 'agency') go('growth'); else if (p === 'accountant') go('business'); else { setOffer(1); setRole(p); } }} />
       <TeamMonth w={w} />
       {w.staff.length > 0 && <Fold title="They may decide">
         {MAY.filter(([r]) => w.staff.some((s) => s.role === r)).map(([, k, label]) => <label key={k} className="row check"><span>{label}</span><input type="checkbox" checked={w.leave?.[k] !== false} onChange={(e) => apply(setLeave(w, { [k]: e.target.checked }))} /></label>)}
@@ -71,6 +75,8 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
         {(p.seen || daysBetween(p.from, w.date) > 30) && <dl className="stats"><div><dt>With people</dt><dd>{trait(p.warm)}</dd></div>{p.role === 'teacher' && <div><dt>Teaching</dt><dd>{trait(p.skill)}</dd></div>}{p.role !== 'teacher' && p.role !== 'assistant' && <div><dt>At the job</dt><dd>{trait(p.skill)}</dd></div>}{(p.role === 'teacher' || p.role === 'assistant') && <div><dt>This week</dt><dd className="num">{Math.round(p.minutes / 6) / 10} h</dd></div>}</dl>}
         {p.role === 'marketing' && <Director w={w} apply={apply} />}
         {p.role === 'hr' && <Wanted w={w} />}
+        {p.role === 'finance' && <Books w={w} go={(t) => { setWho(undefined); go(t); }} report={(r) => { setWho(undefined); report(r); }} />}
+        {p.role === 'head' && <WhyFail w={w} report={(r) => { setWho(undefined); report(r); }} />}
         {p.role === 'manager' && <Branch w={w} id={p.id} apply={apply} />}
         {p.role === 'teacher' && record(w, p.id, '').all > 0 && <p><b>{record(w, p.id, '').met} of {record(w, p.id, '').all}</b> of their students reached their goal.</p>}
         {p.role === 'teacher' && <ul className="list">{openGroups(w).filter((g) => g.teacher === p.id).map((g) => <li key={g.id}>{groupName(w, g)}, {g.place}</li>)}</ul>}

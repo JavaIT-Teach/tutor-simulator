@@ -3,7 +3,8 @@ import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import { paperCost } from './office';
-import type { Assumption, Cause, Crew, Dept, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
+import { onTrack } from './results';
+import type { Assumption, Cause, Crew, Dept, Fix, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
@@ -168,10 +169,19 @@ export const canTakeGroup = (w: World, gid: number, teacher?: number) => {
 export const ROLES: Record<Role, { name: string; a: string; pay: string }> = {
   assistant: { name: 'Assistant', a: 'an assistant', pay: 'staff.assistantMonth' }, teacher: { name: 'Teacher', a: 'a teacher', pay: 'staff.teacherLesson' },
   marketing: { name: 'Marketing director', a: 'a marketing director', pay: 'staff.marketingMonth' }, hr: { name: 'HR director', a: 'an HR director', pay: 'staff.hrMonth' }, manager: { name: 'Branch manager', a: 'a branch manager', pay: 'staff.managerMonth' },
+  finance: { name: 'Finance manager', a: 'a finance manager', pay: 'staff.financeMonth' }, head: { name: 'Head of teaching', a: 'a head of teaching', pay: 'staff.headMonth' },
 };
 export const per = (r: Role) => (r === 'teacher' ? 'a lesson' : 'a month');
 /** Somebody with this job who is at work today. */
 export const inOffice = (w: World, r: Role) => w.staff.find((s) => s.role === r && (!s.offUntil || s.offUntil < w.date));
+/** Who does the tax papers. A finance manager does them as part of the job. */
+export const papersBy = (w: World): 'me' | 'accountant' | 'finance' => (w.staff.some((s) => s.role === 'finance') ? 'finance' : w.law.files);
+/** Does the head of teaching run this now? */
+export const on = (w: World, k: Fix) => !!w.fixes?.[k] && !!inOffice(w, 'head');
+/** Students who will miss their goal if nothing changes. */
+export const behind = (w: World) => activeStudents(w).filter((s) => !onTrack(w, s)).length;
+/** What the fixes cost in a month. */
+export const measureCost = (w: World, f: World['fixes'] = w.fixes) => (f?.extra ? Math.ceil(behind(w) / 8) * num(w, 'staff.teacherLesson') * 52 / 12 : 0) + (f?.mock ? activeStudents(w).filter((s) => s.aim && daysBetween(w.date, s.aim.by) < 60).length * num(w, 'teach.mock') : 0);
 /** Branches: places with your own rent and your own door. */
 export const branches = (w: World) => allSites(w).filter((at) => siteOf(w, at).space === 'own');
 export const managerOf = (w: World, at?: number) => (siteOf(w, at).space === 'own' ? w.staff.find((s) => s.role === 'manager' && s.at === at) : undefined);
@@ -224,7 +234,7 @@ export function lessonHours(w: World): number {
     h + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60, 0);
 }
 const OFFICE = ['late', 'absent', 'progress', 'leaving'] as const;
-export const JOBS: Record<Job, Role> = { enquiry: 'assistant', late: 'assistant', absent: 'assistant', progress: 'assistant', leaving: 'assistant', trial: 'teacher' };
+export const JOBS: Record<Job, Role> = { enquiry: 'assistant', late: 'assistant', absent: 'assistant', progress: 'assistant', leaving: 'assistant', goal: 'assistant', trial: 'teacher' };
 /** Does somebody on the team do this for you? */
 export const onTask = (w: World, t: Job) => w.leave?.[t as 'enquiry'] !== false && w.staff.some((s) => s.role === JOBS[t]);
 /** Messages, payments and looking after your team. */
@@ -232,7 +242,7 @@ const lately = (w: World, d?: ISODate) => !!d && daysBetween(d, w.date) < 28;
 export const enquiriesLately = (w: World) => w.students.filter((s) => lately(w, s.askedOn)).length;
 export const adminHours = (w: World) =>
   (onTask(w, 'enquiry') ? 0 : enquiriesLately(w) / 4 * num(w, 'time.perEnquiry')) + (onTask(w, 'trial') ? 0 : w.students.filter((s) => lately(w, s.tried)).length / 4 * num(w, 'time.perTrial')) +
-  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + underYou(w) * num(w, 'time.perStaff') + branches(w).filter((at) => !managerOf(w, at)).length * num(w, 'time.perBranch') + (isRegistered(w) && w.law.files === 'me' ? num(w, 'time.papers') : 0);
+  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + underYou(w) * num(w, 'time.perStaff') + branches(w).filter((at) => !managerOf(w, at)).length * num(w, 'time.perBranch') + (isRegistered(w) && papersBy(w) === 'me' ? num(w, 'time.papers') : 0);
 export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
   const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
@@ -256,11 +266,11 @@ export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
   const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
-  const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0);
+  const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0) + (inOffice(w, 'head') ? measureCost(w) : 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? w.job.salary : 0;
   const living = livingNow(w), debts = w.debts.reduce((s, d) => s + Math.min(d.left, d.monthly), 0);
-  const office = (isRegistered(w) && w.law.files === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w) + (w.agency ? num(w, 'office.agency') : 0);
+  const office = (isRegistered(w) && papersBy(w) === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w) + (w.agency ? num(w, 'office.agency') : 0);
   return { fees, room, tax, wages, office, debts, side, salary, living, business: Math.round(fees - room - tax - wages - office), net: Math.round(fees + side + salary - room - tax - wages - office - debts - living) };
 }
 /** Straight-line forecast: when does cash run out if nothing changes? */

@@ -20,7 +20,7 @@ const mood = (s: Student) => (s.satisfaction >= 78 ? 'Very happy' : s.satisfacti
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 const closeness = (n: number) => (n >= 60 ? 'Close' : n >= 40 ? 'Warm' : n >= 22 ? 'Polite' : 'Distant');
 
-export function People({ w, apply, home, report }: { w: World; apply: (w: World) => void; home: () => void; report: (r: { world: World; result: Result }) => void }) {
+export function People({ w, apply, home, report, go, start }: { start?: 'groups' | 'results'; go: (t: string) => void; w: World; apply: (w: World) => void; home: () => void; report: (r: { world: World; result: Result }) => void }) {
   const [sid, setSid] = useState<number>(), [gid, setGid] = useState<number>(), [cid, setCid] = useState<number>(), [ask, setAsk] = useState<'close' | 'raise' | 'move' | 'teacher'>(), [to, setTo] = useState<Place>();
   const groups = openGroups(w), list = waiting(w), s = w.students.find((x) => x.id === sid), g = groups.find((x) => x.id === gid), c = w.contacts.find((x) => x.id === cid);
   const close = () => { setGid(undefined); setSid(undefined); setCid(undefined); setAsk(undefined); setTo(undefined); };
@@ -30,13 +30,13 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
   /** Someone whose level or time does not match the group they are in. */
   const misfit = (q: Student) => { const x = w.groups.find((k) => k.id === q.groupId)!, others = membersOf(w, x.id).filter((m) => m.id !== q.id); return x.part !== q.part || (others.length > 0 && others.every((m) => m.level !== q.level)); };
   const name = (x: (typeof groups)[number]) => groupName(w, x);
-  const [fresh, setFresh] = useState(false), [page, setPage] = useState<'groups' | 'results'>('groups');
+  const [fresh, setFresh] = useState(false), [page, setPage] = useState<'groups' | 'results'>(start ?? 'groups');
   return (
     <main>
       <div className="row head"><h1>People</h1><button disabled={!ready} onClick={() => setFresh(true)}><Icon name="plus" size={19} />New group</button></div>
       <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'groups'} onClick={() => setPage('groups')}><Icon name="people" size={18} />Groups</button><button aria-pressed={page === 'results'} onClick={() => setPage('results')}><Icon name="goal" size={18} />Results</button></div>
       {fresh && <NewGroup w={w} onClose={() => setFresh(false)} report={report} />}
-      {page === 'results' ? <Results w={w} report={report} /> : <>
+      {page === 'results' ? <Results w={w} report={report} go={go} /> : <>
       {!groups.length && !list.length && <p className="muted">No students yet. Advertise in City.</p>}
       {groups.map((x) => {
         const m = membersOf(w, x.id), sum = groupMoney(w, x), left = sum.left;

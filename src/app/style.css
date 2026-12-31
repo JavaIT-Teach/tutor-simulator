@@ -240,6 +240,8 @@ nav { display: grid; grid-template-columns: repeat(6, 1fr); } nav { margin-top: 
 
 .tabs2 button { white-space: nowrap; padding-inline: 8px; } @media (max-width: 420px) { .tabs2.three svg { display: none; } }
 .check small small, .rowbtn small small { display: inline !important; } .actions > button:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.bars.wide > div { grid-template-columns: 1.5fr 1fr; gap: 10px; } .grow { flex: 1; } .near { display: block; height: 5px; border-radius: 3px; background: var(--line); margin-top: 8px; overflow: hidden; } .near b { display: block; height: 100%; background: var(--teal); transform-origin: left; }
+.find { display: flex; gap: 9px; align-items: flex-start; } .find svg { flex: none; margin-top: 2px; } .finds li { display: grid; gap: 9px; } .finds button:not(.link) { text-align: left; } .finds button small { display: block; } .finds .link { justify-self: start; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .road li { min-height: 56px; align-items: center; } .road li > span:first-child { flex: 1; } .road small { display: block; } .road button { flex: none; }
 .brand { display: flex; gap: 8px; } .brand input { flex: 1; min-width: 0; min-height: 50px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); font: inherit; color: inherit; } .brand input:focus-visible { outline: 2px solid var(--blue); }

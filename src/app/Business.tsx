@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import type { World } from '../engine/types';
+import type { Result, World } from '../engine/types';
 import { cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
 import { correctCash, repay, setFrugal, setPrice } from '../engine/cards';
 import { showDate } from '../engine/dates';
+import { Books } from './Pros';
 import { Debts, Papers, Things } from './Office';
 import { Money, NumField, Section, Sheet } from './ui';
 
-export function Business({ w, apply }: { w: World; apply: (w: World) => void }) {
+export function Business({ w, apply, go, report }: { go: (t: string) => void; report: (r: { world: World; result: Result }) => void; w: World; apply: (w: World) => void }) {
   const m = monthlyPicture(w), b = w.business, owed = unpaid(w);
   const [edit, setEdit] = useState<'price' | 'cash'>(), [n, setN] = useState<number>(), [show, setShow] = useState(5);
   const lines: [string, number][] = ([['Fees from students', m.fees], ['Room hire', -m.room], ['Your team', -m.wages], ['Tax', -m.tax], ['Accountant and printing', -m.office], ['Debts', -m.debts], ['Side work', m.side], ['Salary', m.salary], ['Living costs', -m.living]] as [string, number][]).filter(([, v]) => v);
@@ -17,6 +18,7 @@ export function Business({ w, apply }: { w: World; apply: (w: World) => void }) 
   return (
     <main>
       <h1>Money</h1>
+      <Section title="What to do about money"><Books w={w} go={go} report={report} /></Section>
       <Papers w={w} apply={apply} />
       <Section title="Price" aside={<button className="link" onClick={() => open('price')}>Change</button>}>
         <p><b><Money n={b.price} /></b> a month</p>

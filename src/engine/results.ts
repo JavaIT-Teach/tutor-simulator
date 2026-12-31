@@ -1,12 +1,14 @@
 import { autoResult } from './auto';
 import goalsJson from '../data/goals.json';
 import type { Aim, Card, CardView, Cause, ISODate, Outcome, Result, Student, World } from './types';
-import { addToFactor, activeStudents, canAdvertise, cash, clamp, clone, log, money, num, openGroups, post, rand, randInt, newId } from './core';
+import { addToFactor, activeStudents, canAdvertise, cash, clamp, clone, log, money, num, on, openGroups, post, rand, randInt, newId } from './core';
 import { addDays, daysBetween, showDate, yearOf } from './dates';
 import { payerOf, remember } from './people';
 import { spread } from './market';
 import { roll } from './effects';
 import { addCard, studentLeaves } from './sim';
+import { delegate, helper } from './team';
+import { planned } from './study';
 
 interface Goal { goal: string; short: string; who: string; ask: string; days?: number[]; day?: string; or?: string; atLeast?: number; step?: number; book?: boolean }
 const GOALS = goalsJson.goals as Goal[];
@@ -33,10 +35,10 @@ function dateFor(w: World, g: Goal): ISODate {
 export function makeAim(w: World, s: Student, o: { keep?: boolean; again?: boolean } = {}) {
   const g = goalOf(s.goal), old = s.aim, [lo, hi] = goalsJson.starts[s.level] as [number, number], now = old ? english(s) : lo + rand(w) * (hi - lo);
   s.flair ??= 0.82 + rand(w) * 0.36;
-  const by = o.again ? addDays(w.date, randInt(w, 60, 110)) : dateFor(w, g), hoped = Math.max(0.3, gain(w, 70, now) * lessonsIn(w, daysBetween(w.date, by)) * (0.78 + rand(w) * 0.5));
+  const by = o.again ? addDays(w.date, randInt(w, 60, 110)) : dateFor(w, g), hoped = Math.max(0.3, gain(w, 70, now) * lessonsIn(w, daysBetween(w.date, by)) * (0.78 + rand(w) * 0.5) * (on(w, 'dates') ? 0.85 : 1));
   const done = o.keep ? Math.min(85, s.progress) / 100 : 0, start = o.again ? old!.start : now - hoped / (1 - done) * done;
   let want = o.again ? old!.want : now + hoped;
-  if (g.step && !o.again) want = Math.max(Math.ceil((now + 0.3) / g.step) * g.step, Math.round(want / g.step) * g.step);
+  if (g.step && !o.again) want = on(w, 'dates') ? Math.max(Math.ceil((now + 0.1) / g.step) * g.step, Math.floor(want / g.step) * g.step) : Math.max(Math.ceil((now + 0.3) / g.step) * g.step, Math.round(want / g.step) * g.step);
   want = Math.min(want, 8.5); if (want - start < 0.2) want = start + 0.2;
   s.aim = { goal: s.goal, from: w.date, by, start, want, sum: 0, n: 0, came: s.attended, missed: s.missed, tries: (o.again ? old!.tries : 0) + 1, hist: o.again ? old!.hist : [[w.date, now]] };
   s.progress = clamp((now - start) / (want - start) * 100, 0, 99);
@@ -49,7 +51,7 @@ export function learn(w: World, s: Student, quality: number) {
   if (before < 100 && s.progress >= 100 && goalOf(a.goal).book && daysBetween(w.date, a.by) > 28 && !autoResult(w, 'ready', { sid: s.id })) addCard(w, 'ready', { sid: s.id });
 }
 function study(w: World, s: Student, quality: number, lessons: number) {
-  const a = s.aim!, add = gain(w, quality, english(s), s.flair) * lessons / (a.want - a.start) * 100, to = s.progress + add;
+  const a = s.aim!, add = gain(w, quality, english(s), s.flair) * (quality > 0 && lessons === 1 && on(w, 'extra') && !onTrack(w, s, false) ? 1 + num(w, 'teach.extra') / 100 : 1) * lessons / (a.want - a.start) * 100, to = s.progress + add;
   s.progress = Math.min(100, to); if (to > 100) a.extra = (a.extra ?? 0) + (to - 100) / 100 * (a.want - a.start);
   if (s.level < 3 && english(s) >= NEXT[s.level as 1 | 2]) {
     s.level = (s.level + 1) as 2 | 3;
@@ -58,12 +60,12 @@ function study(w: World, s: Student, quality: number, lessons: number) {
   }
 }
 /** Where they will be on the day if lessons go on as they are. */
-export function forecast(w: World, s: Student): number {
+export function forecast(w: World, s: Student, extra = false): number {
   const a = s.aim; if (!a) return english(s);
   const g = openGroups(w).find((x) => x.id === s.groupId), q = a.n > 5 ? a.sum / a.n : g?.lastQuality ?? 65;
-  return english(s) + gain(w, q, english(s), a.n > 20 ? s.flair : 1) * (s.status === 'active' ? lessonsIn(w, daysBetween(w.date, a.by)) : 0);
+  return english(s) + gain(w, q, english(s), a.n > 20 ? s.flair : 1) * (extra ? 1 + num(w, 'teach.extra') / 100 : 1) * (s.status === 'active' ? lessonsIn(w, daysBetween(w.date, a.by)) : 0);
 }
-export const onTrack = (w: World, s: Student) => !s.aim || forecast(w, s) >= s.aim.want - 0.05;
+export const onTrack = (w: World, s: Student, extra = false) => !s.aim || forecast(w, s, extra) >= s.aim.want - 0.05;
 
 // ---------------- in words ----------------
 const half = (n: number) => (Math.round(n * 2) / 2).toFixed(1);
@@ -90,7 +92,7 @@ export function gotText(o: Pick<Outcome, 'goal' | 'got' | 'want' | 'met'>): stri
 export const outcomes = (w: World) => w.results ?? [];
 /** Take the test today. Everything that decided it is written down. */
 export function sit(w: World, s: Student, gone = false): Outcome {
-  const a = s.aim!, g = goalOf(a.goal), luck = (rand(w) + rand(w) - 1) * 0.45, raw = english(s) + luck, got = g.step ? Math.round(raw / g.step) * g.step : raw, met = got >= a.want - 0.001;
+  const a = s.aim!, g = goalOf(a.goal), chance = (rand(w) + rand(w) - 1) * 0.45, luck = chance < 0 && on(w, 'mock') ? chance / 2 : chance, raw = english(s) + luck, got = g.step ? Math.round(raw / g.step) * g.step : raw, met = got >= a.want - 0.001;
   const group = w.groups.find((x) => x.id === s.groupId), who = group?.teacher && group.teacher > 0 ? w.staff.find((x) => x.id === group.teacher) : undefined;
   const o: Outcome = { id: newId(w), sid: s.id, name: s.name, goal: a.goal, start: a.hist[0]?.[1] ?? a.start, want: a.want, got, met, date: w.date, months: Math.max(1, Math.round(daysBetween(s.joinedOn ?? a.from, w.date) / 30.4)), ...(who && { teacher: who.id }), ...(gone && { gone }) };
   (w.results ??= []).push(o);
@@ -121,7 +123,7 @@ export function resultsDay(w: World) {
     if (!s.aim) makeAim(w, s, { keep: true });
     const a = s.aim!, left = daysBetween(w.date, a.by);
     if (first && a.hist.length < 40) a.hist.push([w.date, english(s)]);
-    if (left <= 0) { if (!w.inbox.some((c) => c.ctx.sid === s.id && (c.def === 'goal' || c.def === 'missed'))) { const o = sit(w, s); addCard(w, o.met ? 'goal' : 'missed', { sid: s.id, rid: o.id }, w.log[w.log.length - 1]!.causes); } }
+    if (left <= 0) { if (!w.inbox.some((c) => c.ctx.sid === s.id && (c.def === 'goal' || c.def === 'missed'))) { const o = sit(w, s), def = o.met ? 'goal' : 'missed', why = w.log[w.log.length - 1]!.causes, ctx = { sid: s.id, rid: o.id }; if (!delegate(w, def, ctx, why)) addCard(w, def, ctx, why); } }
     else if (left === 35 && s.status === 'active' && a.n >= 8 && forecast(w, s) < a.want - 0.15 && !autoResult(w, 'soon', { sid: s.id })) addCard(w, 'soon', { sid: s.id });
   }
 }
@@ -212,7 +214,7 @@ export const RESULT_CARDS: Record<string, { view(w: World, c: Card): CardView; r
     resolve(w, c, id) {
       const s = subject(w, c), o = outcomes(w).find((x) => x.id === c.ctx.rid)!, end = [{ label: `The result: ${gotText(o)}` }];
       if (id === 'bye') { studentLeaves(w, s, end, 'They did not get what they came for.'); return { title: 'A short goodbye', text: `${payerOf(s)} nods and gathers the papers.`, causes: [] }; }
-      const r = roll(w, { again: 0.35, half: 0.55, own: 0.4 }[id as 'again'], [{ label: 'How much they trust you', add: (s.trust - 50) * 0.009 }, { label: o.got >= o.want - 0.5 ? 'It was close' : 'It was far off', add: o.got >= o.want - 0.5 ? 0.18 : -0.12 }]);
+      const r = roll(w, { again: 0.35, half: 0.55, own: 0.4 }[id as 'again'], [{ label: 'How much they trust you', add: (s.trust - 50) * 0.009 }, { label: o.got >= o.want - 0.5 ? 'It was close' : 'It was far off', add: o.got >= o.want - 0.5 ? 0.18 : -0.12 }, ...planned(w), ...helper(w, c)]);
       if (id === 'own') { w.business.reputation = clamp(w.business.reputation + 1); w.me.skill = clamp(w.me.skill + 0.6, 0, 92); s.trust = clamp(s.trust + 6); }
       if (!r.ok) { studentLeaves(w, s, end, 'They did not get what they came for.'); return { title: 'They stop here', text: id === 'own' ? '“Thank you for saying it.” They still leave.' : '“We will try somewhere else.”', causes: r.causes, tone: 'bad' }; }
       if (id === 'half') post(w, 'fees', -Math.round(s.price / 2), `Half-price month for ${s.name}`);
