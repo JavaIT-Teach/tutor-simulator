@@ -17,20 +17,19 @@ export const proName = (id: ProId) => (id === 'accountant' ? 'Accountant' : id =
 export const hoursOf = (w: World, r: Role) => (r === 'assistant' ? num(w, 'staff.assistantHours') / 2 : undefined);
 /** The verdict on hiring one at the usual pay. */
 const usualAdvice = (w: World, r: Role, at?: number): Advice => hireAdvice(w, r, offers(w, r, hoursOf(w, r))[1]!, hoursOf(w, r), at);
-export function pros(w: World): Pro[] {
-  const net = monthlyPicture(w).net, n = activeStudents(w).length;
-  return ORDER.map((id): Pro => {
-    const base = { id, name: proName(id) };
-    if (id === 'accountant') { if (w.law.files === 'accountant' || w.staff.some((s) => s.role === 'finance')) return { ...base, state: 'have', note: '', near: 1 }; const now = isRegistered(w) && (n >= 12 || (n >= 5 && week(w).rest < num(w, 'time.restNeed'))); return { ...base, state: now ? 'now' : 'later', note: now ? 'You still do the tax papers yourself' : 'From about 12 students', near: clamp(n / 12, 0, 1) }; }
-    if (id === 'agency') { if (w.agency) return { ...base, state: 'have', note: '', near: 1 }; const a = agencyAdvice(w), fee = num(w, 'office.agency') * 4; return { ...base, state: a.tone === 'good' ? 'now' : 'later', note: a.tone === 'good' ? 'They say where to open next' : a.key ?? 'When you want to open more branches', near: branches(w).length ? Math.min(1, n / 25, Math.max(0, net) / fee) : 0 }; }
-    const at = id === 'manager' ? branches(w).find((x) => !managerOf(w, x)) : undefined, have = id === 'manager' ? branches(w).length > 0 && branches(w).every((x) => managerOf(w, x)) : w.staff.some((s) => s.role === id);
-    if (id === 'teacher') { const need = isRegistered(w) ? teacherNeed(w) : undefined; if (need) return { ...base, state: 'now', note: need, near: 1 }; return have ? { ...base, state: 'have', note: '', near: 1 } : { ...base, state: 'later', note: 'When your week is full', near: clamp(1 - (week(w).rest - num(w, 'time.restNeed')) / 40, 0, 1) }; }
-    if (have) return { ...base, state: 'have', note: '', near: 1 };
-    const a = usualAdvice(w, id, at), wage = offers(w, id, hoursOf(w, id))[1]!, now = a.tone === 'good' && !hireBlock({ ...w, scheduled: [], inbox: [] }, id, at);
-    const near = id === 'assistant' ? n / Math.max(1, Math.ceil((4 + num(w, 'time.perStaff')) / num(w, 'time.adminPerStudent'))) : id === 'manager' ? (branches(w).length ? Math.max(0, siteMoney(w, at).left) / (wage * 2) : 0) : id === 'finance' ? Math.min(net / (wage * 1.5), couldFind(w) / wage) : Math.max(0, net) / (wage * 2.5);
-    return { ...base, state: now ? 'now' : 'later', note: now ? WHY[id](w, at) : a.key ?? 'Not yet', near: clamp(near, 0, now ? 1 : 0.95), ...(at && { at }) };
-  });
+function look(w: World, id: ProId, net = monthlyPicture(w).net): Pro {
+  const n = activeStudents(w).length;
+  const base = { id, name: proName(id) };
+  if (id === 'accountant') { if (w.law.files === 'accountant' || w.staff.some((s) => s.role === 'finance')) return { ...base, state: 'have', note: '', near: 1 }; const now = isRegistered(w) && (n >= 12 || (n >= 5 && week(w).rest < num(w, 'time.restNeed'))); return { ...base, state: now ? 'now' : 'later', note: now ? 'You still do the tax papers yourself' : 'From about 12 students', near: clamp(n / 12, 0, 1) }; }
+  if (id === 'agency') { if (w.agency) return { ...base, state: 'have', note: '', near: 1 }; const a = agencyAdvice(w), fee = num(w, 'office.agency') * 4; return { ...base, state: a.tone === 'good' ? 'now' : 'later', note: a.tone === 'good' ? 'They say where to open next' : a.key ?? 'When you want to open more branches', near: branches(w).length ? Math.min(1, n / 25, Math.max(0, net) / fee) : 0 }; }
+  const at = id === 'manager' ? branches(w).find((x) => !managerOf(w, x)) : undefined, have = id === 'manager' ? branches(w).length > 0 && branches(w).every((x) => managerOf(w, x)) : w.staff.some((s) => s.role === id);
+  if (id === 'teacher') { const need = isRegistered(w) ? teacherNeed(w) : undefined; if (need) return { ...base, state: 'now', note: need, near: 1 }; return have ? { ...base, state: 'have', note: '', near: 1 } : { ...base, state: 'later', note: 'When your week is full', near: clamp(1 - (week(w).rest - num(w, 'time.restNeed')) / 40, 0, 1) }; }
+  if (have) return { ...base, state: 'have', note: '', near: 1 };
+  const a = usualAdvice(w, id, at), wage = offers(w, id, hoursOf(w, id))[1]!, now = a.tone === 'good' && !hireBlock({ ...w, scheduled: [], inbox: [] }, id, at);
+  const near = id === 'assistant' ? n / Math.max(1, Math.ceil((4 + num(w, 'time.perStaff')) / num(w, 'time.adminPerStudent'))) : id === 'manager' ? (branches(w).length ? Math.max(0, siteMoney(w, at).left) / (wage * 2) : 0) : id === 'finance' ? Math.min(net / (wage * 1.5), couldFind(w) / wage) : Math.max(0, net) / (wage * 2.5);
+  return { ...base, state: now ? 'now' : 'later', note: now ? WHY[id](w, at) : a.key ?? 'Not yet', near: clamp(near, 0, now ? 1 : 0.95), ...(at && { at }) };
 }
+export const pros = (w: World): Pro[] => { const net = monthlyPicture(w).net; return ORDER.map((id) => look(w, id, net)); };
 const WHY: Record<Exclude<Role, 'teacher'>, (w: World, at?: number) => string> = {
   assistant: () => 'You still answer every message', marketing: () => 'You still do the marketing yourself', hr: (w) => `You look after ${w.staff.length} people alone`,
   manager: (w, at) => `Nobody runs ${districtName(siteOf(w, at).base)}`, finance: () => 'Nobody checks where your money goes', head: () => 'Too many students miss their goals',
@@ -41,7 +40,9 @@ export const nextPros = (w: World) => pros(w).filter((p) => p.state !== 'have').
 /** Once a week, at most one suggestion in two weeks. A no is respected for three months. The HR director speaks for the staff once there is one. */
 export function prosWeek(w: World) {
   const since = (k: string) => (w.seen[k] ? daysBetween(w.seen[k]!, w.date) : 999); if (since('pro') < 14 || w.inbox.some((c) => c.def === 'pro' || c.def === 'hrAsk')) return;
-  const hr = !!inOffice(w, 'hr'), p = pros(w).find((x) => x.state === 'now' && since(`pro:${x.id}`) > 90 && (x.id === 'accountant' || (x.id === 'agency' ? !agencyBlock(w) : !hr && !hireBlock(w, x.id, x.at)))); if (!p) return;
+  if (!isRegistered(w) || activeStudents(w).length < 4) return; // nobody needs a team yet
+  const hr = !!inOffice(w, 'hr'), net = monthlyPicture(w).net, ask = ORDER.filter((id) => since(`pro:${id}`) > 90 && (id === 'accountant' || (id === 'agency' ? !agencyBlock(w) : !hr && !hiring(w))));
+  let p: Pro | undefined; for (const id of ask) { const x = look(w, id, net); if (x.state === 'now' && (id === 'accountant' || id === 'agency' || !hireBlock(w, id, x.at))) { p = x; break; } } if (!p) return;
   w.seen.pro = w.seen[`pro:${p.id}`] = w.date; addCard(w, 'pro', { pro: p.id, why: p.note, ...(p.at && { at: p.at }) });
 }
 const A = (id: ProId) => (id === 'accountant' ? 'an accountant' : id === 'agency' ? 'an expansion agency' : ROLES[id].a);
