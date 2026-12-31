@@ -1,5 +1,6 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
+import { repNeed } from './sales';
 import { allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week } from './core';
 import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
@@ -33,7 +34,7 @@ export function groupAdvice(w: World, place: 'room' | 'online', teacher: number 
 }
 
 // ---------------- the team ----------------
-/** Hours a week an assistant would really take off you, after the time it takes to look after them. */
+/** Hours a week an account rep would really take off you, after the time it takes to look after them. */
 export function assistantGain(w: World, hours: number): number {
   const has = w.staff.some((s) => s.role === 'assistant' && s.minutes < (s.hours ?? num(w, 'staff.assistantHours')) * 50);
   const now = has ? 0 : activeStudents(w).length * num(w, 'time.adminPerStudent') + enquiriesLately(w) / 4 * num(w, 'time.perEnquiry');
@@ -42,7 +43,7 @@ export function assistantGain(w: World, hours: number): number {
 /** Directors and managers cost the same every month, so the business has to carry them first. */
 function leaderAdvice(w: World, role: Exclude<Role, 'assistant' | 'teacher'>, wage: number, at?: number): Advice {
   const net = monthlyPicture(w).net, after = net - wage, pay = people(Math.ceil(wage / Math.max(1, w.business.price))), nums: Advice['nums'] = [['Costs', money(wage)], ['Paid for by', pay], ['Your month', money(after)]];
-  const does = { marketing: 'They ask people to be filmed, post the videos and run your adverts. It takes months to show.', hr: 'They see who is missing, choose new people, sign the papers and talk to anyone who wants to leave.', manager: 'They look after the cleaner, the security, the teachers and what breaks, and find a substitute when a teacher is away.' , finance: 'They do the tax papers and show where money is lost. They bring no students.', head: 'They find out why students fail, train the teachers and offer you fixes. Better results bring more people.' }[role], lines = [does, `They cost what ${pay} pay you.`, cashLine(w, after)];
+  const does = { marketing: 'They ask people to be filmed, post the videos and run your adverts. It takes months to show.', hr: 'They see who is missing, choose new people, sign the papers and talk to anyone who wants to leave.', manager: 'They look after the cleaner, the security, the teachers and what breaks, and find a substitute when a teacher is away.' , finance: 'They do the tax papers and show where money is lost. They bring no students.', sales: 'They lead your account reps: how many students each one takes, who works in which branch, and when to hire. Good training wins more people.', head: 'They find out why students fail, train the teachers and offer you fixes. Better results bring more people.' }[role], lines = [does, `They cost what ${pay} pay you.`, cashLine(w, after)];
   const no = (word: string, key: string): Advice => ({ tone: 'bad', word, nums, key, lines });
   if (role === 'marketing' && !canAdvertise(w)) return no('Not yet', 'Your contract does not allow adverts yet.');
   if (role === 'hr' && w.staff.length < 3) return no('Not yet', `Helps from about 3 people. You have ${w.staff.length}.`);
@@ -52,6 +53,7 @@ function leaderAdvice(w: World, role: Exclude<Role, 'assistant' | 'teacher'>, wa
     return found >= wage && cash(w) >= wage * 3 ? { tone: 'good', word: 'Good idea', nums: sums, key: 'It pays when you follow the advice.', lines } : { tone: 'mid', word: 'Can wait', nums: sums, key: found >= wage ? 'Keep three months of their pay in cash.' : 'They could not find enough to pay for themselves.', lines };
   }
   if (role === 'head') { const r = record(w); if (r.all < 5) return no('Not yet', 'First you need some test results.'); if (r.met / r.all > 0.8) return { tone: 'mid', word: 'Can wait', nums, key: `${r.met} of ${r.all} reach their goal already.`, lines }; }
+  if (role === 'sales') { const n = w.staff.filter((s) => s.role === 'assistant').length; if (n < 2) return no('Not yet', 'Helps from two account representatives.'); }
   const thin = cash(w) < wage * 3, save: Advice = { tone: 'mid', word: 'Save first', nums, key: 'Keep three months of their pay in cash.', lines };
   if (role === 'manager') {
     if (siteOf(w, at).space !== 'own') return no('Not yet', 'You need your own room first.');
@@ -87,13 +89,15 @@ export function teacherNeed(w: World): string | undefined {
 export function hireAdvice(w: World, role: Role, wage: number, hours = num(w, 'staff.assistantHours'), at?: number): Advice {
   if (role !== 'assistant' && role !== 'teacher') return leaderAdvice(w, role, wage, at);
   const net = monthlyPicture(w).net, tight = week(w).rest < num(w, 'time.restNeed');
-  if (role === 'assistant' && w.seen.overtime && w.staff.some((s) => s.role === 'assistant') && daysBetween(w.seen.overtime, w.date) < 14 && net > wage) return { tone: 'good', word: 'Good idea', nums: [['Costs', money(wage)], ['Your month', money(net - wage)]], key: 'Your assistant works overtime and may leave.', lines: ['Everything still gets done, but every extra hour makes them less happy.'] };
+  const more = role === 'assistant' ? repNeed(w) : undefined;
+  if (more && net > wage) return { tone: 'good', word: 'Good idea', nums: [['Costs', money(wage)], ['Your month', money(net - wage)]], key: `${more.why}.`, lines: ['Every branch needs an account representative. With too many students they work badly, get tired and leave.'] };
+  if (role === 'assistant' && w.seen.overtime && w.staff.some((s) => s.role === 'assistant') && daysBetween(w.seen.overtime, w.date) < 14 && net > wage) return { tone: 'good', word: 'Good idea', nums: [['Costs', money(wage)], ['Your month', money(net - wage)]], key: 'Your account rep works overtime and may leave.', lines: ['Everything still gets done, but every extra hour makes them less happy.'] };
   if (role === 'assistant') {
     const gain = assistantGain(w, hours), after = net - wage, safe = lasts(w, after) ?? 99, enough = Math.ceil((4 + num(w, 'time.perStaff')) / num(w, 'time.adminPerStudent'));
     const lines = [`They cost what ${people(Math.ceil(wage / Math.max(1, w.business.price)))} pay you.`, gain > 0 ? `You get back about ${h1(gain)} a week, after the time you spend on them.` : 'You would spend more time on them than they save you.', cashLine(w, after)];
     const nums: Advice['nums'] = [['Costs', money(wage)], ['Saves a week', `${Math.max(0, Math.round(gain * 10) / 10)} h`], ['Your month', money(after)]];
     if (gain < 2) return { tone: 'bad', word: 'Not yet', nums, key: `Helps from about ${people(enough)}.`, lines: [...lines, `It starts to help at about ${people(enough)}. You have ${activeStudents(w).length}.`] };
-    if (safe < 6) return { tone: 'bad', word: 'Too risky', nums, key: 'Fix your monthly loss first.', lines: [...lines, 'Fix the monthly loss first. An assistant saves time, not money.'] };
+    if (safe < 6) return { tone: 'bad', word: 'Too risky', nums, key: 'Fix your monthly loss first.', lines: [...lines, 'Fix the monthly loss first. An account rep saves time, not money.'] };
     return after >= 0 && (tight || gain >= 4) ? { tone: 'good', word: 'Good idea', nums, lines } : { tone: 'mid', word: 'Only if you use the time', nums, key: 'Use the free hours to find students.', lines: [...lines, 'It pays off when the free hours bring in new students.'] };
   }
   const pay = wage * lessonsAMonth(w), mine = myGroups(w), still = mine.filter((g) => groupMoney(w, g).left - pay > 0), room = roomCostPerMonth(w), need = (cost: number) => Math.ceil(cost / Math.max(1, w.business.price));
@@ -137,7 +141,7 @@ export function advise(w: World): Note[] {
     if (!helped && part.n >= Math.min(need, groupMax(w, 'room')) && part.n > 1) out.push({ tone: 'good', go: 'people', text: `${part.n} people want ${part.p}s. Open a group` });
     const more = helped && !hiring(w) && !inOffice(w, 'hr') ? teacherNeed(w) : undefined; if (more) out.push({ tone: 'good', go: 'team', text: more });
     const ads = adResults(w).total; if (ads.asked >= 8 && ads.joined / ads.asked < 0.25) out.push({ tone: 'mid', go: 'city', text: `Only ${ads.joined} of ${ads.asked} from adverts joined` });
-    if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const half = num(w, 'staff.assistantHours') / 2, a = hireAdvice(w, 'assistant', usual(w, 'assistant', half), half); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An assistant would save you ${h1(assistantGain(w, half))} a week` }); }
+    if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const half = num(w, 'staff.assistantHours') / 2, a = hireAdvice(w, 'assistant', usual(w, 'assistant', half), half); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An account rep would save you ${h1(assistantGain(w, half))} a week` }); }
     const hall = openGroups(w).filter((g) => g.place === 'room' && !g.at).length * roomCostPerMonth(w), own = ownRent(w, w.business.base);
     if (w.business.space === 'cowork' && hall > own * 1.4 && cash(w) > own * 3 + num(w, 'space.ownSetup')) out.push({ tone: 'good', go: 'city', text: `Room hire costs ${money(hall)} a month. Your own room costs about ${money(own)}` });
     const empty = sitesOf(w).find((x) => x.lease && x.openedOn < addDays(w.date, -45) && !openGroups(w).some((g) => g.at === x.id));

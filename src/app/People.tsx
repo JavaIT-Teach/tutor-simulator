@@ -9,6 +9,7 @@ import { Figure, Icon, moodTone, Sign } from './art';
 import { groupMoney } from '../engine/advice';
 import { askMove, giftCost, mergeInto, mergeLocked, mergeTargets, moveWorries, placesFor, recommended, type Ask, type Place } from '../engine/places';
 import { assign, teacherOf } from '../engine/staff';
+import { wantsTeacher } from '../engine/sales';
 import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
 import { NewGroup } from './NewGroup';
@@ -26,6 +27,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
   const close = () => { setGid(undefined); setSid(undefined); setCid(undefined); setAsk(undefined); setTo(undefined); };
   const ready = canTeach(w) && isRegistered(w), busy = w.inbox.length > 0;
   const asked = s?.movedAsk ? daysBetween(s.movedAsk, w.date) : 99, places = s && ask === 'move' ? placesFor(w, s) : [], top = recommended(places);
+  const rep = w.staff.find((x) => x.role === 'assistant' && x.id === s?.rep);
   const money1 = g && groupMoney(w, g);
   /** Someone whose level or time does not match the group they are in. */
   const misfit = (q: Student) => { const x = w.groups.find((k) => k.id === q.groupId)!, others = membersOf(w, x.id).filter((m) => m.id !== q.id); return x.part !== q.part || (others.length > 0 && others.every((m) => m.level !== q.level)); };
@@ -62,6 +64,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
       {s && <Sheet title={s.name} onClose={close}>
         <header className="card-top"><h2>{s.name}</h2><Figure id={s.id} ring={s.progress} tone={moodTone(s)} size={84} /></header>
         <p>{mood(s)}. {districtName(s.district)}. {s.adult ? 'Adult' : 'School pupil'}, {levelOf(s)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
+        {rep && <p className="muted small">Account rep: {rep.name}{wantsTeacher(w, s) && '. Looks for another teacher for them'}</p>}
         <Climb w={w} s={s} />
         <p className="muted">{s.mind.known ? `${LEARNED[s.mind.priority].note}.` : `You do not know yet what matters most to ${payerOf(s)}.`}</p>
         <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>{s.aim ? testName(s.aim.goal) : 'Goal'}</dt><dd className="num">{s.aim ? away(w, s.aim.by) : `${Math.round(s.progress)}%`}</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>

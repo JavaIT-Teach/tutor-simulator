@@ -195,8 +195,8 @@ export function moveAll(w: World, g: Group, to: Group, by: string): { yes: strin
   closeEmpty(w); return { yes, no };
 }
 /** Ask one person to change to a running group that suits them better. */
-export function movePerson(w: World, s: Student, p: Place, by: string): boolean {
-  const r = roll(w, 0.7, moveMods(w, s, p, 'why')); s.movedAsk = w.date;
+export function movePerson(w: World, s: Student, p: Place, by: string, extra: { label: string; add: number }[] = []): boolean {
+  const r = roll(w, 0.7, [...moveMods(w, s, p, 'why'), ...extra]); s.movedAsk = w.date;
   if (r.ok) s.groupId = p.gid;
   log(w, 'students', r.ok ? `${s.name} changed group` : `${s.name} stays in their group`, { detail: `${by} asked.`, causes: r.causes }); closeEmpty(w); return r.ok;
 }

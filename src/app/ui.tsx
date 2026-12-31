@@ -114,10 +114,10 @@ export function Pick<V extends string | number>({ label, note, value, options, o
     </fieldset>
   );
 }
-export function Stepper({ label, value, min = 0, max, unit = 'h', onChange }: { label: string; unit?: string; value: number; min?: number; max: number; onChange: (n: number) => void }) {
+export function Stepper({ label, value, min = 0, max, step = 1, unit = 'h', onChange }: { step?: number; label: string; unit?: string; value: number; min?: number; max: number; onChange: (n: number) => void }) {
   return (
     <div className="row stepper"><span>{label}</span>
-      <span><button aria-label={`Less ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button><b className="num">{value} {unit}</b><button aria-label={`More ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button></span>
+      <span><button aria-label={`Less ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - step))}>−</button><b className="num">{value} {unit}</b><button aria-label={`More ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + step))}>+</button></span>
     </div>
   );
 }

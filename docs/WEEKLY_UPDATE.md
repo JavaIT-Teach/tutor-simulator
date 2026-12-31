@@ -74,7 +74,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - 2 to 4 real choices, each with its own cost. At least one must be free and always open.
 - Do not hint at the right answer. A choice that looks sensible may have a cost that shows later.
 - An event about one person needs `subject` (`any`, `happy`, `unhappy`, `pupil`, `adult`). Then `{student}` is the student and `{payer}` is the parent or the adult student.
-- `staff`, `teachers` and `assistants` count the player’s team and can be used in `when`. Do not use `{staff}` or the department `team`: those events live in code.
+- `staff`, `teachers` and `assistants` count the player’s team and can be used in `when`. Do not use `{staff}` or the department `team`: those events live in code.  `assistants` means account representatives; the word “assistant” is never shown to the player.
 - `reached` and `missed` count the student tests of the last year that went well or badly. Use them for events about reputation, parents who compare, and proud or angry families.
 - Use only effects and conditions that already exist. A new kind needs code, so it waits.
 - The news has a source, but the size of the effect on a tutor is nearly always your guess. If so, label the event `guess`.

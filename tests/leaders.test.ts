@@ -85,7 +85,7 @@ describe('the HR director', () => {
     let w = big(); const help = team(w, 'assistant'); w = openSite(w, 'own', 'chilanzar').world; const site = w.sites!.at(-1)!.id, hr = team(w, 'hr'), a = team(w, 'manager'), b = team(w, 'manager', { at: site }), lost = team(w, 'manager', { at: 77777 }), t = team(w, 'teacher'), o = team(w, 'teacher'), idle = team(w, 'teacher');
     w.groups[0]!.teacher = t.id; Object.assign(w.groups[1]!, { teacher: t.id, at: site }); Object.assign(w.groups[2]!, { teacher: t.id, at: site }); Object.assign(w.groups[3]!, { teacher: o.id, place: 'online' });
     const l = teamByPlace(w), ids = (id: string) => l.find((c) => c.id === id)!.people.map((x) => x.s.id);
-    expect(ids('all')).toEqual([help.id, hr.id]); expect(ids('b0')).toEqual([a.id]); expect(ids(`b${site}`)).toEqual([b.id, t.id]); expect(ids('online')).toEqual([o.id]); expect(ids('none')).toEqual([lost.id, idle.id]);
+    expect(ids('all')).toEqual([hr.id]); expect(ids('b0')).toEqual([a.id, help.id]); expect(ids(`b${site}`)).toEqual([b.id, t.id]); expect(ids('online')).toEqual([o.id]); expect(ids('none')).toEqual([lost.id, idle.id]);
     expect(l.find((c) => c.id === `b${site}`)!.people[1]!.also).toHaveLength(1); expect(l.flatMap((c) => c.people)).toHaveLength(w.staff.length);
   });
 });

@@ -43,7 +43,7 @@ const pupil = (w: World) => teachers(w).filter((t) => t.skill < 80 && (!w.seen[`
 /** Every fix, the one that answers the biggest problem first. */
 export function remedies(w: World, st = study(w)): Remedy[] {
   const count = (r: Reason[]) => st.why.filter((x) => r.includes(x.id)).reduce((n, x) => n + x.n, 0), t = pupil(w), price = num(w, 'teach.course'), weak = t && st.people.find((p) => p.id === t.id)?.weak;
-  const cost: Record<Fix, string> = { extra: `${money(measureCost(w, { extra: w.date }))} a month`, mock: `${money(measureCost(w, { mock: w.date }))} a month`, calls: 'Free · Uses your assistant’s time', dates: 'Free · Slightly fewer people ask' };
+  const cost: Record<Fix, string> = { extra: `${money(measureCost(w, { extra: w.date }))} a month`, mock: `${money(measureCost(w, { mock: w.date }))} a month`, calls: 'Free · Uses your account rep’s time', dates: 'Free · Slightly fewer people ask' };
   return [
     ...(t ? [{ id: `course:${t.id}`, label: `Send ${t.name.split(' ')[0]} on a course`, hint: `Costs ${money(price)}`, does: 'Better lessons', on: false, score: count(['teacher']) * 1.2 + (weak ? 3 : 0) + 0.5, ...(cash(w) < price && { locked: 'Not enough cash' }) }] : []),
     ...(Object.keys(FIXES) as Fix[]).map((k) => ({ id: k, label: FIXES[k].label, hint: cost[k], does: FIXES[k].does, on: !!w.fixes?.[k], score: count(FIXES[k].for) - (k === 'dates' ? 0.4 : 0), ...(k === 'calls' && !w.staff.some((s) => s.role === 'assistant') && { locked: 'You need an assistant' }) })),

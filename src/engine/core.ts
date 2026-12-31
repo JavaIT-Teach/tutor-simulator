@@ -170,9 +170,9 @@ export const canTakeGroup = (w: World, gid: number, teacher?: number) => {
   return (!!teacher || !partBusy(w, g.part)) && !openGroups(w).some((x) => x.id !== gid && x.part === g.part && x.pattern === g.pattern && (x.slot ?? 0) === (g.slot ?? 0) && x.teacher === teacher);
 };
 export const ROLES: Record<Role, { name: string; a: string; pay: string }> = {
-  assistant: { name: 'Assistant', a: 'an assistant', pay: 'staff.assistantMonth' }, teacher: { name: 'Teacher', a: 'a teacher', pay: 'staff.teacherLesson' },
+  assistant: { name: 'Account representative', a: 'an account representative', pay: 'staff.assistantMonth' }, teacher: { name: 'Teacher', a: 'a teacher', pay: 'staff.teacherLesson' },
   marketing: { name: 'Marketing director', a: 'a marketing director', pay: 'staff.marketingMonth' }, hr: { name: 'HR director', a: 'an HR director', pay: 'staff.hrMonth' }, manager: { name: 'Branch manager', a: 'a branch manager', pay: 'staff.managerMonth' },
-  finance: { name: 'Finance manager', a: 'a finance manager', pay: 'staff.financeMonth' }, head: { name: 'Head of teaching', a: 'a head of teaching', pay: 'staff.headMonth' },
+  finance: { name: 'Finance manager', a: 'a finance manager', pay: 'staff.financeMonth' }, head: { name: 'Head of teaching', a: 'a head of teaching', pay: 'staff.headMonth' }, sales: { name: 'Head of sales', a: 'a head of sales', pay: 'staff.salesMonth' },
 };
 export const per = (r: Role) => (r === 'teacher' ? 'a lesson' : 'a month');
 /** Somebody with this job who is at work today. */
@@ -191,8 +191,8 @@ export const managerOf = (w: World, at?: number) => (siteOf(w, at).space === 'ow
 export const crewPay = (w: World, k: 'cleaner' | 'guard') => num(w, `staff.${k}Month`);
 export const crewOf = (w: World, at?: number) => { const x = siteOf(w, at), on = (d?: string) => x.space === 'own' && !!d && d !== 'no'; return { cleaner: on(x.crew?.cleaner), guard: on(x.crew?.guard) }; };
 export const crewCost = (w: World, at?: number) => { const c = crewOf(w, at); return (c.cleaner ? crewPay(w, 'cleaner') : 0) + (c.guard ? crewPay(w, 'guard') : 0); };
-/** People you look after yourself. An HR director takes over the assistants and teachers, and a branch manager the teachers in that branch. */
-export const underYou = (w: World) => { const hr = inOffice(w, 'hr'); return w.staff.filter((s) => (s.role !== 'assistant' && s.role !== 'teacher') || !(hr || (s.role === 'teacher' && openGroups(w).some((g) => g.teacher === s.id && g.place === 'room' && managerOf(w, g.at))))).length; };
+/** People you look after yourself. An HR director takes over the account representatives and teachers, a head of sales the account representatives, and a branch manager the teachers in that branch. */
+export const underYou = (w: World) => { const hr = inOffice(w, 'hr'), boss = inOffice(w, 'sales'); return w.staff.filter((s) => !(boss && s.role === 'assistant') && (s.role !== 'assistant' && s.role !== 'teacher') || !(hr || (s.role === 'teacher' && openGroups(w).some((g) => g.teacher === s.id && g.place === 'room' && managerOf(w, g.at))))).length; };
 /** Hours a week that go into finding people: yours, and those of your marketing director. */
 export const outreachNow = (w: World) => { const x = inOffice(w, 'marketing'); return w.plan.outreach + (x ? num(w, 'staff.marketHours') * (0.5 + x.skill / 120) : 0); };
 export const teachers = (w: World) => w.staff.filter((s) => s.role === 'teacher');

@@ -84,7 +84,7 @@ export const TEAM_EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'team_hire_friend', dept: 'team', title: 'Your aunt knows the perfect assistant', weight: 9, once: true, body: 'Her neighbour’s son. “He is very good with computers and he is always at home.”', when: [['staff', '>=', 1]], why: 'The family heard that you hire people now.',
+    id: 'team_hire_friend', dept: 'team', title: 'Your aunt knows the perfect account rep', weight: 9, once: true, body: 'Her neighbour’s son. “He is very good with computers and he is always at home.”', when: [['staff', '>=', 1]], why: 'The family heard that you hire people now.',
     choices: [
       { id: 'meet', label: 'Meet him for tea', ok: out('He is charming and does not want a job. He wants English lessons.', me('family', 3), { op: 'enquiry', min: 2, max: 10, trust: 15, source: 'Your aunt’s neighbour' }) },
       { id: 'no', label: 'Say you are not looking', ok: out('“I already told him yes.” You sort it out over three phone calls.', me('family', -3)) },

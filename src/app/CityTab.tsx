@@ -77,7 +77,7 @@ export function CityTab({ w, apply, report, go, start }: { start?: 'map' | 'ads'
   );
 }
 
-/** One more place to teach. It needs a student and an assistant. */
+/** One more place to teach. It needs a student and an account rep. */
 function NewPlace({ w, from, go, close, report, advertise }: { w: World; from: string; go: (t: string) => void; close: () => void; report: (r: { world: World; result: Result }) => void; advertise: () => void }) {
   const lives = (id: string) => w.students.filter((s) => s.district === id && (s.status === 'active' || s.status === 'waiting')).length, free = DISTRICTS.filter((d) => !hereAlready(w, d.id)), most = [...free].sort((a, b) => lives(b.id) - lives(a.id))[0], [d, setD] = useState(free.some((x) => x.id === from) ? from : most?.id ?? from), [kind, setKind] = useState<SpaceId>('own');
   const has = siteNeeds(w), ready = has.student && has.assistant, block = siteBlock(w, kind, d), cost = siteCost(w, kind, d);
@@ -85,8 +85,8 @@ function NewPlace({ w, from, go, close, report, advertise }: { w: World; from: s
     <h2>Open another location</h2>
     {!ready ? <>
       <p className="muted">First you need:</p>
-      <ul className="list">{([['One student', has.student], ['One assistant', has.assistant]] as const).map(([t, ok]) => <li key={t} className="row"><span>{t}</span><b className={ok ? 'good' : 'bad'}>{ok ? 'Yes' : 'Not yet'}</b></li>)}</ul>
-      <div className="actions">{!has.assistant && <button className="primary" onClick={() => go('team')}>Hire an assistant</button>}{!has.student && <button className={has.assistant ? 'primary' : ''} onClick={advertise}>Find a student</button>}</div>
+      <ul className="list">{([['One student', has.student], ['One account rep', has.assistant]] as const).map(([t, ok]) => <li key={t} className="row"><span>{t}</span><b className={ok ? 'good' : 'bad'}>{ok ? 'Yes' : 'Not yet'}</b></li>)}</ul>
+      <div className="actions">{!has.assistant && <button className="primary" onClick={() => go('team')}>Hire an account rep</button>}{!has.student && <button className={has.assistant ? 'primary' : ''} onClick={advertise}>Find a student</button>}</div>
     </> : <>
       <h3>Where?</h3><select className="where" aria-label="District" value={d} onChange={(e) => setD(e.target.value)}>{free.map((x) => <option key={x.id} value={x.id}>{x.name}, {lives(x.id)} of your people</option>)}</select>
       <h3>What kind?</h3>

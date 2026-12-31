@@ -1,6 +1,6 @@
 import type { Challenge, Measure } from '../data/challenges';
 import type { SpaceId } from './core';
-export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head';
+export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head' | 'sales';
 /** What the head of teaching runs all year. */
 export type Fix = 'extra' | 'mock' | 'calls' | 'dates';
 /** People who work in one branch: the day they started, or 'no' if you decided against them. */
@@ -120,6 +120,12 @@ export interface Student {
   movedAsk?: ISODate;
   /** Did they, or their parent, agree to be filmed? Missing means nobody asked. */
   film?: 'yes' | 'no';
+  /** The account representative who looks after them. */
+  rep?: number;
+  /** How often somebody called them again after they went cold. */
+  called?: number;
+  /** A teacher they do not get on with. */
+  dislikes?: number;
   /** Lessons missed in a row. */
   streak?: number;
   source: string; factors: Record<string, number>; attended: number; missed: number;
@@ -153,9 +159,9 @@ export interface Staff {
   id: number; name: string; role: Role; from: ISODate;
   /** Sum a lesson for a teacher, sum a month for everybody else. */
   wage: number; owed: number;
-  /** Hours a week for an assistant. Missing means the usual contract. */
+  /** Hours a week for an account representative. Missing means the usual contract. */
   hours?: number;
-  /** The branch a manager looks after. Missing means the first one. */
+  /** The branch a manager or an account representative works in. Missing means the first one. */
   at?: number;
   /** Did they agree to be filmed? */
   film?: 'yes' | 'no';
@@ -229,7 +235,7 @@ export interface World {
   /** What the team did without you, for the last two months. */
   handled?: { on: ISODate; k: string; bad?: boolean; note?: string }[];
   /** Decisions the player took back from the team. Missing means the team may decide. */
-  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean; daily?: boolean; coach?: boolean; swap?: boolean };
+  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean; daily?: boolean; coach?: boolean; swap?: boolean; reps?: boolean; refer?: boolean };
   /** Fixes the player picked, and since when. */
   fixes?: Partial<Record<Fix, ISODate>>;
   /** What the marketing director may spend on adverts in a month. */
@@ -239,6 +245,8 @@ export interface World {
   /** A consulting agency, paid by the month. */
   agency?: { from: ISODate };
   /** The big goal you are working on, and the ones behind you. */
+  /** What your account representatives spend their time on. Missing means both. */
+  sales?: 'find' | 'both' | 'keep';
   quest?: Quest; projects?: Project[]; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];
   /** How hard the game pushes: 1 is normal. It rises when you win and falls when you lose. */
   hard?: number;

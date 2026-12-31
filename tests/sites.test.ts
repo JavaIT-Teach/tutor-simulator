@@ -17,8 +17,8 @@ const group = (w: World, id: number, n: number, o: Partial<Student> = {}) => { w
 const ready = (n = 5) => { const w = helper(free()); group(w, 901, n); return w; };
 
 describe('another location', () => {
-  it('needs one student and one assistant, and nothing else', () => {
-    const w = free(); expect(siteBlock(w, 'own', 'sergeli')).toContain('student'); group(w, 901, 1); expect(siteBlock(w, 'own', 'sergeli')).toContain('assistant');
+  it('needs one student and one account rep, and nothing else', () => {
+    const w = free(); expect(siteBlock(w, 'own', 'sergeli')).toContain('student'); group(w, 901, 1); expect(siteBlock(w, 'own', 'sergeli')).toContain('account rep');
     helper(w); expect(siteBlock(w, 'own', 'sergeli')).toBeUndefined(); expect(siteBlock(w, 'own', w.business.base)).toContain('already');
     expect(openSite(free(), 'own', 'sergeli').world.sites).toBeUndefined();
   });

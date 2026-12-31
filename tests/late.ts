@@ -14,8 +14,8 @@ export function rich(seed = 1): World {
   let w = world({ hasJob: false, savings: 900_000_000 }, seed); w.business.registeredOn = w.date; w.business.reputation = 85; w.business.audience = 900; w.law.receipts = w.date;
   w.business.space = 'own'; w.business.rooms = 2; w.business.lease = { monthly: 13_000_000, deposit: 13_000_000, until: addDays(w.date, 330) };
   const add = (role: Role, at?: number) => { applicants(w, role, offers(w, role)[1]!, undefined, { at, better: 12 }); const s = w.candidates[0]!; w.candidates = []; s.papers = 'full'; s.from = addDays(w.date, -200); if (at) s.at = at; w.staff.push(s); return s; };
-  for (const r of ['assistant', 'assistant', 'hr', 'marketing', 'head', 'finance', 'manager'] as const) add(r);
-  for (const d of ['yunusabad', 'chilanzar']) { const at = w.nextId++; (w.sites ??= []).push({ id: at, base: d, space: 'own', rooms: 1, lease: { monthly: 6_500_000, deposit: 6_500_000, until: addDays(w.date, 330) } } as NonNullable<World['sites']>[number]); add('manager', at); }
+  for (const r of ['assistant', 'sales', 'hr', 'marketing', 'head', 'finance', 'manager'] as const) add(r);
+  for (const d of ['yunusabad', 'chilanzar']) { const at = w.nextId++; (w.sites ??= []).push({ id: at, base: d, space: 'own', rooms: 1, lease: { monthly: 6_500_000, deposit: 6_500_000, until: addDays(w.date, 330) } } as NonNullable<World['sites']>[number]); add('manager', at); add('assistant', at); }
   w = setBrand(w, 'Test'); const places = [undefined, ...w.sites!.map((x) => x.id)], parts = ['evening', 'afternoon', 'morning'] as const; let id = 90_000;
   for (const at of places) for (const pattern of ['A', 'B'] as const) for (const part of parts) for (let slot = 0; slot < (at ? 1 : 2); slot++) {
     const t = w.staff.filter((s) => s.role === 'teacher').find((s) => w.groups.filter((g) => g.teacher === s.id).length < 4 && !w.groups.some((g) => g.teacher === s.id && g.part === part && g.pattern === pattern && g.slot === slot)) ?? add('teacher');

@@ -1,5 +1,5 @@
 /**
- * The assistant looks after the groups: who sits where, online or in a room, and who teaches.
+ * The account rep looks after the groups: who sits where, online or in a room, and who teaches.
  * The owner's rules: a small group is online, from `rule.room` students it gets a room, and from `rule.teacher` a hired teacher takes it over.
  * Nothing is done that would make a group lose money, and people are always asked before they move.
  */
@@ -10,6 +10,7 @@ import { PARTS, addToFactor, allSites, districtName, farFrom, roomWord, siteOf, 
 import { daysBetween } from './dates';
 import { roll } from './effects';
 import { gather, mergeLocked, mergeTargets, moveAll, movePerson, placeOdds, placesFor, setGroupPlace, type NewGroup } from './places';
+import { repFor } from './sales';
 import { addCard, joinGroup } from './sim';
 
 const first = (x: Staff) => x.name.split(' ')[0]!;
@@ -46,7 +47,7 @@ const suits = (s: Student, m: Student[]) => m.every((x) => Math.abs(x.level - s.
 
 /** Offer someone from the waiting list a free chair in a running group. */
 export function offerSeat(w: World, s: Student, causes: Cause[] = []): boolean {
-  const x = mayPlace(w) && !lately(w, s) ? w.staff.find((k) => k.role === 'assistant') : undefined; if (!x) return false;
+  const x = mayPlace(w) && !lately(w, s) ? repFor(w, s) : undefined; if (!x) return false;
   const p = placesFor(w, s).find((k) => k.gid && k.part === s.part && (k.place === 'room' || s.onlineOk) && suits(s, membersOf(w, k.gid)) && k.fit >= 10); if (!p) return false;
   const odds = placeOdds(w, s, p.part, p.place, p.at);
   if (odds) { const r = roll(w, 0.8, odds); if (!r.ok) { s.movedAsk = w.date; log(w, 'students', `${s.name} waits for another group`, { detail: `${first(x)} offered a place, and they said no.`, causes: r.causes }); return false; } causes = [...causes, ...r.causes]; }
@@ -119,7 +120,7 @@ function join(w: World): boolean {
   for (const g of openGroups(w).filter((x) => membersOf(w, x.id).length < roomFrom(w)).sort((a, b) => membersOf(w, a.id).length - membersOf(w, b.id).length)) {
     if (membersOf(w, g.id).some((s) => lately(w, s)) || mergeLocked(w, g)) continue;
     const t = mergeTargets(w, g).find((x) => !x.worry.includes('another time of day') && !(x.to.place === 'online' && membersOf(w, g.id).some((s) => !s.onlineOk) && g.place === 'room')); if (!t) continue;
-    const n = moveAll(w, g, t.to, 'Your assistant'); handled(w, 'move', false, `${n.yes.length} of ${n.yes.length + n.no.length} moved to ${groupName(w, t.to)}`); return true;
+    const n = moveAll(w, g, t.to, 'Your account rep'); handled(w, 'move', false, `${n.yes.length} of ${n.yes.length + n.no.length} moved to ${groupName(w, t.to)}`); return true;
   }
   return false;
 }
@@ -132,7 +133,7 @@ function shuffle(w: World) {
     // leaving must not push the old group below what it needs
     if (m.length && groupMoney(w, g).left > 0 && groupMoney(w, g).left - s.price <= 0) continue;
     const p = placesFor(w, s).find((x) => x.gid && x.part === s.part && (x.place === 'room' || s.onlineOk) && membersOf(w, x.gid).some((k) => k.level === s.level) && x.fit > 40); if (!p) continue;
-    const ok = movePerson(w, s, p, 'Your assistant'); handled(w, 'move', false, ok ? `${s.name} moved to a better group` : `${s.name} was asked to move, and said no`); return;
+    const ok = movePerson(w, s, p, 'Your account rep'); handled(w, 'move', false, ok ? `${s.name} moved to a better group` : `${s.name} was asked to move, and said no`); return;
   }
 }
 

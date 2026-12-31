@@ -19,6 +19,7 @@ import { clashCards } from './sites';
 import { studyDay, studyWeek } from './study';
 import { prosWeek } from './pros';
 import { questDay } from './quest';
+import { salesWeek } from './sales';
 import { projectDay } from './meeting';
 import { solve } from './duty';
 import { agencyDay, brandMonth } from './chain';
@@ -209,7 +210,7 @@ function fire(w: World, d: Scheduled) {
   }
   if (d.def === 'applicants') {
     const at = d.ctx.at ? Number(d.ctx.at) : undefined; const old = d.ctx.old ? w.staff.find((s) => s.id === d.ctx.old) : undefined; if (d.ctx.old && (!old || !inOffice(w, 'hr'))) return; if (d.ctx.role === 'manager' && !old && (siteOf(w, at).space !== 'own' || managerOf(w, at) || (at && !sitesOf(w).some((x) => x.id === at)))) return;
-    const hr = d.ctx.hr ? inOffice(w, 'hr') : undefined; applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage), d.ctx.hours ? Number(d.ctx.hours) : undefined, { at, better: hr ? (hr.skill - 40) * 0.2 : 0 });
+    const hr = d.ctx.hr ? inOffice(w, 'hr') ?? (d.ctx.role === 'assistant' ? inOffice(w, 'sales') : undefined) : undefined; applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage), d.ctx.hours ? Number(d.ctx.hours) : undefined, { at, better: hr ? (hr.skill - 40) * 0.2 : 0 });
     if (hr) { choose(w, hr, d.causes, old); return; } addCard(w, 'applicants', d.ctx, d.causes); return; }
   if (d.def === 'sys:project') { projectDay(w, Number(d.ctx.pid)); return; }
   if (d.def === 'sys:inspect') { inspect(w, d.causes); return; }
@@ -225,7 +226,7 @@ function fire(w: World, d: Scheduled) {
 }
 /** Your team takes it if it is their work. Otherwise it comes to you. */
 function ask(w: World, def: string, ctx: Card['ctx'], causes: Cause[]) { if (!delegate(w, def, ctx, causes)) addCard(w, def, ctx, causes); }
-function enquiry(w: World, source: string, trust: number, causes: Cause[], o: Parameters<typeof newLead>[3] = {}) {
+export function enquiry(w: World, source: string, trust: number, causes: Cause[], o: Parameters<typeof newLead>[3] = {}) {
   const s = newLead(w, source, trust, o);
   ask(w, 'enquiry', { sid: s.id }, causes);
 }
@@ -252,6 +253,7 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
 }
 
 function weekly(w: World) {
+  salesWeek(w);
   leadersWeek(w);
   studyWeek(w);
   prosWeek(w);

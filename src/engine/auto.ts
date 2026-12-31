@@ -18,7 +18,7 @@ export function autoResult(w: World, def: 'soon' | 'ready', ctx: Card['ctx']): b
   const r = RESULT_CARDS[def]!.resolve(w, newCard(w, def, ctx, []), { soon: 'tell', ready: 'keep' }[def]);
   log(w, 'team', `${t.name.split(' ')[0]} spoke with ${s.name} about the test`, { detail: r.title, causes: r.causes }); handled(w, 'tests', r.tone === 'bad'); return true;
 }
-/** Somebody wants to join. The assistant finds a place, or keeps them on the list and asks you about everybody at once. */
+/** Somebody wants to join. The account rep finds a place, or keeps them on the list and asks you about everybody at once. */
 export function seat(w: World, sid: number, causes: Cause[] = []) { const s = w.students.find((x) => x.id === sid); if (s && !offerSeat(w, s, causes) && !mayPlace(w)) addCard(w, 'place', { sid }, causes); }
 export interface Queue { g: NewGroup; ids: number[]; a: Advice }
 /** New groups that the waiting list could fill today, the one that earns most first. */

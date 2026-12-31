@@ -18,7 +18,7 @@ export function siteBlock(w: World, space: SpaceId, d: string): string | undefin
   if (!isRegistered(w)) return 'Register in Money first';
   const has = siteNeeds(w);
   if (!has.student) return 'You need a student first';
-  if (!has.assistant) return 'You need an assistant first';
+  if (!has.assistant) return 'You need an account rep first';
   if (!DISTRICTS.some((x) => x.id === d) || hereAlready(w, d)) return 'You teach here already';
   if (space === 'classroom') return 'Only for your first place';
   if (cash(w) < siteCost(w, space, d)) return 'Not enough cash';
@@ -30,7 +30,7 @@ export function openSite(w0: World, space: SpaceId, d: string): { world: World; 
   if (space === 'own') { post(w, 'room', -rent, `Deposit, ${name}`); post(w, 'room', -rent, `First month, ${name}`); post(w, 'setup', -(paid - rent * 2), `Desks, board and lamps, ${name}`); }
   (w.sites ??= []).push({ id: newId(w), base: d, space, openedOn: w.date, ...(space === 'own' && { lease: { monthly: rent, deposit: rent, until: addDays(w.date, 182) } }) });
   log(w, 'space', `You opened a place in ${name}`, { detail: paid ? `It cost ${money(paid)} to open.` : 'You pay for each lesson there.', major: true, tone: 'good' });
-  return { world: w, result: { title: `${name} is open`, text: w.leave?.place === false ? 'Open a group there in People.' : 'Your assistant will bring groups there when it pays.', causes: [], tone: 'good' } };
+  return { world: w, result: { title: `${name} is open`, text: w.leave?.place === false ? 'Open a group there in People.' : 'It needs its own account rep. They bring groups there when it pays.', causes: [], tone: 'good' } };
 }
 /** The deposit comes back only at the end of the lease. */
 export function endLease(w: World, x: Lease, name: string) {
@@ -46,6 +46,7 @@ export function shutSite(w: World, id: number) {
     setGroupPlace(w, g, fits ? 'room' : 'online');
   }
   if (x.lease) endLease(w, x.lease, districtName(x.base));
+  for (const k of w.staff) if (k.role === 'assistant' && k.at === id) delete k.at;
   // the manager takes over your first branch if nobody looks after it, or leaves
   const boss = w.staff.find((k) => k.role === 'manager' && k.at === id);
   if (boss) { if (w.business.space === 'own' && !managerOf(w)) delete boss.at; else goodbye(w, boss, `${boss.name} left with the branch`, [{ label: 'You closed their branch' }], partingCost(w, boss)); }

@@ -443,7 +443,7 @@ const CARDS: Record<string, Handler> = {
       return { title: `${x.name} joins you`, text: x.role !== 'teacher' ? 'They work for you from today. Next: the contract.' : 'They work for you from today. Next: the contract, then their first group.', causes: [], tone: 'good' };
     },
   },
-  /** The assistant brings the whole waiting list at once. */
+  /** The account rep brings the whole waiting list at once. */
   queue: {
     view(w) {
       const n = w.students.filter((s) => s.status === 'waiting').length, plans = queuePlans(w);
@@ -453,7 +453,7 @@ const CARDS: Record<string, Handler> = {
     },
     resolve(w, _c, id) {
       const p = queuePlans(w).find((x) => id === `q:${x.g.place}:${x.g.spot.part}`);
-      return (p && gather(w, p.g, p.ids)) || { title: 'They wait', text: 'Your assistant keeps in touch with them.', causes: [] };
+      return (p && gather(w, p.g, p.ids)) || { title: 'They wait', text: 'Your account rep keeps in touch with them.', causes: [] };
     },
   },
   /** Nobody should be paid to wait: the first day decides which group a new teacher takes. */

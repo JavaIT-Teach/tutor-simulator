@@ -14,6 +14,7 @@ import { CHANNELS, campaignBlock, expectedLeads, startCampaign } from './market'
 import { askShare, canAsk, outcomes, publish, shareable } from './results';
 import { addCard, later } from './sim';
 import { siteMoney } from './sites';
+import { repNeed, repPlace } from './sales';
 import { partingCost } from './office';
 import { goodbye, hire, hireBlock, hiring, offers, usual } from './staff';
 
@@ -63,23 +64,25 @@ export interface Need { role: Role; at?: number; why: string }
 /** Who is missing, most useful first. */
 export function needs(w: World): Need[] {
   const out: Need[] = [], t = teacherNeed(w), wage = (r: Role) => offers(w, r)[1]!; if (t) out.push({ role: 'teacher', why: t });
-  const helpers = w.staff.filter((s) => s.role === 'assistant'), half = num(w, 'staff.assistantHours') / 2;
+  const more = repNeed(w), helpers = w.staff.filter((s) => s.role === 'assistant'), half = num(w, 'staff.assistantHours') / 2;
   if (!helpers.length) { if (hireAdvice(w, 'assistant', offers(w, 'assistant', half)[1]!, half).tone !== 'bad') out.push({ role: 'assistant', why: 'Nobody answers messages for you' }); }
-  else if (since(w, w.seen.overtime) < 14 && helpers.every((s) => since(w, s.from) > 14)) out.push({ role: 'assistant', why: `${first(helpers[0]!)} works overtime` });
+  else if (more) out.push({ role: 'assistant', why: more.why, ...(more.at && { at: more.at }) });
+  if (helpers.length >= 2 && !w.staff.some((s) => s.role === 'sales') && hireAdvice(w, 'sales', wage('sales')).tone === 'good') out.push({ role: 'sales', why: `${helpers.length} account reps have no head` });
   for (const at of branches(w)) if (!managerOf(w, at) && hireAdvice(w, 'manager', wage('manager'), undefined, at).tone === 'good') out.push({ role: 'manager', at, why: `Nobody runs your branch in ${districtName(siteOf(w, at).base)}` });
   if (!w.staff.some((s) => s.role === 'marketing') && hireAdvice(w, 'marketing', wage('marketing')).tone === 'good') out.push({ role: 'marketing', why: 'You still do the marketing yourself' });
   for (const [role, why] of [['head', 'Too many students miss their goals'], ['finance', 'Nobody checks where your money goes']] as const) if (!w.staff.some((s) => s.role === role) && hireAdvice(w, role, wage(role)).tone === 'good') out.push({ role, why });
   return out;
 }
-const hoursFor = (w: World, r: Role) => (r === 'assistant' ? num(w, 'staff.assistantHours') / 2 : undefined);
-function seek(w: World, r: Role, x: Staff, at?: number, old?: Staff) {
+/** The first one starts with half the hours. Later ones are needed because there is a lot to do. */
+const hoursFor = (w: World, r: Role) => (r === 'assistant' && !w.staff.some((s) => s.role === r) ? num(w, 'staff.assistantHours') / 2 : undefined);
+export function seek(w: World, r: Role, x: Staff, at?: number, old?: Staff) {
   const hours = old ? old.hours : hoursFor(w, r), wage = offers(w, r, hours)[1]!;
   later(w, randInt(w, 3, 8), 'applicants', { role: r, wage, hr: 1, ...(hours && { hours }), ...(at && { at }), ...(old && { old: old.id }) }, [{ label: `${first(x)} looked for somebody` }]);
   log(w, 'team', `${first(x)} is looking for ${ROLES[r].a}`, { detail: `The offer is ${money(wage)} ${per(r)}.` });
 }
 function hrWeek(w: World) {
   const x = inOffice(w, 'hr'); if (!x || hiring(w) || w.inbox.some((c) => c.def === 'hrAsk')) return;
-  const alone = (r: Role) => r === 'teacher' && w.leave?.hire !== false, n = needs(w).find((k) => !hireBlock(w, k.role, k.at) && (alone(k.role) || since(w, w.seen[`hr:${k.role}:${k.at ?? 0}`]) > 90)); if (!n) return;
+  const alone = (r: Role) => (r === 'teacher' && w.leave?.hire !== false) || (r === 'assistant' && w.leave?.reps !== false && w.staff.some((s) => s.role === r)), n = needs(w).find((k) => !hireBlock(w, k.role, k.at) && (alone(k.role) || since(w, w.seen[`hr:${k.role}:${k.at ?? 0}`]) > 90)); if (!n) return;
   if (alone(n.role)) seek(w, n.role, x, n.at); else { w.seen[`hr:${n.role}:${n.at ?? 0}`] = w.date; addCard(w, 'hrAsk', { role: n.role, why: n.why, ...(n.at && { at: n.at }) }); }
 }
 /** How good somebody is at their job, from 0 to 100. */
@@ -198,13 +201,15 @@ export const LEADER_CARDS: Record<string, { view(w: World, c: Card): CardView; r
 export interface Crowd { id: string; name: string; people: { s: Staff; /** Other branches where they teach too. */ also: string[] }[] }
 export function teamByPlace(w: World): Crowd[] {
   const town = (at?: number) => districtName(siteOf(w, at).base), out: Crowd[] = [{ id: 'all', name: 'For every branch', people: [] }, ...allSites(w).map((at) => ({ id: `b${at ?? 0}`, name: town(at), people: [] })), { id: 'online', name: 'Online', people: [] }, { id: 'none', name: 'No group or branch yet', people: [] }];
+  const rank = (s: Staff) => (s.role === 'manager' ? 2 : s.role === 'assistant' ? 1 : 0);
   const put = (id: string, s: Staff, also: string[] = []) => (out.find((x) => x.id === id) ?? out.at(-1)!).people.push({ s, also });
   for (const s of w.staff) {
     if (s.role === 'manager') { put(managerOf(w, s.at) === s ? `b${s.at ?? 0}` : 'none', s); continue; }
+    if (s.role === 'assistant') { put(`b${repPlace(w, s) ?? 0}`, s); continue; }
     if (s.role !== 'teacher') { put('all', s); continue; }
     const mine = openGroups(w).filter((g) => g.teacher === s.id), n = (at?: number) => mine.filter((g) => g.place === 'room' && g.at === at).length, at = allSites(w).filter((x) => n(x)).sort((a, b) => n(b) - n(a));
     if (at.length) put(`b${at[0] ?? 0}`, s, at.slice(1).map(town)); else put(mine.length ? 'online' : 'none', s);
   }
-  for (const c of out) c.people.sort((a, b) => Number(b.s.role === 'manager') - Number(a.s.role === 'manager'));
+  for (const c of out) c.people.sort((a, b) => rank(b.s) - rank(a.s));
   return out.filter((c) => c.people.length);
 }

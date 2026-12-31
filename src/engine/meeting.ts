@@ -14,7 +14,7 @@ export const QUESTIONS = 2;
 const TOPICS = { risk: 'Will it work?', money: 'What does it bring in?', students: 'What will students say?', team: 'What will the team say?' } as const;
 type Topic = keyof typeof TOPICS;
 const HOME: Partial<Record<Dept, Role>> = { money: 'finance', team: 'hr', market: 'marketing', teaching: 'head', space: 'manager' };
-const LEADERS: Role[] = ['head', 'finance', 'hr', 'marketing', 'manager'];
+const LEADERS: Role[] = ['head', 'finance', 'hr', 'marketing', 'manager', 'sales'];
 export const isMeeting = (d?: EventDef) => !!d?.board && !d.followUp;
 const asked = (c: Card) => String(c.ctx.asked ?? '').split(',').filter(Boolean) as Topic[];
 const oddsOf = (w: World, c: EventChoice) => (c.chance ? clamp(c.chance.base + c.chance.mods.reduce((n, m) => n + (metric(w, m.metric) - m.from) * m.per, 0), 0.03, 0.97) : undefined);
