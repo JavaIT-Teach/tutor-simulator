@@ -2,7 +2,7 @@
 import type { Card, CardView, Result, Role, World } from './types';
 import { hireAdvice, teacherNeed, type Advice } from './advice';
 import { agencyAdvice, agencyBlock, hireAgency } from './chain';
-import { ROLES, activeStudents, branches, clamp, districtName, inOffice, isRegistered, managerOf, money, monthlyPicture, num, per, siteOf, week } from './core';
+import { startHours, ROLES, activeStudents, branches, clamp, districtName, inOffice, isRegistered, managerOf, money, monthlyPicture, num, per, siteOf, week } from './core';
 import { daysBetween } from './dates';
 import { couldFind } from './finance';
 import { setFiles } from './office';
@@ -15,7 +15,7 @@ export type ProId = Role | 'accountant' | 'agency';
 export interface Pro { id: ProId; name: string; state: 'have' | 'now' | 'later'; /** What it takes, in a few words. */ note: string; /** How close you are, 0 to 1. */ near: number; at?: number }
 const ORDER: ProId[] = ['accountant', 'assistant', 'teacher', 'sales', 'manager', 'marketing', 'head', 'hr', 'finance', 'agency'];
 export const proName = (id: ProId) => (id === 'accountant' ? 'Accountant' : id === 'agency' ? 'Expansion agency' : ROLES[id].name);
-export const hoursOf = (w: World, r: Role) => (r === 'assistant' && !w.staff.some((s) => s.role === r) ? num(w, 'staff.assistantHours') / 2 : undefined);
+export const hoursOf = (w: World, r: Role) => (r === 'assistant' && !w.staff.some((s) => s.role === r) ? startHours(w) : undefined);
 /** The verdict on hiring one at the usual pay. */
 const usualAdvice = (w: World, r: Role, at?: number): Advice => hireAdvice(w, r, offers(w, r, hoursOf(w, r))[1]!, hoursOf(w, r), at);
 function look(w: World, id: ProId, net = monthlyPicture(w).net): Pro {

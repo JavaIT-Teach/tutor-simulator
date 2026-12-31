@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { activeStudents, branches, clone, cash, siteOf } from '../src/engine/core';
 import { decide, setAssumption, viewCard } from '../src/engine/cards';
 import { addDays } from '../src/engine/dates';
-import { busyOf, taskRoom, weekOf, clients, cold, focusOf, limitOf, lonely, moveRep, refer, repFor, repMods, repNeed, repPlace, reps, repsAt, salesView, salesWeek, setFocus, strain, suits, wantsTeacher } from '../src/engine/sales';
+import { migrate } from '../src/engine/save';
+import { hoursOf, busyOf, taskRoom, weekOf, clients, cold, focusOf, limitOf, lonely, moveRep, refer, repFor, repMods, repNeed, repPlace, reps, repsAt, salesView, salesWeek, setFocus, strain, suits, wantsTeacher } from '../src/engine/sales';
 import { needs } from '../src/engine/leaders';
 import { closeSite } from '../src/engine/sites';
 import { newLead, tick } from '../src/engine/sim';
@@ -58,6 +59,11 @@ describe('what account reps do', () => {
     const l = [...reps(w)].sort((a, b) => strain(w, b) - strain(w, a)), a = l[0]!, b = l.at(-1)!; expect(weekOf(w, a).care).toBeGreaterThan(weekOf(w, b).care); expect(taskRoom(w, a)).toBeLessThan(taskRoom(w, b));
     const keep = setFocus(clone(w), 'keep'); salesWeek(keep); expect(reps(keep).reduce((n, r) => n + r.week!.find, 0)).toBeLessThan(reps(w).reduce((n, r) => n + r.week!.find, 0));
   }, 20_000);
+  it('an old game goes from part-time to full-time once, for twice the pay', () => {
+    const w = rich(1), [a, b, c] = reps(w) as [Staff, Staff, Staff]; delete w.fullTime; b.hours = 10; const was = [a.wage, b.wage, c.wage], x = migrate(w), r = reps(x);
+    expect(r.map((s) => s.wage)).toEqual([was[0]! * 2, was[1], was[2]! * 2]); expect(r[1]!.hours).toBe(10); expect(x.log.at(-1)!.title).toContain('full-time'); expect(migrate(x)).toBe(x); expect(x.rng).toBe(w.rng); expect(hoursOf(x, r[0]!)).toBe(2400);
+    const own = rich(1); delete own.fullTime; own.overrides = { 'staff.assistantMonth': 4_000_000 }; const pay = reps(own).map((s) => s.wage); expect(reps(migrate(own)).map((s) => s.wage)).toEqual(pay);
+  });
   it('you choose what they spend time on, and can switch referrals off', () => {
     const w = rich(), s = activeStudents(w)[0]!, r = repFor(w, s)!, sum = (x: World) => repMods(x, r, s).reduce((n, m) => n + m.add, 0); expect(focusOf(w)).toBe('both'); expect(sum(setFocus(w, 'keep'))).toBeGreaterThan(sum(w)); expect(sum(setFocus(w, 'find'))).toBeLessThan(sum(w));
     w.leave = { refer: false }; for (const q of activeStudents(w)) q.dislikes = w.groups.find((g) => g.id === q.groupId)!.teacher; salesWeek(w); expect((w.handled ?? []).some((h) => h.k === 'newTeacher')).toBe(false);

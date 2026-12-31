@@ -28,7 +28,7 @@ import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf } from '.
 // ---------------- a new career ----------------
 export function newWorld(setup: Setup, seed: number): World {
   const w: World = {
-    schema: 6, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
+    schema: 6, fullTime: true, seed, rng: seed >>> 0, nextId: 1, date: setup.startDate, setup: { ...setup }, overrides: {}, feed: { updatedOn: setup.startDate, values: {}, events: [] },
     me: { energy: 74, health: 75, family: 62, skill: 50 + Math.min(setup.yearsTeaching, 10) * 2 },
     plan: { prep: 2, outreach: 2, family: 10 },
     job: { status: setup.hasJob ? 'employed' : 'left', salary: setup.hasJob ? setup.salary : 0, goodwill: 55 },

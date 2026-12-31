@@ -251,6 +251,8 @@ export interface World {
   /** The big goal you are working on, and the ones behind you. */
   /** What your account representatives spend their time on. Missing means both. */
   sales?: 'find' | 'both' | 'keep';
+  /** Account representatives without own hours work full-time. Missing in games from before that. */
+  fullTime?: boolean;
   quest?: Quest; projects?: Project[]; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];
   /** How hard the game pushes: 1 is normal. It rises when you win and falls when you lose. */
   hard?: number;

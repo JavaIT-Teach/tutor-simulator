@@ -1,7 +1,7 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
 import { repNeed } from './sales';
-import { allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week } from './core';
+import { startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week } from './core';
 import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
 import { roomAdvice, roomBlock, siteMoney } from './sites';
@@ -141,7 +141,7 @@ export function advise(w: World): Note[] {
     if (!helped && part.n >= Math.min(need, groupMax(w, 'room')) && part.n > 1) out.push({ tone: 'good', go: 'people', text: `${part.n} people want ${part.p}s. Open a group` });
     const more = helped && !hiring(w) && !inOffice(w, 'hr') ? teacherNeed(w) : undefined; if (more) out.push({ tone: 'good', go: 'team', text: more });
     const ads = adResults(w).total; if (ads.asked >= 8 && ads.joined / ads.asked < 0.25) out.push({ tone: 'mid', go: 'city', text: `Only ${ads.joined} of ${ads.asked} from adverts joined` });
-    if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const half = num(w, 'staff.assistantHours') / 2, a = hireAdvice(w, 'assistant', usual(w, 'assistant', half), half); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An account rep would save you ${h1(assistantGain(w, half))} a week` }); }
+    if (!w.staff.some((s) => s.role === 'assistant') && !hiring(w)) { const few = startHours(w), a = hireAdvice(w, 'assistant', usual(w, 'assistant', few), few); if (a.tone === 'good') out.push({ tone: 'good', go: 'team', text: `An account rep would save you ${h1(assistantGain(w, few))} a week` }); }
     const hall = openGroups(w).filter((g) => g.place === 'room' && !g.at).length * roomCostPerMonth(w), own = ownRent(w, w.business.base);
     if (w.business.space === 'cowork' && hall > own * 1.4 && cash(w) > own * 3 + num(w, 'space.ownSetup')) out.push({ tone: 'good', go: 'city', text: `Room hire costs ${money(hall)} a month. Your own room costs about ${money(own)}` });
     const empty = sitesOf(w).find((x) => x.lease && x.openedOn < addDays(w.date, -45) && !openGroups(w).some((g) => g.at === x.id));

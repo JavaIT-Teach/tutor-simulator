@@ -94,7 +94,7 @@ function staffing(w: World) {
     if (at) s.at = at; else delete s.at; const text = `${s.name} works in ${districtName(siteOf(w, at).base)} now`; log(w, 'team', text, { detail: `${first(by)} arranged it. Every branch needs an account rep.` }); handled(w, 'spread', false, text);
   }
   const net = monthlyPicture(w).net, full = num(w, 'staff.assistantHours'), tired = reps(w).filter((s) => (s.hours ?? full) < full && clients(w, s.id).length > limitOf(w, s)).sort((a, b) => clients(w, b.id).length - clients(w, a.id).length).slice(0, 3); let left = net;
-  for (const s of tired) { const k = full / s.hours!, more = Math.round(s.wage * (k - 1)); if (left < more) break; left -= more; s.wage += more; delete s.hours; handled(w, 'hours', false, `${s.name}: ${full} hours a week now`); log(w, 'team', `${s.name} works ${full} hours a week now`, { detail: `${first(by)} asked them, because they had too many students. They earn ${money(s.wage)} ${per('assistant')}.` }); }
+  for (const s of tired) { const to = Math.min(full, s.hours! * 2), k = to / s.hours!, more = Math.round(s.wage * (k - 1)); if (left < more) break; left -= more; s.wage += more; if (to < full) s.hours = to; else delete s.hours; handled(w, 'hours', false, `${s.name}: ${to} hours a week now`); log(w, 'team', `${s.name} works ${to} hours a week now`, { detail: `${first(by)} asked them, because they had too many students. They earn ${money(s.wage)} ${per('assistant')}.` }); }
   const n = repNeed(w), wage = offers(w, 'assistant')[1]!; if (!n || tired.length || hiring(w) || hireBlock(w, 'assistant') || left < wage) return;
   // the HR director finds teachers too, so the head of sales looks for their own people
   if (head) seek(w, 'assistant', head, n.at);
@@ -123,7 +123,7 @@ export const cold = (w: World) => w.students.filter((s) => s.status === 'left' &
 function sell(w: World, x: Staff, list: Student[]): number {
   if (!canTeach(w) || !isRegistered(w) || waiting(w).length > 8 + freeSeats(w)) return 0;
   const left = Math.max(0, taskRoom(w, x) - x.minutes), free = left / hoursOf(w, x), push = { find: 1.6, both: 1, keep: 0.4 }[focusOf(w)], calls = list.length, good = form(w, x), at = repPlace(w, x);
-  for (let i = Math.round(5 * free * push); i > 0 && list.length; i--) {
+  for (let i = Math.round(left / 240 * push); i > 0 && list.length; i--) {
     const near = list.findIndex((s) => farFrom(w, s, at) === 0), s = list.splice(near < 0 ? 0 : near, 1)[0]!, k = w.students.indexOf(s), again = { ...s, factors: { ...s.factors }, mind: { ...s.mind }, called: (s.called ?? 0) + 1 };
     // people who left are shared with older copies of the world, so a changed one is always a new one
     w.students[k] = again; if (rand(w) >= clamp(0.09 + good * 0.2 + (s.trust - 50) * 0.002, 0.02, 0.3)) continue;
@@ -133,8 +133,9 @@ function sell(w: World, x: Staff, list: Student[]): number {
   const spent = Math.round(left * Math.min(1, push)); if (!canAdvertise(w)) return Math.min(spent, (calls - list.length) * 20);
   // new people: messages to followers, or a table near the branch, whichever works better
   const online = Math.min(0.45, 0.08 + w.business.audience / 4000), street = 0.06 + standing(w, siteOf(w, at).base) / 260, away = online > street;
-  if (rand(w) >= Math.max(online, street) * (0.2 + free) * push * (1 + good) * roomToGrow(w)) return spent;
-  handled(w, 'found'); enquiry(w, away ? 'An account rep wrote to them' : 'An account rep met them near your branch', -4, [{ label: away ? `${first(x)} answered them online` : `${first(x)} talked to people near ${districtName(siteOf(w, at).base)}` }], { via: away ? 'follow' : 'outreach', ...(!away && { district: siteOf(w, at).base }) }); return spent;
+  // one good chance for every 20 hours of the contract
+  for (let k = Math.max(1, Math.round(hoursOf(w, x) / 1200)); k > 0; k--) if (rand(w) < Math.max(online, street) * (0.2 + free) * push * (1 + good) * roomToGrow(w)) { handled(w, 'found'); enquiry(w, away ? 'An account rep wrote to them' : 'An account rep met them near your branch', -4, [{ label: away ? `${first(x)} answered them online` : `${first(x)} talked to people near ${districtName(siteOf(w, at).base)}` }], { via: away ? 'follow' : 'outreach', ...(!away && { district: siteOf(w, at).base }) }); }
+  return spent;
 }
 
 // ---------------- a better branch, a better teacher ----------------

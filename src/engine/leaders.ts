@@ -7,7 +7,7 @@
 import type { Card, CardView, Cause, Result, Role, Staff, World } from './types';
 import { adValue, freeSeats, hireAdvice, teacherNeed } from './advice';
 import { handled } from './auto';
-import { ROLES, allSites, activeStudents, addToFactor, branches, canAdvertise, cash, clamp, clone, crewCost, crewOf, crewPay, districtName, inOffice, log, managerOf, membersOf, money, monthlyPicture, num, openGroups, per, post, rand, randInt, siteOf, teachers, waiting, DISTRICTS } from './core';
+import { startHours, ROLES, allSites, activeStudents, addToFactor, branches, canAdvertise, cash, clamp, clone, crewCost, crewOf, crewPay, districtName, inOffice, log, managerOf, membersOf, money, monthlyPicture, num, openGroups, per, post, rand, randInt, siteOf, teachers, waiting, DISTRICTS } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { roll } from './effects';
 import { CHANNELS, campaignBlock, expectedLeads, startCampaign } from './market';
@@ -64,8 +64,8 @@ export interface Need { role: Role; at?: number; why: string }
 /** Who is missing, most useful first. */
 export function needs(w: World): Need[] {
   const out: Need[] = [], t = teacherNeed(w), wage = (r: Role) => offers(w, r)[1]!; if (t) out.push({ role: 'teacher', why: t });
-  const more = repNeed(w), helpers = w.staff.filter((s) => s.role === 'assistant'), half = num(w, 'staff.assistantHours') / 2;
-  if (!helpers.length) { if (hireAdvice(w, 'assistant', offers(w, 'assistant', half)[1]!, half).tone !== 'bad') out.push({ role: 'assistant', why: 'Nobody answers messages for you' }); }
+  const more = repNeed(w), helpers = w.staff.filter((s) => s.role === 'assistant'), few = startHours(w);
+  if (!helpers.length) { if (hireAdvice(w, 'assistant', offers(w, 'assistant', few)[1]!, few).tone !== 'bad') out.push({ role: 'assistant', why: 'Nobody answers messages for you' }); }
   else if (more) out.push({ role: 'assistant', why: more.why, ...(more.at && { at: more.at }) });
   if (helpers.length >= 2 && !w.staff.some((s) => s.role === 'sales') && hireAdvice(w, 'sales', wage('sales')).tone === 'good') out.push({ role: 'sales', why: `${helpers.length} account reps have no head` });
   for (const at of branches(w)) if (!managerOf(w, at) && hireAdvice(w, 'manager', wage('manager'), undefined, at).tone === 'good') out.push({ role: 'manager', at, why: `Nobody runs your branch in ${districtName(siteOf(w, at).base)}` });
@@ -73,8 +73,8 @@ export function needs(w: World): Need[] {
   for (const [role, why] of [['head', 'Too many students miss their goals'], ['finance', 'Nobody checks where your money goes']] as const) if (!w.staff.some((s) => s.role === role) && hireAdvice(w, role, wage(role)).tone === 'good') out.push({ role, why });
   return out;
 }
-/** The first one starts with half the hours. Later ones are needed because there is a lot to do. */
-const hoursFor = (w: World, r: Role) => (r === 'assistant' && !w.staff.some((s) => s.role === r) ? num(w, 'staff.assistantHours') / 2 : undefined);
+/** The first one starts with few hours. Later ones are needed because there is a lot to do. */
+const hoursFor = (w: World, r: Role) => (r === 'assistant' && !w.staff.some((s) => s.role === r) ? startHours(w) : undefined);
 export function seek(w: World, r: Role, x: Staff, at?: number, old?: Staff) {
   const hours = old ? old.hours : hoursFor(w, r), wage = offers(w, r, hours)[1]!;
   later(w, randInt(w, 3, 8), 'applicants', { role: r, wage, hr: 1, ...(hours && { hours }), ...(at && { at }), ...(old && { old: old.id }) }, [{ label: `${first(x)} looked for somebody` }]);

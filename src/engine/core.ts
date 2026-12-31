@@ -176,6 +176,8 @@ export const ROLES: Record<Role, { name: string; a: string; pay: string }> = {
 };
 export const per = (r: Role) => (r === 'teacher' ? 'a lesson' : 'a month');
 /** Somebody with this job who is at work today. */
+/** The first account rep starts with a quarter of the full hours. */
+export const startHours = (w: World) => num(w, 'staff.assistantHours') / 4;
 export const inOffice = (w: World, r: Role) => w.staff.find((s) => s.role === r && (!s.offUntil || s.offUntil < w.date));
 /** Who does the tax papers. A finance manager does them as part of the job. */
 export const papersBy = (w: World): 'me' | 'accountant' | 'finance' => (w.staff.some((s) => s.role === 'finance') ? 'finance' : w.law.files);

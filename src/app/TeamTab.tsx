@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Result, Role, Staff, World } from '../engine/types';
-import { ROLES, branches, canAdvertise, crewOf, crewPay, districtName, managerOf, siteOf, num, openGroups, groupName } from '../engine/core';
+import { startHours, ROLES, branches, canAdvertise, crewOf, crewPay, districtName, managerOf, siteOf, num, openGroups, groupName } from '../engine/core';
 import { AD_BUDGETS, adSpent, moveManager, needs, onFilm, setAdBudget, setCrew, teamByPlace } from '../engine/leaders';
 import { partingCost } from '../engine/office';
 import { hireBlock, hiring, letGo, lookFor, offers, payMore, roleName, trait } from '../engine/staff';
@@ -25,7 +25,7 @@ const MAY = [['assistant', 'enquiry', 'Answer new people'], ['assistant', 'place
 const DAILY = 'Solve small daily problems';
 
 export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
-  const [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [half, setHalf] = useState(true), [sure, setSure] = useState(false), [list, setList] = useState(false), [at, setAt] = useState<number>();
+  const [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [share, setShare] = useState(w.staff.some((s) => s.role === 'assistant') ? 1 : 4), [sure, setSure] = useState(false), [list, setList] = useState(false), [at, setAt] = useState<number>();
   const p = w.staff.find((s) => s.id === who), block = hireBlock(w, 'hr') === 'You have one already' ? hireBlock(w) : hireBlock(w, 'hr'), busy = hiring(w);
   const post = busy && 'on' in busy ? busy : undefined, forRole = (busy as { ctx: { role?: string } } | undefined)?.ctx.role as Role | undefined;
   const Hiring = () => (
@@ -36,8 +36,8 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
       {!busy && block && <><p className="muted">{block}.</p>{!w.business.registeredOn && !w.business.registerDoneOn && <div className="actions"><button onClick={() => go('business')}>Register in Money</button></div>}</>}
       {!busy && !block && <><div className="actions"><button className="primary" onClick={() => setList(true)}><Icon name="plus" size={19} />Hire somebody</button></div></>}
     </div>);
-  const hours = role === 'assistant' ? (half ? num(w, 'staff.assistantHours') / 2 : num(w, 'staff.assistantHours')) : undefined, wage = role ? offers(w, role, hours)[offer]! : 0, open = branches(w).filter((x) => !managerOf(w, x)), spots = branches(w), where = role === 'manager' ? (open.includes(at) ? at : open[0]) : role === 'assistant' && spots.length ? (spots.includes(at) ? at : lonely(w)[0] ?? spots[0]) : undefined;
-  const verdict = (r: Role) => { const h = r === 'assistant' ? num(w, 'staff.assistantHours') / 2 : undefined; return hireAdvice(w, r, offers(w, r, h)[1]!, h, r === 'manager' ? open[0] : undefined); };
+  const hours = role === 'assistant' ? num(w, 'staff.assistantHours') / share : undefined, wage = role ? offers(w, role, hours)[offer]! : 0, open = branches(w).filter((x) => !managerOf(w, x)), spots = branches(w), where = role === 'manager' ? (open.includes(at) ? at : open[0]) : role === 'assistant' && spots.length ? (spots.includes(at) ? at : lonely(w)[0] ?? spots[0]) : undefined;
+  const verdict = (r: Role) => { const h = r === 'assistant' ? (w.staff.some((s) => s.role === r) ? num(w, 'staff.assistantHours') : startHours(w)) : undefined; return hireAdvice(w, r, offers(w, r, h)[1]!, h, r === 'manager' ? open[0] : undefined); };
   const choice = list && <Sheet title="Hire somebody" onClose={() => setList(false)}>
     <h2>Who do you need?</h2>
     <ul className="list">{JOBS.map((r) => { const no = hireBlock(w, r, r === 'manager' ? open[0] : undefined), a = verdict(r); return <li key={r}><button className="rowbtn" disabled={!!no} onClick={() => { setList(false); setOffer(1); setRole(r); }}><span>{ROLES[r].name}<small>{DOES[r]}</small></span><b className={`small ${no ? 'muted' : a.tone === 'mid' ? '' : a.tone}`}>{no ?? a.word}</b></button></li>; })}
@@ -46,7 +46,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
   const seek = role && <Sheet title="Post a job" onClose={() => setRole(undefined)}>
         <h2>Post a job for {ROLES[role].a}</h2>
         <p className="muted">{DOES[role]}</p>
-        {role === 'assistant' && <><h3>How many hours a week?</h3><div className="picks">{[true, false].map((x) => <button key={String(x)} aria-pressed={half === x} onClick={() => setHalf(x)}>{num(w, 'staff.assistantHours') / (x ? 2 : 1)} hours</button>)}</div></>}
+        {role === 'assistant' && <><h3>How many hours a week?</h3><div className="picks">{[4, 2, 1].map((x) => <button key={x} aria-pressed={share === x} onClick={() => setShare(x)}>{num(w, 'staff.assistantHours') / x} hours</button>)}</div></>}
         {role === 'manager' && open.length > 1 && <><h3>Which branch?</h3><div className="picks">{open.map((x) => <button key={x ?? 0} aria-pressed={where === x} onClick={() => setAt(x)}>{districtName(siteOf(w, x).base)}</button>)}</div></>}
         {role === 'assistant' && spots.length > 1 && <><h3>Which branch?</h3><div className="picks">{spots.map((x) => <button key={x ?? 0} aria-pressed={where === x} onClick={() => setAt(x)}>{districtName(siteOf(w, x).base)}</button>)}</div></>}
         <h3>What do you offer?</h3>
@@ -68,7 +68,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
           : places.map((c) => { const sad = c.people.filter((x) => x.s.mood < 42).length; return <Fold key={c.id} title={c.name} aside={<span className="muted small">{c.people.length} {c.people.length === 1 ? 'person' : 'people'}{sad > 0 && <b className="bad">, {sad} unhappy</b>}</span>}><ul className="list">{c.people.map((x) => row(x.s, x.also))}</ul></Fold>; })}
         <Hiring />
       </Section>
-      <Sales w={w} apply={apply} pick={setWho} hire={(r, x) => { setOffer(1); setHalf(false); setAt(x); setRole(r); }} />
+      <Sales w={w} apply={apply} pick={setWho} hire={(r, x) => { setOffer(1); setShare(1); setAt(x); setRole(r); }} />
       <Next w={w} pick={(p) => { if (p === 'agency') go('growth'); else if (p === 'accountant') go('business'); else { setOffer(1); setRole(p); } }} />
       <TeamMonth w={w} />
       {w.staff.length > 0 && <Fold title="They may decide">

@@ -1,5 +1,5 @@
 import type { Cause, World } from './types';
-import { ASSUMPTIONS, PARTS, working } from './core';
+import { ASSUMPTIONS, PARTS, log, working } from './core';
 import { newRivals, viaOf } from './market';
 import { DISTRICTS, SPACES, dist } from './core';
 import { meet, newMind, newParent } from './people';
@@ -26,12 +26,21 @@ function dropSteps(w: World) {
   delete old.sops; delete old.runs; delete old.asked; delete (w.feed as { steps?: unknown } | undefined)?.steps;
 }
 
+/** A normal contract for an account rep was 20 hours a week and is 40 now, for twice the pay. Your own numbers for hours or pay stay as they are. */
+function goFullTime(w: World) {
+  if (w.fullTime) return; w.fullTime = true;
+  const own = w.overrides ?? {}; if (own['staff.assistantHours'] !== undefined || own['staff.assistantMonth'] !== undefined) return;
+  const now = w.staff.filter((s) => s.role === 'assistant' && !s.hours); for (const s of [...now, ...w.candidates.filter((s) => s.role === 'assistant' && !s.hours)]) s.wage *= 2;
+  for (const c of [...w.inbox, ...w.scheduled]) if (c.def === 'applicants' && c.ctx.role === 'assistant' && !c.ctx.hours) c.ctx.wage = Number(c.ctx.wage) * 2;
+  if (now.length) log(w, 'team', now.length === 1 ? `${now[0]!.name} works full-time now` : 'Your account reps work full-time now', { detail: '40 hours a week for twice the pay, and room for twice as many students.', major: true });
+}
+
 /**
  * Bring a career from an older version up to date. Nothing the player did is changed:
  * people only gain the personality, parents and progress that this version needs.
  */
 export function migrate(old: World): World {
-  if (old.schema === 6) { if ([...(old.staff ?? []), ...(old.candidates ?? [])].every((s) => isFace(s.face))) return old; const w = structuredClone(old) as World; giveFaces(w); return w; }
+  if (old.schema === 6) { if (old.fullTime && [...(old.staff ?? []), ...(old.candidates ?? [])].every((s) => isFace(s.face))) return old; const w = structuredClone(old) as World; giveFaces(w); goFullTime(w); return w; }
   const w = structuredClone(old) as World;
   w.contacts ??= []; w.talks ??= [];
   // use a separate random stream, so upgrading does not change the career's own luck
@@ -53,7 +62,7 @@ export function migrate(old: World): World {
   // Stage 5: papers, things you teach with, debts. Careers that were running had receipts by default.
   w.law ??= { files: 'me', agreement: 'none', ...(w.business.registeredOn && { receipts: w.business.registeredOn }) }; w.kit ??= [{ id: 0, kind: 'laptop', grade: 'used', on: w.setup.startDate, wear: 35 }]; w.debts ??= []; w.paper ??= 1; w.sold ??= 0;
   w.rng = luck;
-  dropSteps(w); giveFaces(w);
+  dropSteps(w); giveFaces(w); goFullTime(w);
   w.schema = 6;
   return w;
 }
