@@ -19,6 +19,8 @@ const DOES: Record<Role, string> = { assistant: 'Answers new people, arranges yo
 const JOBS = ['assistant', 'teacher', 'manager', 'marketing', 'head', 'hr', 'finance'] as const;
 /** Decisions you can keep for yourself. */
 const MAY = [['assistant', 'enquiry', 'Answer new people'], ['assistant', 'place', 'Arrange the groups'], ['assistant', 'leaving', 'Talk to people who want to stop'], ['assistant', 'goal', 'Talk to students after a test'], ['assistant', 'debts', 'Split payments that stay late'], ['teacher', 'trial', 'Give trial lessons'], ['teacher', 'tests', 'Prepare their own students for tests'], ['marketing', 'film', 'Ask people to be filmed'], ['marketing', 'ads', 'Run adverts inside the budget'], ['hr', 'hire', 'Hire teachers without asking'], ['hr', 'quits', 'Talk to staff who want to leave'], ['manager', 'cover', 'Find substitute teachers'], ['manager', 'crew', 'Hire a cleaner and security, replace broken things']] as const;
+/** Everybody shares this one. */
+const DAILY = 'Solve small daily problems';
 
 export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: World) => void; home: () => void; go: (t: string) => void; report: (r: { world: World; result: Result }) => void }) {
   const [who, setWho] = useState<number>(), [role, setRole] = useState<Role>(), [offer, setOffer] = useState(1), [half, setHalf] = useState(true), [sure, setSure] = useState(false), [list, setList] = useState(false), [at, setAt] = useState<number>();
@@ -62,6 +64,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
       <TeamMonth w={w} />
       {w.staff.length > 0 && <Fold title="They may decide">
         {MAY.filter(([r]) => w.staff.some((s) => s.role === r)).map(([, k, label]) => <label key={k} className="row check"><span>{label}</span><input type="checkbox" checked={w.leave?.[k] !== false} onChange={(e) => apply(setLeave(w, { [k]: e.target.checked }))} /></label>)}
+        <label className="row check"><span>{DAILY}</span><input type="checkbox" checked={w.leave?.daily !== false} onChange={(e) => apply(setLeave(w, { daily: e.target.checked }))} /></label>
         {mayPlace(w) && <><h3>Rules for groups</h3>
           <Stepper label="Students for a room" unit="" value={num(w, 'rule.room')} min={1} max={num(w, 'group.max') + 1} onChange={(n) => apply(setAssumption(w, 'rule.room', n))} />
           <Stepper label="Students for a hired teacher" unit="" value={num(w, 'rule.teacher')} min={1} max={num(w, 'group.max') + 1} onChange={(n) => apply(setAssumption(w, 'rule.teacher', n))} />

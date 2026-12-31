@@ -18,6 +18,7 @@ import { choose, crewDay, keep, leadersWeek } from './leaders';
 import { clashCards } from './sites';
 import { studyDay, studyWeek } from './study';
 import { prosWeek } from './pros';
+import { solve } from './duty';
 import { agencyDay, brandMonth } from './chain';
 import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf } from './people';
 
@@ -409,7 +410,7 @@ export function tick(w: World) {
   }
   if (!w.inbox.length && (daysIn(w) === 2 || chance(w, num(w, 'events.perMonth') / 30))) {
     const c = drawEvent(w);
-    if (c) { w.inbox.push(c); w.seen[c.def] = w.date; }
+    if (c) { w.seen[c.def] = w.date; if (!solve(w, c)) w.inbox.push(c); }
   }
   if (cash(w) < 0 && !w.inbox.some((c) => c.def === 'crisis' || c.def === 'bottom') && (!w.seen.crisis || daysBetween(w.seen.crisis, w.date) >= 10)) {
     const k = crisisCard(w); w.seen.crisis = w.date;

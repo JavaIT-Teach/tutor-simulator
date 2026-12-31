@@ -9,6 +9,7 @@ import { placesFor } from './places';
 import { chargeFee, later, newCard, studentLeaves } from './sim';
 import { freeSeats } from './advice';
 import { DECK } from './deck';
+import { onDuty, solve } from './duty';
 
 /** Work that can wait: it only gets the hours that are left. Everything else is done anyway, in overtime. */
 const SPARE: Partial<Record<Job, number>> = { progress: 0.5, absent: 0.9 };
@@ -102,9 +103,9 @@ export function missed(w: World, s: Student) {
 }
 /** Cards that were waiting for you although the team can do them now. */
 export function handOver(w0: World): World {
-  const mine = (c: Card) => ['goal', 'missed', 'queue'].includes(c.def); if (!w0.inbox.some(mine) || !worker(w0, 'goal')) return w0;
+  const mine = (c: Card) => !!onDuty(w0, c) || (!!worker(w0, 'goal') && ['goal', 'missed', 'queue'].includes(c.def)); if (!w0.inbox.some(mine)) return w0;
   const w = structuredClone(w0);
-  for (const c of w.inbox.filter(mine)) if (c.def === 'queue' ? w.leave?.place !== false && w.staff.some((s) => s.role === 'teacher') : delegate(w, c.def, c.ctx, c.causes)) w.inbox = w.inbox.filter((x) => x !== c);
+  for (const c of w.inbox.filter(mine)) if (c.def === 'queue' ? w.leave?.place !== false && w.staff.some((s) => s.role === 'teacher') : onDuty(w, c) ? solve(w, c) : delegate(w, c.def, c.ctx, c.causes)) w.inbox = w.inbox.filter((x) => x !== c);
   return w;
 }
 /** On the 26th, a few words about the students, the least happy first. It never takes more than half of the hours. */

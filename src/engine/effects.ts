@@ -140,7 +140,8 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
   }
 }
 
-export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: string): Result {
+/** `by` is somebody from the team who chose instead of the player: then it does not cost the player any energy or days. */
+export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: string, by?: string): Result {
   const c = def.choices.find((x) => x.id === choiceId);
   if (!c) throw new Error(`No choice ${choiceId} in ${def.id}`);
   const s = subjectOf(w, card), who = staffOf(w, card);
@@ -151,8 +152,8 @@ export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: stri
     causes = [...causes, ...r.causes];
   }
   const title = fill(w, def.title, s, who), text = fill(w, out.text, s, who);
-  const e = log(w, def.dept, title, { detail: `You chose: ${fill(w, c.label, s, who)}. ${text}`, causes, major: def.major, tone: out.tone });
-  applyFx(w, out.fx, card, e.id);
+  const e = log(w, def.dept, title, { detail: by ? `${by} took care of it: ${fill(w, c.label, s, who)}.` : `You chose: ${fill(w, c.label, s, who)}. ${text}`, causes, major: def.major, tone: out.tone });
+  applyFx(w, by ? out.fx.filter((f) => f.op !== 'me' && f.op !== 'off') : out.fx, card, e.id);
   return { title: fill(w, c.label, s, who), text, causes, tone: out.tone };
 }
 
