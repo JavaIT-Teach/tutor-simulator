@@ -221,7 +221,7 @@ export interface World {
   /** What the team did without you, for the last two months. */
   handled?: { on: ISODate; k: string; bad?: boolean; note?: string }[];
   /** Decisions the player took back from the team. Missing means the team may decide. */
-  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean; daily?: boolean };
+  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean; daily?: boolean; coach?: boolean; swap?: boolean };
   /** Fixes the player picked, and since when. */
   fixes?: Partial<Record<Fix, ISODate>>;
   /** What the marketing director may spend on adverts in a month. */

@@ -3,7 +3,7 @@ import type { Staff, World } from '../src/engine/types';
 import { activeStudents, adminHours, branches, cash, clashes, roomBusy, crewCost, managerOf, monthlyPicture, num, openGroups } from '../src/engine/core';
 import { addDays } from '../src/engine/dates';
 import { bestPlaces, brandMonth, counsel, hireAgency, nextStep, road, setBrand, stopAgency } from '../src/engine/chain';
-import { adSpent, choose, crewDay, keep, leadersWeek, needs, setCrew, teamByPlace } from '../src/engine/leaders';
+import { adSpent, choose, crewDay, keep, leadersWeek, needs, setCrew, teamByPlace, worth } from '../src/engine/leaders';
 import { hireAdvice } from '../src/engine/advice';
 import { decide, viewCard } from '../src/engine/cards';
 import { addRoom, clashCards, closeSite, dropRoom, openSite } from '../src/engine/sites';
@@ -65,6 +65,20 @@ describe('the HR director', () => {
   it('lets the team grow past eight, and gives you hours back', () => {
     const w = big(1); for (let i = 0; i < 8; i++) team(w, 'teacher'); expect(hireBlock(w, 'teacher')).toBeDefined(); expect(hireBlock(w, 'hr')).toBeUndefined(); const before = adminHours(w); team(w, 'hr'); expect(hireBlock(w, 'teacher')).toBeUndefined(); expect(adminHours(w)).toBeLessThan(before);
     for (let i = 0; i < 40; i++) team(w, 'teacher'); expect(hireBlock(w, 'teacher')).toBeUndefined(); expect(hireBlock(w, 'manager')).toBeUndefined();
+  });
+  it('sends weak people on a course, and leaves good and new ones alone', () => {
+    const w = big(1), old = addDays(w.date, -90); team(w, 'hr'); const bad = team(w, 'teacher', { skill: 35, warm: 35, from: old }), fine = team(w, 'teacher', { from: old }), fresh = team(w, 'teacher', { skill: 20, warm: 20 }), c = cash(w);
+    leadersWeek(w); expect(bad.skill).toBeGreaterThan(45); expect(fine.skill).toBe(70); expect(fresh.skill).toBe(20); expect(cash(w)).toBe(c - num(w, 'teach.course')); leadersWeek(w); expect(cash(w)).toBe(c - num(w, 'teach.course'));
+  });
+  const stuck = (role: Staff['role']) => { const w = big(2), old = addDays(w.date, -200); team(w, 'hr', { skill: 90, warm: 90, from: old }); const s = team(w, role, { skill: 10, warm: 10, from: old }); w.seen[`course:${s.id}`] = addDays(w.date, -70); return { w, s }; };
+  it('replaces a teacher who stays weak, and no group is left alone', () => {
+    const { w, s } = stuck('teacher'); w.groups[0]!.teacher = s.id; leadersWeek(w); const job = w.scheduled.find((x) => x.def === 'applicants' && x.ctx.old === s.id)!; expect(job).toBeDefined(); expect(w.staff).toContain(s);
+    days(w, 10); expect(w.staff.some((x) => x.id === s.id)).toBe(false); expect(w.staff.some((x) => x.id === w.groups[0]!.teacher && worth(x) > 10)).toBe(true);
+  });
+  it('asks you before it replaces a manager or a director, and does nothing if you switch it off', () => {
+    const { w, s } = stuck('manager'); leadersWeek(w); const c = w.inbox.find((x) => x.def === 'hrWeak')!; expect(viewCard(w, c).title).toContain(s.name); expect(decide(w, c.id, 'no').world.scheduled.some((x) => x.ctx.old)).toBe(false);
+    const yes = days(decide(w, c.id, 'yes').world, 10); expect(yes.staff.filter((x) => x.role === 'manager')).toHaveLength(1); expect(managerOf(yes)!.id).not.toBe(s.id);
+    const off = stuck('teacher'); off.w.leave = { swap: false }; leadersWeek(off.w); expect(off.w.scheduled.some((x) => x.ctx.old)).toBe(false);
   });
   it('never runs out of people who apply', () => { const w = big(1); for (let i = 0; i < 500; i++) { applicants(w, 'teacher', 90_000); w.staff.push(w.candidates[0]!); } expect(w.staff.every((s) => s.name)).toBe(true); });
   it('sorts the team by branch, and everybody is in one place', () => {

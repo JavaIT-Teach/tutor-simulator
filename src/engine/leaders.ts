@@ -14,6 +14,7 @@ import { CHANNELS, campaignBlock, expectedLeads, startCampaign } from './market'
 import { askShare, canAsk, outcomes, publish, shareable } from './results';
 import { addCard, later } from './sim';
 import { siteMoney } from './sites';
+import { partingCost } from './office';
 import { goodbye, hire, hireBlock, hiring, offers, usual } from './staff';
 
 const first = (s: Staff) => s.name.split(' ')[0]!;
@@ -71,9 +72,9 @@ export function needs(w: World): Need[] {
   return out;
 }
 const hoursFor = (w: World, r: Role) => (r === 'assistant' ? num(w, 'staff.assistantHours') / 2 : undefined);
-function seek(w: World, r: Role, x: Staff, at?: number) {
-  const hours = hoursFor(w, r), wage = offers(w, r, hours)[1]!;
-  later(w, randInt(w, 3, 8), 'applicants', { role: r, wage, hr: 1, ...(hours && { hours }), ...(at && { at }) }, [{ label: `${first(x)} looked for somebody` }]);
+function seek(w: World, r: Role, x: Staff, at?: number, old?: Staff) {
+  const hours = old ? old.hours : hoursFor(w, r), wage = offers(w, r, hours)[1]!;
+  later(w, randInt(w, 3, 8), 'applicants', { role: r, wage, hr: 1, ...(hours && { hours }), ...(at && { at }), ...(old && { old: old.id }) }, [{ label: `${first(x)} looked for somebody` }]);
   log(w, 'team', `${first(x)} is looking for ${ROLES[r].a}`, { detail: `The offer is ${money(wage)} ${per(r)}.` });
 }
 function hrWeek(w: World) {
@@ -81,10 +82,38 @@ function hrWeek(w: World) {
   const alone = (r: Role) => r === 'teacher' && w.leave?.hire !== false, n = needs(w).find((k) => !hireBlock(w, k.role, k.at) && (alone(k.role) || since(w, w.seen[`hr:${k.role}:${k.at ?? 0}`]) > 90)); if (!n) return;
   if (alone(n.role)) seek(w, n.role, x, n.at); else { w.seen[`hr:${n.role}:${n.at ?? 0}`] = w.date; addCard(w, 'hrAsk', { role: n.role, why: n.why, ...(n.at && { at: n.at }) }); }
 }
+/** How good somebody is at their job, from 0 to 100. */
+export const worth = (s: Staff) => (s.role === 'assistant' ? s.warm * 1.4 + s.skill * 0.6 : s.role === 'manager' ? s.skill + s.warm : s.skill * 1.4 + s.warm * 0.6) / 2;
+const TRAIN_BELOW = 50, REPLACE_BELOW = 45, FAIR_DAYS = 60;
+/** Does the job badly although they had time to learn and a course? */
+export const stillWeak = (w: World, s: Staff) => worth(s) < REPLACE_BELOW && !!w.seen[`course:${s.id}`] && since(w, w.seen[`course:${s.id}`]) >= FAIR_DAYS;
+/** Weak people get a course first. If they are still weak two months later, somebody better takes over. */
+function careWeek(w: World) {
+  const x = inOffice(w, 'hr'); if (!x) return;
+  const team = w.staff.filter((s) => s !== x && since(w, s.from) >= FAIR_DAYS).sort((a, b) => worth(a) - worth(b));
+  const price = num(w, 'teach.course'), pupil = w.leave?.coach === false || cash(w) < price * 5 ? undefined : team.find((s) => worth(s) < TRAIN_BELOW && !w.seen[`course:${s.id}`]);
+  if (pupil) {
+    const k = num(w, 'teach.courseGain') / 100, was = Math.round(worth(pupil)); post(w, 'wages', -price, `A course for ${pupil.name}`); w.seen[`course:${pupil.id}`] = w.date;
+    pupil.skill = clamp(pupil.skill + (95 - pupil.skill) * k, 0, 95); pupil.warm = clamp(pupil.warm + (95 - pupil.warm) * k, 0, 95); pupil.mood = clamp(pupil.mood + 5);
+    log(w, 'team', `${pupil.name} went on a course`, { detail: `${first(x)} saw that they need help. At the job: ${was} to ${Math.round(worth(pupil))} out of 100.`, tone: 'good' }); handled(w, 'coach', false, `${pupil.name}: went on a course`);
+  }
+  if (w.leave?.swap === false || hiring(w) || w.inbox.some((c) => c.def === 'hrWeak')) return;
+  const weak = team.find((s) => stillWeak(w, s) && since(w, w.seen[`swap:${s.id}`]) >= 90); if (!weak) return;
+  w.seen[`swap:${weak.id}`] = w.date; if (weak.role === 'teacher' || weak.role === 'assistant') seek(w, weak.role, x, weak.at, weak); else addCard(w, 'hrWeak', { wid: weak.id });
+}
+/** The new person starts first, so no group is ever without a teacher. */
+function swap(w: World, x: Staff, old: Staff, best: Staff, v: number, causes: Cause[]) {
+  if (v <= worth(old) + 5) { w.candidates = []; log(w, 'team', `${old.name} stays for now`, { detail: `${first(x)} found nobody better.`, causes }); return; }
+  hire(w, best, [...causes, { label: `${first(x)} chose them from ${w.candidates.length}` }], true);
+  for (const g of openGroups(w)) if (g.teacher === old.id) { g.teacher = best.id; for (const s of membersOf(w, g.id)) addToFactor(s, 'A new teacher', -2); }
+  goodbye(w, old, `${old.name} left your team`, [{ label: 'Still weak after a course' }], partingCost(w, old)); for (const s of w.staff) if (s !== best) s.mood = clamp(s.mood - 1);
+  handled(w, 'swap', false, `${best.name} took over from ${old.name}`);
+}
 /** The HR director meets everybody and picks one. How well they judge people depends on their skill. */
-export function choose(w: World, x: Staff, causes: Cause[] = []) {
-  const value = (s: Staff) => (s.role === 'assistant' ? s.warm * 1.4 + s.skill * 0.6 : s.role === 'manager' ? s.skill + s.warm : s.skill * 1.4 + s.warm * 0.6) / 2 + (rand(w) - 0.5) * (110 - x.skill);
-  const best = w.candidates.map((s) => ({ s, v: value(s) })).sort((a, b) => b.v - a.v)[0]?.s; if (!best) return;
+export function choose(w: World, x: Staff, causes: Cause[] = [], old?: Staff) {
+  const value = (s: Staff) => worth(s) + (rand(w) - 0.5) * (110 - x.skill);
+  const top = w.candidates.map((s) => ({ s, v: value(s) })).sort((a, b) => b.v - a.v)[0], best = top?.s; if (!best) return;
+  if (old) { swap(w, x, old, best, top.v, causes); return; }
   hire(w, best, [...causes, { label: `${first(x)} chose them from ${w.candidates.length}` }], true); handled(w, 'hired', false, `Hired ${best.name}, ${ROLES[best.role].name.toLowerCase()}`);
 }
 /** Somebody wants to go. The HR director tries to keep them, and finds a new person if that fails. */
@@ -134,13 +163,23 @@ export const moveManager = (w0: World, id: number, at?: number): World => { cons
 export const branchCosts = (w: World, at?: number) => ({ crew: crewCost(w, at), boss: managerOf(w, at)?.wage ?? 0 });
 
 /** Once a week, before the hours of the week are counted again. */
-export function leadersWeek(w: World) { marketWeek(w); hrWeek(w); branchWeek(w); }
+export function leadersWeek(w: World) { marketWeek(w); careWeek(w); hrWeek(w); branchWeek(w); }
 
 // ---------------- cards ----------------
 export const LEADER_CARDS: Record<string, { view(w: World, c: Card): CardView; resolve(w: World, c: Card, id: string): Result }> = {
   adBudget: {
     view(w) { const net = monthlyPicture(w).net; return { dept: 'market', title: 'How much may they spend on adverts?', body: `A month, on top of their pay. Your month ends ${money(net)} ${net < 0 ? 'down' : 'up'} now.`, choices: AD_BUDGETS.slice(0, 4).map((n) => ({ id: String(n), label: n ? money(n) : 'Nothing, only free posts', ...(n && n === [...AD_BUDGETS].reverse().find((k) => k && k <= net * 0.2 && k <= 5_000_000) && { best: 'it is under a fifth of what you keep' }) })) }; },
     resolve(w, _c, id) { w.adBudget = Number(id); return { title: 'Agreed', text: 'You can change it in Team.', causes: [] }; },
+  },
+  hrWeak: {
+    view(w, c) {
+      const s = w.staff.find((k) => k.id === c.ctx.wid); if (!s) return { dept: 'team', title: 'They have already left', body: '', choices: [{ id: 'no', label: 'OK' }] };
+      return { dept: 'team', title: `HR: replace ${s.name}?`, body: `${ROLES[s.role].name}. Still weak after a course.`, stats: [['At the job', `${Math.round(worth(s))} of 100`], ['Leaving pay', money(partingCost(w, s))]], choices: [{ id: 'yes', label: 'Find somebody better', hint: 'They leave when the new person starts', best: 'the course did not help enough' }, { id: 'no', label: 'Keep them', hint: 'HR asks again in three months' }] };
+    },
+    resolve(w, c, id) {
+      const s = w.staff.find((k) => k.id === c.ctx.wid), x = inOffice(w, 'hr') ?? w.staff.find((k) => k.role === 'hr'); if (id !== 'yes' || !s || !x) return { title: 'They stay', text: 'You keep things as they are.', causes: [] };
+      seek(w, s.role, x, s.at, s); return { title: 'The search starts', text: `${s.name} stays until somebody better is found.`, causes: [], tone: 'good' };
+    },
   },
   hrAsk: {
     view(w, c) {

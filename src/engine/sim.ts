@@ -206,9 +206,9 @@ function fire(w: World, d: Scheduled) {
     ask(w, 'enquiry', { sid: s.id }, d.causes); return;
   }
   if (d.def === 'applicants') {
-    const at = d.ctx.at ? Number(d.ctx.at) : undefined; if (d.ctx.role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at) || (at && !sitesOf(w).some((x) => x.id === at)))) return;
+    const at = d.ctx.at ? Number(d.ctx.at) : undefined; const old = d.ctx.old ? w.staff.find((s) => s.id === d.ctx.old) : undefined; if (d.ctx.old && (!old || !inOffice(w, 'hr'))) return; if (d.ctx.role === 'manager' && !old && (siteOf(w, at).space !== 'own' || managerOf(w, at) || (at && !sitesOf(w).some((x) => x.id === at)))) return;
     const hr = d.ctx.hr ? inOffice(w, 'hr') : undefined; applicants(w, d.ctx.role as 'assistant', Number(d.ctx.wage), d.ctx.hours ? Number(d.ctx.hours) : undefined, { at, better: hr ? (hr.skill - 40) * 0.2 : 0 });
-    if (hr) { choose(w, hr, d.causes); return; } addCard(w, 'applicants', d.ctx, d.causes); return; }
+    if (hr) { choose(w, hr, d.causes, old); return; } addCard(w, 'applicants', d.ctx, d.causes); return; }
   if (d.def === 'sys:inspect') { inspect(w, d.causes); return; }
   if (d.def === 'collector' && !w.debts.some((x) => x.id === d.ctx.did && x.missed)) return;
   if (d.def === 'sys:price') {
