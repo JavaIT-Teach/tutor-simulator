@@ -10,12 +10,17 @@ import { chargeFee, later, newCard, studentLeaves } from './sim';
 import { freeSeats } from './advice';
 import { DECK } from './deck';
 
-/** Who can do this today? The hours of an assistant are limited. */
+/** Work that can wait: it only gets the hours that are left. Everything else is done anyway, in overtime. */
+const SPARE: Partial<Record<Job, number>> = { progress: 0.5, absent: 0.9 };
+const limit = (w: World, s: Staff) => (s.hours ?? num(w, 'staff.assistantHours')) * 60;
+/** Who can do this today? */
 export function worker(w: World, t: Job): Staff | undefined {
   if (!onTask(w, t)) return undefined;
   const role = JOBS[t];
-  return w.staff.filter((s) => s.role === role && (!s.offUntil || s.offUntil < w.date) && (role === 'teacher' || s.minutes < (s.hours ?? num(w, 'staff.assistantHours')) * 60)).sort((a, b) => a.minutes - b.minutes)[0];
+  return w.staff.filter((s) => s.role === role && (!s.offUntil || s.offUntil < w.date) && (role === 'teacher' || s.minutes < limit(w, s) * (SPARE[t] ?? 99))).sort((a, b) => a.minutes / limit(w, a) - b.minutes / limit(w, b))[0];
 }
+/** Count the minutes. Past their hours people get tired of the job, and you hear that you need one more. */
+function spend(w: World, x: Staff, t: Job) { x.minutes += MINUTES[t]; if (x.role === 'assistant' && x.minutes > limit(w, x)) { x.mood = clamp(x.mood - 0.5); w.seen.overtime = w.date; } }
 const first = (s: Staff) => s.name.split(' ')[0]!;
 /** Minutes for each piece of work. Guesses. */
 const MINUTES: Record<Job, number> = { enquiry: 7, trial: 50, late: 4, absent: 5, progress: 7, leaving: 10, goal: 15 };
@@ -34,7 +39,7 @@ export function delegate(w: World, def: string, ctx: Card['ctx'], causes: Cause[
   if (ctx.me || !['enquiry', 'trial', 'late', 'leaving'].includes(def)) return false;
   const t = def as Job, x = worker(w, t), s = w.students.find((k) => k.id === ctx.sid);
   if (!x || !s) return false;
-  x.minutes += MINUTES[t];
+  spend(w, x, t);
   ({ enquiry, trial, late, leaving } as Record<string, (w: World, x: Staff, s: Student, causes: Cause[], ctx: Card['ctx']) => void>)[t]!(w, x, s, causes, ctx);
   return true;
 }
@@ -43,7 +48,7 @@ export const helper = (w: World, c: Card) => { const x = w.staff.find((s) => s.i
 /** The test is over. The assistant celebrates or comforts, and asks them to stay. New people first while there are free places, otherwise a new goal. */
 function afterTest(w: World, def: 'goal' | 'missed', ctx: Card['ctx'], causes: Cause[]): boolean {
   const x = worker(w, 'goal'), s = w.students.find((k) => k.id === ctx.sid); if (!x || !s) return false;
-  x.minutes += MINUTES.goal; const id = def === 'missed' ? 'again' : freeSeats(w) > 2 && waiting(w).length < 4 ? 'friends' : 'next';
+  spend(w, x, 'goal'); const id = def === 'missed' ? 'again' : freeSeats(w) > 2 && waiting(w).length < 4 ? 'friends' : 'next';
   const r = DECK[def]!.resolve(w, newCard(w, def, { ...ctx, wid: x.id }, causes), id), stays = s.status === 'active';
   log(w, 'team', `${first(x)} spoke with ${s.name} after the test`, { detail: stays ? `They stay. Next: ${s.goal}.` : 'They finish here.', causes: r.causes }); handled(w, def, def === 'missed' && !stays, def === 'missed' && !stays ? `${s.name}: failed the test and left` : undefined);
   return true;
@@ -51,7 +56,7 @@ function afterTest(w: World, def: 'goal' | 'missed', ctx: Card['ctx'], causes: C
 /** Money that a reminder did not bring. The assistant agrees two smaller payments, or the finance manager when the assistant has no hours left. */
 function collects(w: World, ctx: Card['ctx'], causes: Cause[]): boolean {
   const x = worker(w, 'late'); if (w.leave?.debts === false || (!x && !inOffice(w, 'finance')) || !w.students.some((s) => s.id === ctx.sid)) return false;
-  if (x) x.minutes += MINUTES.late;
+  if (x) spend(w, x, 'late');
   DECK.late!.resolve(w, newCard(w, 'late', ctx, causes), 'half'); handled(w, 'debts'); return true;
 }
 function lost(w: World, t: Job, s: Student, note: string, causes: Cause[]) {
@@ -95,10 +100,17 @@ export function missed(w: World, s: Student) {
   const x = worker(w, 'absent'); if (!x) return;
   x.minutes += MINUTES.absent; const d = touch(w, x, s, 'Your assistant asked after them', 2.6); handled(w, 'absent', d < 0, d >= 0 ? undefined : `${s.name}: felt scolded for missing lessons`);
 }
-/** On the 26th, a few words about every student, as long as the hours last. */
+/** Cards that were waiting for you although the team can do them now. */
+export function handOver(w0: World): World {
+  const mine = (c: Card) => ['goal', 'missed', 'queue'].includes(c.def); if (!w0.inbox.some(mine) || !worker(w0, 'goal')) return w0;
+  const w = structuredClone(w0);
+  for (const c of w.inbox.filter(mine)) if (c.def === 'queue' ? w.leave?.place !== false && w.staff.some((s) => s.role === 'teacher') : delegate(w, c.def, c.ctx, c.causes)) w.inbox = w.inbox.filter((x) => x !== c);
+  return w;
+}
+/** On the 26th, a few words about the students, the least happy first. It never takes more than half of the hours. */
 export function monthlyReports(w: World) {
   let n = 0, sour = 0;
-  for (const s of w.students) if (s.status === 'active' && s.joinedOn && daysBetween(s.joinedOn, w.date) >= 20) { const x = worker(w, 'progress'); if (!x) break; x.minutes += MINUTES.progress; n++; if (touch(w, x, s, 'Progress reports', 0.7) < 0) sour++; }
+  for (const s of w.students.filter((k) => k.status === 'active' && k.joinedOn && daysBetween(k.joinedOn, w.date) >= 20).sort((a, b) => a.satisfaction - b.satisfaction)) { const x = worker(w, 'progress'); if (!x) break; x.minutes += MINUTES.progress; n++; if (touch(w, x, s, 'Progress reports', 0.7) < 0) sour++; }
   if (n) handled(w, 'progress', sour * 2 > n, sour * 2 <= n ? undefined : 'Progress reports: families found them cold');
 }
 

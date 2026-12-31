@@ -144,8 +144,8 @@ export function arrange(w: World) {
   while (fillRoom(w, by));
   for (let i = 0; i < 3; i++) {
     const p = bestNew(w); if (!p) break;
-    // your own energy is the one thing the assistant cannot decide about
-    if (p.tired) { if (since(w, w.seen.queue) >= 41 && queuePlans(w).length && !w.inbox.some((c) => c.def === 'queue')) addCard(w, 'queue'); break; }
+    // your week is full and no teacher is free. With no teacher at all, it is your energy, so you decide. Otherwise somebody new is needed, and HR or a suggestion in Team sees to that
+    if (p.tired) { if (!teachers(w).length && since(w, w.seen.queue) >= 41 && queuePlans(w).length && !w.inbox.some((c) => c.def === 'queue')) addCard(w, 'queue'); break; }
     const n = p.ids.length, r = gather(w, p.g, p.ids, by); if (!r || r.tone !== 'good') break;
     handled(w, 'open', false, `${groupName(w, p.g.spot)}: a new ${p.g.place} group for ${n}`);
   }

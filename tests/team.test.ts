@@ -27,8 +27,8 @@ describe('an assistant', () => {
     const mine = setLeave(w, { enquiry: false }), t = person(mine); expect(delegate(mine, 'enquiry', { sid: t.id }, [])).toBe(false);
     expect(delegate(w, 'trial', { sid: s.id }, [])).toBe(false); // that is a teacher's work
   });
-  it('stops when the hours are used up, or on days off', () => {
-    const { w, x } = helper({ hours: 10 }), s = person(w); x.minutes = 600; expect(delegate(w, 'enquiry', { sid: s.id }, [])).toBe(false); x.minutes = 0; x.offUntil = w.date; expect(delegate(w, 'enquiry', { sid: s.id }, [])).toBe(false);
+  it('works overtime when the hours are used up, and rests on days off', () => {
+    const { w, x } = helper({ hours: 10 }), s = person(w); x.minutes = 600; const mood = x.mood; expect(delegate(w, 'enquiry', { sid: s.id }, [])).toBe(true); expect(x.mood).toBeLessThan(mood); expect(w.seen.overtime).toBe(w.date); x.offUntil = w.date; expect(delegate(w, 'enquiry', { sid: s.id }, [])).toBe(false);
   });
   it('better people do better work', () => {
     const won = (o: number) => share(400, (i) => { const { w } = helper({ warm: o, skill: o }, i), s = person(w); delegate(w, 'enquiry', { sid: s.id }, []); return s.status !== 'left'; });

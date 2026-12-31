@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome, Staff, World } from '../src/engine/types';
 import { activeStudents, adminHours, cash, membersOf, monthlyPicture, num, openGroups } from '../src/engine/core';
-import { hireAdvice } from '../src/engine/advice';
+import { arrange } from '../src/engine/arrange';
+import { leadersWeek } from '../src/engine/leaders';
+import { hireAdvice, teacherNeed } from '../src/engine/advice';
 import { addDays } from '../src/engine/dates';
 import { decide, viewCard } from '../src/engine/cards';
 import { ahead, books, findings } from '../src/engine/finance';
@@ -11,7 +13,7 @@ import { forecast, makeAim, resultsDay } from '../src/engine/results';
 import { remedies, setFix, study, studyDay, studyWeek, verdict } from '../src/engine/study';
 import { hireBlock, offers } from '../src/engine/staff';
 import { addCard, joinGroup, newLead, tick } from '../src/engine/sim';
-import { delegate } from '../src/engine/team';
+import { delegate, handOver, monthlyReports } from '../src/engine/team';
 import { importSave, exportSave } from '../src/engine/save';
 import { world } from './helpers';
 
@@ -33,6 +35,9 @@ describe('after a test', () => {
   it('is the assistant’s work, passed or failed', () => {
     for (const progress of [20, 100]) { const w = big(1), s = due(w), x = team(w, 'assistant'); s.progress = progress; if (progress === 100) s.aim!.extra = 1; resultsDay(w); expect(w.inbox).toHaveLength(0); expect(w.handled!.some((h) => h.k === (progress === 100 ? 'goal' : 'missed'))).toBe(true); expect(x.minutes).toBeGreaterThan(0); expect(s.status === 'left' || s.aim!.by > w.date).toBe(true); }
   });
+  it('progress reports leave hours for what matters', () => { const w = big(18); const x = team(w, 'assistant', { hours: 10 }); for (const s of w.students) s.joinedOn = addDays(w.date, -40); monthlyReports(w); expect(x.minutes).toBeLessThanOrEqual(310); });
+  it('takes over cards that were already on your table', () => { const w = big(1), s = due(w); resultsDay(w); expect(w.inbox).toHaveLength(1); expect(handOver(w)).toBe(w); team(w, 'assistant'); const b = handOver(w); expect(b.inbox).toHaveLength(0); expect(w.inbox).toHaveLength(1); expect(b.students.find((k) => k.id === s.id)!.status === 'left' || b.students.find((k) => k.id === s.id)!.aim!.by > w.date).toBe(true); });
+  it('asks for a second assistant when the first works overtime', () => { const w = big(8), x = team(w, 'assistant', { from: addDays(w.date, -60) }); x.minutes = 9999; delegate(w, 'late', { sid: activeStudents(w)[0]!.id, eid: 1 }, []); expect(pros(w).find((p) => p.id === 'assistant')!.state).toBe('now'); expect(hireAdvice(w, 'assistant', 3_000_000, 20).tone).toBe('good'); });
   it('stays yours if you say so', () => { const w = big(1); due(w); team(w, 'assistant'); w.leave = { goal: false }; resultsDay(w); expect(w.inbox).toHaveLength(1); });
 });
 
@@ -71,6 +76,18 @@ describe('the finance manager', () => {
   it('is only a good idea when there is enough to find', () => { const w = big(12); w.business.price = 700_000; for (const s of w.students) s.price = 700_000; const a = hireAdvice(w, 'finance', 10_000_000); expect(a.tone).not.toBe('good'); w.business.price = 1_600_000; for (const s of w.students) s.price = 1_300_000; expect(hireAdvice(w, 'finance', 10_000_000).tone).toBe('good'); });
   it('splits a payment a reminder did not bring', () => { const w = big(1), s = activeStudents(w)[0]!; w.ledger.push({ id: 7777, date: w.date, dueOn: w.date, amount: 700_000, category: 'fees', note: 'x', studentId: s.id } as World['ledger'][number]); expect(delegate(w, 'late', { sid: s.id, eid: 7777, me: 1 }, [])).toBe(false); team(w, 'assistant'); expect(delegate(w, 'late', { sid: s.id, eid: 7777, me: 1 }, [])).toBe(true); expect(w.ledger.filter((e) => e.studentId === s.id && !e.paidOn && e.amount === 350_000)).toHaveLength(1); });
   it('tells you in the monthly review', () => { const w = big(2); w.business.price = 500_000; team(w, 'finance', { skill: 95 }); const c = addCard(w, 'month', { from: '2027-01-01', to: '2027-01-31' }), v = viewCard(w, c); expect(v.choices.length).toBeGreaterThan(1); for (const k of v.choices) decide(w, c.id, k.id); expect(ahead(w, 6)).not.toBe(cash(w)); });
+});
+
+describe('people wait and your week is full', () => {
+  /** Your evenings and hours are gone, and five people want an evening. */
+  const full = (teachers: number) => { const w = big(9); w.plan.outreach = 30; w.business.rooms = 3; team(w, 'assistant'); for (let i = 0; i < teachers; i++) { const t = team(w, 'teacher', { name: `Teacher${i} Person` }); for (const g of w.groups.slice(i * 5, i * 5 + 5)) g.teacher = t.id; }
+    for (let i = 0; i < 5; i++) { const s = newLead(w, 'test'); Object.assign(s, { status: 'waiting', waitingSince: addDays(w.date, -5), part: 'evening', level: 2, onlineOk: true, price: 700_000, movedAsk: w.date }); } return w; };
+  it('no card once you have teachers: HR finds one more by itself', () => {
+    const w = full(1); expect(teacherNeed(w)).toContain('nobody has time'); arrange(w); expect(w.inbox.some((c) => c.def === 'queue')).toBe(false);
+    team(w, 'hr'); leadersWeek(w); expect(w.scheduled.some((x) => x.def === 'applicants' && x.ctx.role === 'teacher')).toBe(true); expect(w.inbox).toHaveLength(0);
+  });
+  it('without HR the game suggests a teacher', () => { const w = full(1); w.seen['pro:accountant'] = w.date; w.seen['pro:assistant'] = w.date; prosWeek(w); expect(w.inbox[0]!.ctx.pro).toBe('teacher'); expect(viewCard(w, w.inbox[0]!).choices[0]!.best).toBeTruthy(); });
+  it('a teacher with free time gets the new group, without asking you', () => { const w = full(1); w.groups = w.groups.map((g) => ({ ...g, part: g.part === 'evening' ? 'morning' as const : g.part, slot: g.id - 900 })); const t = team(w, 'teacher', { name: 'Free Person', skill: 90 }); for (const s of w.students) { delete s.movedAsk; s.trust = 90; } arrange(w); expect(openGroups(w).some((g) => g.teacher === t.id && g.part === 'evening')).toBe(true); expect(w.inbox).toHaveLength(0); });
 });
 
 describe('who you need next', () => {

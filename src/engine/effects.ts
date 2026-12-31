@@ -156,12 +156,11 @@ export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: stri
   return { title: fill(w, c.label, s, who), text, causes, tone: out.tone };
 }
 
-/** Pick one random event whose conditions match the world right now. */
-export function drawEvent(w: World): Card | undefined {
+/** Every random event whose conditions match the world right now. */
+export function eventOptions(w: World) {
   const options: { def: EventDef; s?: Student; who?: Staff; weight: number }[] = [];
   // variety: what is new to the player comes first, and one part of life does not fill the whole month
   const recent = Object.entries(w.seen).filter(([id]) => builtIn.has(id) || id.startsWith('w_')).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 3).map(([id]) => findEvent(w, id)?.dept);
-  let total = 0;
   for (const def of [...EVENTS, ...w.feed.events]) {
     if (def.followUp || def.weight <= 0) continue;
     const last = w.seen[def.id];
@@ -179,10 +178,13 @@ export function drawEvent(w: World): Card | undefined {
     } else if (!fits()) continue;
     const weight = def.weight * (last ? 0.25 : def.id.startsWith('w_') ? 2 : 1) * (def.major ? 1 : 0.5) ** recent.filter((d) => d === def.dept).length;
     options.push({ def, s, weight, ...(crew.length && { who: pick(w, crew) }) });
-    total += weight;
   }
-  if (!options.length) return undefined;
-  let r = rand(w) * total;
+  return options;
+}
+/** Pick one of them. */
+export function drawEvent(w: World): Card | undefined {
+  const options = eventOptions(w); if (!options.length) return undefined;
+  let r = rand(w) * options.reduce((n, o) => n + o.weight, 0);
   const hit = options.find((o) => (r -= o.weight) < 0) ?? options[options.length - 1]!;
   return { id: newId(w), def: hit.def.id, date: w.date, ctx: { ...(hit.s && { sid: hit.s.id }), ...(hit.who && { wid: hit.who.id }) }, causes: [{ label: fill(w, hit.def.why, hit.s, hit.who) }] };
 }

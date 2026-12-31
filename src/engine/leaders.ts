@@ -64,7 +64,7 @@ export function needs(w: World): Need[] {
   const out: Need[] = [], t = teacherNeed(w), wage = (r: Role) => offers(w, r)[1]!; if (t) out.push({ role: 'teacher', why: t });
   const helpers = w.staff.filter((s) => s.role === 'assistant'), half = num(w, 'staff.assistantHours') / 2;
   if (!helpers.length) { if (hireAdvice(w, 'assistant', offers(w, 'assistant', half)[1]!, half).tone !== 'bad') out.push({ role: 'assistant', why: 'Nobody answers messages for you' }); }
-  else if (helpers.every((s) => s.minutes >= (s.hours ?? num(w, 'staff.assistantHours')) * 57)) out.push({ role: 'assistant', why: `${first(helpers[0]!)} has no hours left` });
+  else if (since(w, w.seen.overtime) < 14 && helpers.every((s) => since(w, s.from) > 14)) out.push({ role: 'assistant', why: `${first(helpers[0]!)} works overtime` });
   for (const at of branches(w)) if (!managerOf(w, at) && hireAdvice(w, 'manager', wage('manager'), undefined, at).tone === 'good') out.push({ role: 'manager', at, why: `Nobody runs your branch in ${districtName(siteOf(w, at).base)}` });
   if (!w.staff.some((s) => s.role === 'marketing') && hireAdvice(w, 'marketing', wage('marketing')).tone === 'good') out.push({ role: 'marketing', why: 'You still do the marketing yourself' });
   for (const [role, why] of [['head', 'Too many students miss their goals'], ['finance', 'Nobody checks where your money goes']] as const) if (!w.staff.some((s) => s.role === role) && hireAdvice(w, role, wage(role)).tone === 'good') out.push({ role, why });

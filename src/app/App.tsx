@@ -5,6 +5,7 @@ import { applyWorldData, type WorldData } from '../engine/worldData';
 import { newWorld, nextDay, runToNext } from '../engine/sim';
 import { decide, viewCard } from '../engine/cards';
 import { showDate, showWeekday } from '../engine/dates';
+import { handOver } from '../engine/team';
 import { migrate } from '../engine/save';
 import { keepNow, loadCareer, newerElsewhere, read, saveCareer, saveQuick, write } from './storage';
 import { Failed } from './Rescue';
@@ -46,7 +47,7 @@ export function App() {
     if (got.state === 'failed') { await new Promise((ok) => setTimeout(ok, 700)); got = await loadCareer(); }
     if (got.state === 'found') {
       const old = got.world;
-      try { if (old.schema !== 6) await write('before-upgrade', old).catch(() => {}); void keepNow(old).catch(() => {}); apply(applyWorldData(migrate(old), local)); }
+      try { if (old.schema !== 6) await write('before-upgrade', old).catch(() => {}); void keepNow(old).catch(() => {}); apply(applyWorldData(handOver(migrate(old)), local)); }
       catch (e) { setLost(`The career could not be read: ${(e as Error).message}`); }
     } else if (got.state === 'failed') setLost(got.why);
     setData(local);
