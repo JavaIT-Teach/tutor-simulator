@@ -5,6 +5,7 @@ import { DISTRICTS, SPACES, dist } from './core';
 import { meet, newMind, newParent } from './people';
 import { validDate } from './dates';
 import { viewCard } from './cards';
+import { tidy, untidy } from './tidy';
 import { giveFaces, isFace } from './faces';
 
 const MARK = 'tutor-simulator-save';
@@ -40,7 +41,7 @@ function goFullTime(w: World) {
  * people only gain the personality, parents and progress that this version needs.
  */
 export function migrate(old: World): World {
-  if (old.schema === 6) { if (old.fullTime && [...(old.staff ?? []), ...(old.candidates ?? [])].every((s) => isFace(s.face))) return old; const w = structuredClone(old) as World; giveFaces(w); goFullTime(w); return w; }
+  if (old.schema === 6) { if (old.fullTime && !untidy(old) && [...(old.staff ?? []), ...(old.candidates ?? [])].every((s) => isFace(s.face))) return old; const w = structuredClone(old) as World; giveFaces(w); goFullTime(w); if (untidy(w)) tidy(w); return w; }
   const w = structuredClone(old) as World;
   w.contacts ??= []; w.talks ??= [];
   // use a separate random stream, so upgrading does not change the career's own luck

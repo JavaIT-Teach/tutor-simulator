@@ -69,10 +69,27 @@ function copy<X>(x: X): X {
   return o as X;
 }
 export function clone(w: World): World {
-  const { log: l, ledger, feed, students, ...rest } = w;
+  const { log: l, ledger, feed, students, past, results, ...rest } = w;
   // people who left stay as they are, unless a card, a plan or a conversation still points at them
   const inUse = new Set<unknown>([...w.inbox.map((c) => c.ctx.sid), ...w.scheduled.map((c) => c.ctx.sid), ...w.talks.map((t) => t.sid)]);
-  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
+  return { ...copy(rest), students: students.map((s) => (s.status === 'left' && !inUse.has(s.id) ? s : copy(s))), feed, ...(past && { past }), ...(results && { results: results.map((o) => ({ ...o })) }), log: l.slice(), ledger: ledger.map((e) => (e.paidOn ? e : { ...e })) };
+}
+
+// ---- work out once ----
+/**
+ * Many screens and decisions ask for the same lists and sums. While nobody changes the world, each one is worked out once.
+ * `settled` is for a world on the screen: those are never changed, only replaced. `still` is for a piece of work that only reads.
+ */
+const answers = new WeakMap<World, Map<string, unknown>>();
+export const settled = (w: World): World => { if (!answers.has(w)) answers.set(w, new Map()); return w; };
+export function still<X>(w: World, job: () => X): X {
+  if (answers.has(w)) return job();
+  answers.set(w, new Map()); try { return job(); } finally { answers.delete(w); }
+}
+export function once<X>(w: World, key: string, make: () => X): X {
+  const have = answers.get(w); if (!have) return make();
+  if (!have.has(key)) have.set(key, make());
+  return have.get(key) as X;
 }
 
 // ---- history ----
@@ -94,7 +111,7 @@ export function owe(w: World, category: MoneyCategory, amount: number, note: str
   delete e.paidOn;
   return e;
 }
-export const cash = (w: World) => w.ledger.reduce((s, e) => (e.paidOn && !e.void ? s + e.amount : s), 0);
+export const cash = (w: World) => once(w, 'cash', () => w.ledger.reduce((s, e) => (e.paidOn && !e.void ? s + e.amount : s), 0));
 export const unpaid = (w: World) => w.ledger.filter((e) => !e.paidOn && !e.void);
 
 /** Totals of money that really moved between two dates, inclusive. */
@@ -128,10 +145,14 @@ export const working = (w: World) => w.job.status !== 'left';
 export const canTeach = (w: World) => !working(w) || w.setup.privateWork === 'allowed' || !!w.permitOn;
 export const canAdvertise = (w: World) => !working(w) || w.setup.privateWork !== 'noWorkNoAds' || !!w.permitOn;
 export const isRegistered = (w: World) => !!w.business.registeredOn;
-export const activeStudents = (w: World) => w.students.filter((s) => s.status === 'active');
+// a list that was kept is handed out as a copy, so nobody can disturb it
+export const activeStudents = (w: World) => once(w, 'active', () => w.students.filter((s) => s.status === 'active')).slice();
 export const waiting = (w: World) => w.students.filter((s) => s.status === 'waiting');
-export const openGroups = (w: World) => w.groups.filter((g) => !g.closedOn);
-export const membersOf = (w: World, gid: number) => w.students.filter((s) => s.groupId === gid && (s.status === 'active' || s.status === 'paused'));
+const openNow = (w: World): readonly Group[] => once(w, 'open', () => w.groups.filter((g) => !g.closedOn));
+export const openGroups = (w: World) => openNow(w).slice();
+const inGroup = (s: Student) => s.status === 'active' || s.status === 'paused';
+function byGroup(w: World) { const m = new Map<number, Student[]>(); for (const s of w.students) if (s.groupId !== undefined && inGroup(s)) { const l = m.get(s.groupId); if (l) l.push(s); else m.set(s.groupId, [s]); } return m; }
+export const membersOf = (w: World, gid: number) => (answers.has(w) ? once(w, 'members', () => byGroup(w)).get(gid)?.slice() ?? [] : w.students.filter((s) => s.groupId === gid && inGroup(s)));
 export const partBusy = (w: World, part: Part) => working(w) && w.setup.busyParts.includes(part);
 export const isOff = (w: World) => !!w.me.offUntil && w.date <= w.me.offUntil;
 
@@ -145,7 +166,12 @@ export const groupName = (w: World, g: Pick<Group, 'pattern' | 'part' | 'slot'>)
 export interface Spot { pattern: Pattern; part: Part; slot: number }
 /** How many groups can meet in one place at the same time. By the hour there is always one more room. */
 export const roomsAt = (w: World, at?: number) => { const x = siteOf(w, at); return x.space === 'own' ? x.rooms ?? 1 : x.space === 'classroom' ? 1 : Infinity; };
-const meetThen = (w: World, spot: Spot, at?: number) => openGroups(w).filter((g) => g.place === 'room' && g.at === at && g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot);
+/** Every group that meets at this time, anywhere. */
+const timeOf = (g: { part: Part; pattern: Pattern; slot?: number }) => `${g.part}${g.pattern}${g.slot ?? 0}`;
+const meeting = (w: World, spot: Spot): readonly Group[] => (answers.has(w)
+  ? once(w, 'times', () => { const m = new Map<string, Group[]>(); for (const g of openNow(w)) { const k = timeOf(g), l = m.get(k); if (l) l.push(g); else m.set(k, [g]); } return m; }).get(timeOf(spot)) ?? []
+  : openNow(w).filter((g) => g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot));
+const meetThen = (w: World, spot: Spot, at?: number) => meeting(w, spot).filter((g) => g.place === 'room' && g.at === at);
 /** Is every room there taken at this time? */
 export const roomBusy = (w: World, spot: Spot, at?: number, but?: number) => meetThen(w, spot, at).filter((g) => g.id !== but).length >= roomsAt(w, at);
 /** Groups that have no room, because another group is in it. The smallest one has to go. */
@@ -155,12 +181,12 @@ export const usedShare = (w: World, at?: number) => openGroups(w).filter((g) => 
 /** What stops this teacher (you, if none is named) from teaching here at this time. One room holds one group at a time. */
 export function spotTaken(w: World, spot: Spot, teacher?: number, place?: 'room' | 'online', at?: number): 'job' | 'teacher' | 'room' | undefined {
   if (!teacher && partBusy(w, spot.part)) return 'job';
-  const then = openGroups(w).filter((g) => g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot);
-  if (then.some((g) => g.teacher === teacher)) return 'teacher';
+  if (meeting(w, spot).some((g) => g.teacher === teacher)) return 'teacher';
   return place === 'room' && roomBusy(w, spot, at) ? 'room' : undefined;
 }
 /** The first free time in one part of the day. */
-export function freeSpot(w: World, part: Part, teacher?: number, place?: 'room' | 'online', at?: number): Spot | undefined {
+export const freeSpot = (w: World, part: Part, teacher?: number, place?: 'room' | 'online', at?: number): Spot | undefined => once(w, `spot ${part} ${teacher} ${place} ${at}`, () => findSpot(w, part, teacher, place, at));
+function findSpot(w: World, part: Part, teacher?: number, place?: 'room' | 'online', at?: number): Spot | undefined {
   for (let slot = 0; slot < slotsIn(w); slot++) for (const pattern of ['A', 'B'] as Pattern[]) if (!spotTaken(w, { pattern, part, slot }, teacher, place, at)) return { pattern, part, slot };
   return undefined;
 }
@@ -184,7 +210,7 @@ export const papersBy = (w: World): 'me' | 'accountant' | 'finance' => (w.staff.
 /** Does the head of teaching run this now? */
 export const on = (w: World, k: Fix) => !!w.fixes?.[k] && !!inOffice(w, 'head');
 /** Students who will miss their goal if nothing changes. */
-export const behind = (w: World) => activeStudents(w).filter((s) => !onTrack(w, s)).length;
+export const behind = (w: World) => still(w, () => once(w, 'behind', () => activeStudents(w).filter((s) => !onTrack(w, s)).length));
 /** What the fixes cost in a month. */
 export const measureCost = (w: World, f: World['fixes'] = w.fixes) => (f?.extra ? Math.ceil(behind(w) / 8) * num(w, 'staff.teacherLesson') * 52 / 12 : 0) + (f?.mock ? activeStudents(w).filter((s) => s.aim && daysBetween(w.date, s.aim.by) < 60).length * num(w, 'teach.mock') : 0);
 /** Branches: places with your own rent and your own door. */
@@ -268,7 +294,8 @@ export function nextWeekday(d: ISODate, wd: number): ISODate {
 // ---- outlook ----
 const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
 const leases = (w: World) => (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
-export function monthlyPicture(w: World) {
+export const monthlyPicture = (w: World) => ({ ...still(w, () => once(w, 'month', () => picture(w))) });
+function picture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0) + (knob(w, 'rent') - 1) * leases(w);
   const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
@@ -280,7 +307,8 @@ export function monthlyPicture(w: World) {
   return { fees, room, tax, wages, office, debts, side, salary, living, business: Math.round(fees - room - tax - wages - office), net: Math.round(fees + side + salary - room - tax - wages - office - debts - living) };
 }
 /** Straight-line forecast: when does cash run out if nothing changes? */
-export function cashRunsOut(w: World, jobEnds: ISODate | undefined = w.job.endsOn): ISODate | undefined {
+export const cashRunsOut = (w: World, jobEnds: ISODate | undefined = w.job.endsOn) => once(w, `out ${jobEnds}`, () => runsOut(w, jobEnds));
+function runsOut(w: World, jobEnds?: ISODate): ISODate | undefined {
   const m = monthlyPicture(w);
   let c = cash(w);
   for (let i = 1; i <= 730; i++) {

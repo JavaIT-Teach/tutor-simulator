@@ -28,6 +28,8 @@ export const repsAt = (w: World, at?: number) => reps(w).filter((s) => repPlace(
 /** Where a student has lessons. Nothing for people online or without a group. */
 export const branchOf = (w: World, s: Student): { at?: number } | undefined => { const g = s.status === 'active' || s.status === 'paused' ? w.groups.find((x) => x.id === s.groupId && !x.closedOn) : undefined; return g?.place === 'room' ? { at: g.at } : undefined; };
 const mine = (s: Student) => s.status !== 'left';
+/** Counted in one go, because this is asked for everybody. */
+export const loads = (w: World) => { const n = new Map<number, number>(); for (const s of w.students) if (s.rep !== undefined && mine(s)) n.set(s.rep, (n.get(s.rep) ?? 0) + 1); return n; };
 export const clients = (w: World, id: number) => w.students.filter((s) => s.rep === id && mine(s));
 
 /** How many students this person can really carry before the work gets sloppy. Hidden. */
@@ -38,14 +40,15 @@ export function limitOf(w: World, s: Staff): number {
   const n = h ? strength(w, s) * (1 + (luck(h.id, s.id) - 0.5) * (1 - h.skill / 100)) : flat; return Math.max(5, Math.round(n / 5) * 5);
 }
 /** Above 1 they carry more than they can. */
-export const strain = (w: World, s: Staff) => clients(w, s.id).length / strength(w, s);
+const count = (w: World, s: Staff, n?: Map<number, number>) => (n ? n.get(s.id) ?? 0 : clients(w, s.id).length);
+export const strain = (w: World, s: Staff, n?: Map<number, number>) => count(w, s, n) / strength(w, s);
 
 // ---------------- where their hours go ----------------
 export const hoursOf = (w: World, s: Staff) => (s.hours ?? num(w, 'staff.assistantHours')) * 60;
 /** Everyday messages, calls and payments for their own students. With a full list it takes most of the week, and a strong person is faster. */
-export const careMinutes = (w: World, s: Staff) => Math.round(hoursOf(w, s) * num(w, 'sales.care') / 100 * strain(w, s) + (on(w, 'calls') ? clients(w, s.id).length * 0.6 : 0));
+export const careMinutes = (w: World, s: Staff, n?: Map<number, number>) => Math.round(hoursOf(w, s) * num(w, 'sales.care') / 100 * strain(w, s, n) + (on(w, 'calls') ? count(w, s, n) * 0.6 : 0));
 /** What is left for problems, new people and finding students. */
-export const taskRoom = (w: World, s: Staff) => Math.max(0, hoursOf(w, s) - careMinutes(w, s));
+export const taskRoom = (w: World, s: Staff, n?: Map<number, number>) => Math.max(0, hoursOf(w, s) - careMinutes(w, s, n));
 /** Last week, or this one so far for somebody who has just started. */
 export const weekOf = (w: World, s: Staff) => s.week ?? { care: careMinutes(w, s), tasks: s.minutes, find: 0 };
 
@@ -57,7 +60,7 @@ export function repFor(w: World, s: Student): Staff | undefined {
   const all = reps(w); if (!all.length) { delete s.rep; return undefined; }
   const b = branchOf(w, s), now = all.find((x) => x.id === s.rep), near = b ? repsAt(w, b.at) : [];
   if (now && (!b || repPlace(w, now) === b.at || !near.length)) return now;
-  const room = (x: Staff) => clients(w, x.id).length / limitOf(w, x), far = (x: Staff) => (b ? 0 : Math.min(2, farFrom(w, s, repPlace(w, x))) * 0.15);
+  const n = loads(w), room = (x: Staff) => (n.get(x.id) ?? 0) / limitOf(w, x), far = (x: Staff) => (b ? 0 : Math.min(2, farFrom(w, s, repPlace(w, x))) * 0.15);
   const best = (near.length ? near : all).map((x) => ({ x, v: room(x) + far(x) })).sort((p, q) => p.v - q.v)[0]!.x; s.rep = best.id; return best;
 }
 function shareOut(w: World) {

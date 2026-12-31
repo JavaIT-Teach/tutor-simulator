@@ -661,7 +661,7 @@ export const closeGroup = (w0: World, gid: number) => act(w0, (w) => {
     // money paid ahead goes back, in whole months
     const ahead = s.nextFeeOn ? Math.floor(daysBetween(w.date, s.nextFeeOn) / 30) : 0;
     const paid = w.ledger.filter((e) => e.studentId === s.id).at(-1)?.paidOn;
-    if (ahead > 0 && paid) post(w, 'fees', -ahead * s.price, `Refund to ${s.name}`);
+    if (ahead > 0 && (paid || s.earned)) post(w, 'fees', -ahead * s.price, `Refund to ${s.name}`);
     addToFactor(s, 'You closed their group', -15); studentLeaves(w, s, [{ label: 'You closed the group' }], 'Their group was closed.'); }
   closeEmpty(w);
 });

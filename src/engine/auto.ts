@@ -2,7 +2,7 @@
 import type { Card, Cause, World } from './types';
 import { offerSeat } from './arrange';
 import { groupAdvice, type Advice } from './advice';
-import { PARTS, allSites, freeSpot, log, membersOf } from './core';
+import { PARTS, still, allSites, freeSpot, log, membersOf } from './core';
 import { addDays } from './dates';
 import { suggested, type NewGroup } from './places';
 import { RESULT_CARDS } from './results';
@@ -22,7 +22,8 @@ export function autoResult(w: World, def: 'soon' | 'ready', ctx: Card['ctx']): b
 export function seat(w: World, sid: number, causes: Cause[] = []) { const s = w.students.find((x) => x.id === sid); if (s && !offerSeat(w, s, causes) && !mayPlace(w)) addCard(w, 'place', { sid }, causes); }
 export interface Queue { g: NewGroup; ids: number[]; a: Advice }
 /** New groups that the waiting list could fill today, the one that earns most first. */
-export function queuePlans(w: World): Queue[] {
+export const queuePlans = (w: World): Queue[] => still(w, () => plans(w));
+function plans(w: World): Queue[] {
   const out: Queue[] = [], who = [undefined, ...w.staff.filter((s) => s.role === 'teacher').map((s) => s.id)];
   for (const part of PARTS) for (const [place, at] of [...allSites(w).map((x) => ['room', x] as const), ['online', undefined] as const]) {
     const teacher = who.find((t) => freeSpot(w, part, t, place, at)), spot = who.some((t) => freeSpot(w, part, t, place, at)) ? freeSpot(w, part, teacher, place, at) : undefined; if (!spot) continue;

@@ -7,7 +7,8 @@
  */
 import type { World } from '../engine/types';
 
-export type Saved = World & { savedAt?: number; by?: string };
+/** `rest`: old news and people who left are not in this copy. They are in the main one, up to this id and this many people. */
+export type Saved = World & { savedAt?: number; by?: string; rest?: { id: number; past: number } };
 export interface Copy { id: string; at: number; date: string; seed: number; people: number }
 const ME = Math.random().toString(36).slice(2);
 const KEEP = 6, EVERY = 10 * 60_000, SECOND = 20_000;
@@ -46,6 +47,16 @@ const putSecond = async (w: Saved) => { const c = await caches.open(CACHE); awai
 const getSecond = async () => { const r = await (await caches.open(CACHE)).match(FILE); return r ? (await r.json()) as Saved : undefined; };
 const getQuick = () => { const s = localStorage.getItem(spare('career')); return s ? (JSON.parse(s) as Saved) : undefined; };
 const putQuick = (w: Saved) => { localStorage.setItem(spare('career'), JSON.stringify(w)); };
+/** What the main copy surely holds. A long career is too big for the quick store, so there only the new part goes in. */
+let sure: { seed: number; start: string; id: number; past: number } | undefined;
+const mark = (w: World) => { sure = { seed: w.seed, start: w.setup.startDate, id: w.nextId, past: w.past?.length ?? 0 }; };
+const partOf = (w: Saved): Saved | undefined => (sure && sure.seed === w.seed && sure.start === w.setup.startDate ? { ...w, rest: { id: sure.id, past: sure.past }, log: w.log.filter((l) => l.id >= sure!.id), past: (w.past ?? []).slice(sure.past) } : undefined);
+/** Put the two parts together again. */
+export function whole(part: Saved, main: Saved | undefined): Saved {
+  const { rest, ...w } = part; if (!rest) return part;
+  if (!main || main.seed !== w.seed || main.setup.startDate !== w.setup.startDate || main.nextId < rest.id) return w;
+  return { ...w, log: [...main.log.filter((l) => l.id < rest.id), ...w.log], past: [...(main.past ?? []).slice(0, rest.past), ...(w.past ?? [])] };
+}
 
 // ---------------- the career ----------------
 /** The save this window is building on, and the last one it wrote. */
@@ -62,6 +73,10 @@ export async function loadCareer(): Promise<Loaded> {
     const w = r.status === 'fulfilled' ? looks(r.value) : undefined;
     if (w && (!best || (w.savedAt ?? old) > (best.savedAt ?? 1))) best = w;
   }
+  const full = main.status === 'fulfilled' ? looks(main.value) : undefined;
+  const other = second.status === 'fulfilled' ? looks(second.value) : undefined;
+  if (best?.rest) best = whole(best, [full, other].find((x) => x && x.seed === best!.seed && x.nextId >= best!.rest!.id));
+  if (full) mark(full);
   if (best) { base = savedAt = best.savedAt ?? 0; return { state: 'found', world: best }; }
   if (main.status === 'rejected') return { state: 'failed', why: (main.reason as Error)?.message ?? 'unknown' };
   if (main.value) return { state: 'failed', why: 'The saved career is damaged' };
@@ -110,6 +125,7 @@ export function saveCareer(x: World): Promise<Saved | undefined> {
         else if (now - lastCopy > EVERY) { keep(b, w); lastCopy = now; }
         b.put(w, 'career');
       }));
+      mark(newer ?? w);
       if (newer) { base = savedAt = newer.savedAt ?? 0; return newer; }
     } catch (e) { failed = e; }
     if (failed || now - lastSecond > SECOND) {
@@ -126,7 +142,9 @@ export function saveCareer(x: World): Promise<Saved | undefined> {
 /** Instant copies for the moment the app is put away. */
 export function saveQuick(x: World) {
   const w: Saved = { ...x, savedAt: Math.max(Date.now(), base + 1), by: ME };
-  try { putQuick(w); } catch { try { localStorage.removeItem(spare('career')); } catch { /* storage is blocked */ } }
+  try { putQuick(w); } catch {
+    try { const part = partOf(w); if (part) putQuick(part); else localStorage.removeItem(spare('career')); } catch { try { localStorage.removeItem(spare('career')); } catch { /* storage is blocked */ } }
+  }
   if ('caches' in globalThis) void putSecond(w).catch(() => {});
 }
 /** What is on this phone now, if another window has played further than this one. */

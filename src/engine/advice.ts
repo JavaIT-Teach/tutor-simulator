@@ -1,7 +1,7 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
 import { repNeed } from './sales';
-import { startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week } from './core';
+import { once, still, startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week } from './core';
 import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
 import { roomAdvice, roomBlock, siteMoney } from './sites';
@@ -112,7 +112,7 @@ export function hireAdvice(w: World, role: Role, wage: number, hours = num(w, 's
 
 // ---------------- adverts ----------------
 /** Chairs that cost nothing extra to fill. */
-export const freeSeats = (w: World) => openGroups(w).filter((g) => g.teacher !== -1).reduce((t, g) => t + Math.max(0, groupMax(w, g.place, g.at) - membersOf(w, g.id).length), 0);
+export const freeSeats = (w: World) => still(w, () => once(w, 'seats', () => openGroups(w).filter((g) => g.teacher !== -1).reduce((t, g) => t + Math.max(0, groupMax(w, g.place, g.at) - membersOf(w, g.id).length), 0)));
 /** What one enquiry is worth: how many join, and what they pay over time. */
 export function adValue(w: World) { const all = adResults(w).total, known = all.asked >= 8; return { all, known, share: known ? all.joined / all.asked : 0.4, worth: studentWorth(w)?.paid ?? w.business.price * 3 }; }
 export function adAdvice(w: World, leads: number, budget: number): Advice {
@@ -129,7 +129,8 @@ export function adAdvice(w: World, leads: number, budget: number): Advice {
 // ---------------- what needs a look today ----------------
 export interface Note { tone: 'good' | 'mid' | 'bad'; text: string; go: string }
 /** The things a good friend would point at, most expensive first. */
-export function advise(w: World): Note[] {
+export const advise = (w: World): Note[] => still(w, () => once(w, 'advise', () => notes(w)));
+function notes(w: World): Note[] {
   const out: Note[] = [], net = monthlyPicture(w).net, groups = openGroups(w).map((g) => ({ g, m: groupMoney(w, g) })), losing = groups.filter((x) => x.m.left < 0).sort((a, b) => a.m.left - b.m.left);
   if (losing.length) { const loss = -losing.reduce((t, x) => t + x.m.left, 0), one = losing[0]!; out.push({ tone: 'bad', go: 'people', text: losing.length === 1 ? `${groupName(w, one.g)} loses ${money(loss)} a month` : `${losing.length} of ${groups.length} groups lose ${money(loss)} a month` }); }
   const idle = w.staff.find((s) => s.role === 'assistant' && !w.staff.some((x) => x !== s && x.role === 'assistant') && activeStudents(w).length * num(w, 'time.adminPerStudent') < num(w, 'time.perStaff'));

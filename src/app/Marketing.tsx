@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Result, World } from '../engine/types';
 import { canAdvertise, districtName, num } from '../engine/core';
 import { addDays, daysBetween, showDate } from '../engine/dates';
-import { adResult, adResults, channel, freeResults, judge, nextRoi, percent, roi, running, studentWorth, type AdRow } from '../engine/market';
+import { everybody, adResult, adResults, channel, freeResults, judge, nextRoi, percent, roi, running, studentWorth, type AdRow } from '../engine/market';
 import { setThanks } from '../engine/cards';
 import { canAsk, gotText, outcomes } from '../engine/results';
 import { Share } from './Results';
@@ -59,7 +59,7 @@ export function Marketing({ w, apply, report, advertise }: { w: World; apply: (w
         <p><b className={judge(row, daysBetween(one.until, w.date)).tone}>{judge(row, one.until >= w.date ? undefined : daysBetween(one.until, w.date)).word}</b>{row.paidBack && `. You had your money back on ${showDate(row.paidBack, true)}, ${daysBetween(one.from, row.paidBack)} days after the start.`}{nextRoi(w, one, row) && ` One more month from those who stayed makes the ROI ${percent(nextRoi(w, one, row)!.roi)}.`}</p>
         <dl className="stats"><div><dt>Spent</dt><dd><Money n={row.spent} /></dd></div><div><dt>Came back</dt><dd><Money n={row.earned} /></dd></div><div><dt>ROI</dt><dd><Back r={row} early={judge(row, daysBetween(one.until, w.date)).tone === 'mid'} /></dd></div><div><dt>One enquiry</dt><dd>{each(row.spent, row.asked)}</dd></div><div><dt>One student</dt><dd>{each(row.spent, row.joined)}</dd></div><div><dt>Expected</dt><dd className="num">{Math.max(1, Math.round(one.expected))} to ask</dd></div></dl>
         <Funnel r={row} />
-        {w.students.some((s) => s.campaign === one.id && s.joinedOn) && <><h3>Who joined</h3><ul className="list">{w.students.filter((s) => s.campaign === one.id && s.joinedOn).map((s) => <li key={s.id} className="row"><span>{s.name}</span><small>{s.status === 'left' ? 'left' : 'still here'}</small></li>)}</ul></>}
+        {everybody(w).some((s) => s.campaign === one.id && s.joinedOn) && <><h3>Who joined</h3><ul className="list">{everybody(w).filter((s) => s.campaign === one.id && s.joinedOn).map((s) => <li key={s.id} className="row"><span>{s.name}</span><small>{s.status === 'left' ? 'left' : 'still here'}</small></li>)}</ul></>}
         <p className="muted small"><Icon name="warn" size={15} /> How many saw it is an estimate built on a guess.</p>
       </Sheet>}
       </div>

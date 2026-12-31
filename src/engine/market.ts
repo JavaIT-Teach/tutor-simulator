@@ -81,29 +81,31 @@ export function startCampaign(w: World, chId: string, d: string, budget: number,
 }
 /** One line of the marketing report. Money counts only what those people have really paid you. */
 export interface AdRow { spent: number; seen: number; asked: number; tried: number; joined: number; now: number; earned: number; hours: number; paidBack?: ISODate }
-const feesOf = (w: World) => { const m = new Map<number, LedgerEntry[]>(); for (const e of w.ledger) if (e.studentId !== undefined && e.category === 'fees' && e.paidOn && !e.void) m.set(e.studentId, [...(m.get(e.studentId) ?? []), e]); return m; };
+const feesOf = (w: World) => { const m = new Map<number, LedgerEntry[]>(); let l: LedgerEntry[] | undefined; for (const e of w.ledger) if (e.studentId !== undefined && e.category === 'fees' && e.paidOn && !e.void) { if ((l = m.get(e.studentId))) l.push(e); else m.set(e.studentId, [e]); } return m; };
+/** Everybody who ever asked, with those who left long ago. */
+export const everybody = (w: World) => (w.past?.length ? [...w.past, ...w.students] : w.students);
 function tally(w: World, people: Student[], ads: Campaign[], fees = feesOf(w), more = 0): AdRow {
   const spent = ads.reduce((s, c) => s + c.budget, 0) + more, came = people.flatMap((s) => fees.get(s.id) ?? []).sort((a, b) => (a.paidOn! < b.paidOn! ? -1 : 1));
-  let sum = 0, paidBack: ISODate | undefined; for (const e of came) { sum += e.amount; if (!paidBack && spent > 0 && sum >= spent) paidBack = e.paidOn!; }
+  let sum = people.reduce((n, s) => n + (s.earned ?? 0), 0), paidBack: ISODate | undefined = ads.length === 1 ? ads[0]!.paidBack : undefined; const early = sum >= spent; for (const e of came) { sum += e.amount; if (!paidBack && !early && spent > 0 && sum >= spent) paidBack = e.paidOn!; }
   return { spent, earned: sum, asked: people.length, tried: people.filter((s) => s.tried || s.joinedOn).length, joined: people.filter((s) => s.joinedOn).length, now: people.filter((s) => s.joinedOn && s.status !== 'left').length, ...(paidBack && { paidBack }),
     seen: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + c.budget / ch.thousand * 1000 * clamp(daysBetween(c.from, w.date) / ch.days, 0, 1) * (0.85 + c.id % 7 * 0.05); }, 0)),
     hours: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + (c.team ? 0 : ch.hours) * clamp(daysBetween(c.from, w.date), 0, ch.days) / 7; }, 0)) };
 }
-export const adResult = (w: World, c: Campaign) => tally(w, w.students.filter((s) => s.campaign === c.id), [c]);
+export const adResult = (w: World, c: Campaign) => tally(w, everybody(w).filter((s) => s.campaign === c.id), [c]);
 /** All paid adverts that started on or after a date, together and by channel. */
 export function adResults(w: World, since = '') {
-  const fees = feesOf(w), ads = w.campaigns.filter((c) => c.from >= since), ids = new Set(ads.map((c) => c.id)), people = w.students.filter((s) => s.campaign && ids.has(s.campaign));
+  const fees = feesOf(w), ads = w.campaigns.filter((c) => c.from >= since), ids = new Set(ads.map((c) => c.id)), people = everybody(w).filter((s) => s.campaign && ids.has(s.campaign));
   return { total: tally(w, people, ads, fees), by: CHANNELS.map((ch) => ({ ch, row: tally(w, people.filter((s) => s.via === ch.id), ads.filter((c) => c.channel === ch.id), fees) })).filter((x) => x.row.spent).sort((a, b) => b.row.earned / b.row.spent - a.row.earned / a.row.spent) };
 }
 /** People who came without an advert. A thank-you to a friend is the only thing they cost. */
 export function freeResults(w: World) {
   const fees = feesOf(w), thanks = -w.ledger.filter((e) => e.category === 'marketing' && e.note.startsWith('Thank-you')).reduce((s, e) => s + e.amount, 0);
-  return Object.entries(ORGANIC).map(([id, name]) => ({ id, name, row: tally(w, w.students.filter((s) => s.via === id && !s.campaign), [], fees, id === 'friends' ? thanks : 0) })).filter((x) => x.row.asked).sort((a, b) => b.row.earned - a.row.earned || b.row.asked - a.row.asked);
+  return Object.entries(ORGANIC).map(([id, name]) => ({ id, name, row: tally(w, everybody(w).filter((s) => s.via === id && !s.campaign), [], fees, id === 'friends' ? thanks : 0) })).filter((x) => x.row.asked).sort((a, b) => b.row.earned - a.row.earned || b.row.asked - a.row.asked);
 }
 /** What a student has paid on average, and for how long people stay. */
 export function studentWorth(w: World) {
-  const fees = feesOf(w), all = w.students.filter((s) => s.joinedOn && daysBetween(s.joinedOn, w.date) >= 30);
-  return all.length < 3 ? undefined : { paid: Math.round(all.reduce((t, s) => t + (fees.get(s.id) ?? []).reduce((x, e) => x + e.amount, 0), 0) / all.length), count: all.length };
+  const fees = feesOf(w), all = everybody(w).filter((s) => s.joinedOn && daysBetween(s.joinedOn, w.date) >= 30);
+  return all.length < 3 ? undefined : { paid: Math.round(all.reduce((t, s) => t + (s.earned ?? 0) + (fees.get(s.id) ?? []).reduce((x, e) => x + e.amount, 0), 0) / all.length), count: all.length };
 }
 /** Return on investment: what came back beyond the cost, in per cent of the cost. 0% is break-even. */
 export const roi = (r: Pick<AdRow, 'spent' | 'earned'>) => (r.spent ? Math.round((r.earned - r.spent) / r.spent * 100) : 0);

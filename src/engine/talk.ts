@@ -102,7 +102,7 @@ export function playTalk(w: World, card: Card, id: string): Result {
     } else {
       let p = move.points[mind.priority] + ((mind.quick ? move.quick : move.patient) ?? 0);
       if (id === 'numbers') {
-        const good = activeStudents(w).filter((x) => x.progress >= 45 && x.satisfaction >= 62).length + w.log.filter((l) => l.title.endsWith(' reached their goal')).length * 2;
+        const good = activeStudents(w).filter((x) => x.progress >= 45 && x.satisfaction >= 62).length + Math.max((w.results ?? []).filter((o) => o.met).length, w.log.filter((l) => l.title.endsWith(' reached their goal')).length) * 2;
         if (good < 3) { p = -5; say(false, 'You have little to show yet, and they notice.'); } else say(false, move.reply[mind.priority]);
       } else say(false, move.reply[mind.priority]);
       if (id === 'free') w.me.energy = clamp(w.me.energy - 6);

@@ -10,7 +10,7 @@ import { chargeFee, later, newCard, studentLeaves } from './sim';
 import { freeSeats } from './advice';
 import { DECK } from './deck';
 import { onDuty, solve } from './duty';
-import { refer, repFor, repMods, taskRoom } from './sales';
+import { loads, refer, repFor, repMods, taskRoom } from './sales';
 
 /** Work that can wait: it only gets the hours that are left. Everything else is done anyway, in overtime. */
 const SPARE: Partial<Record<Job, number>> = { progress: 0.7, absent: 1 };
@@ -21,7 +21,8 @@ export function worker(w: World, t: Job, s?: Student): Staff | undefined {
   if (!onTask(w, t)) return undefined;
   const role = JOBS[t];
   const own = s && role === 'assistant' ? repFor(w, s) : undefined;
-  const list = w.staff.filter((s) => s.role === role && (!s.offUntil || s.offUntil < w.date) && (role === 'teacher' || s.minutes < limit(w, s) * (SPARE[t] ?? 99))).sort((a, b) => a.minutes / limit(w, a) - b.minutes / limit(w, b)); return own && list.includes(own) && (own.minutes < limit(w, own) || list[0]!.minutes >= limit(w, list[0]!)) ? own : list[0];
+  const n = role === 'assistant' ? loads(w) : undefined, most = new Map<Staff, number>(), room = (x: Staff) => { let m = most.get(x); if (m === undefined) most.set(x, m = Math.max(1, taskRoom(w, x, n))); return m; };
+  const list = w.staff.filter((s) => s.role === role && (!s.offUntil || s.offUntil < w.date) && (role === 'teacher' || s.minutes < room(s) * (SPARE[t] ?? 99))).sort((a, b) => a.minutes / room(a) - b.minutes / room(b)); return own && list.includes(own) && (own.minutes < room(own) || list[0]!.minutes >= room(list[0]!)) ? own : list[0];
 }
 /** Count the minutes. Past their hours people get tired of the job, and you hear that you need one more. */
 function spend(w: World, x: Staff, t: Job) { x.minutes += MINUTES[t]; if (x.role === 'assistant' && x.minutes > limit(w, x)) { x.mood = clamp(x.mood - 0.5); w.seen.overtime = w.date; } }

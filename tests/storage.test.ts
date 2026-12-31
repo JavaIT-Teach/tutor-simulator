@@ -34,3 +34,10 @@ it('a new career keeps the old one, and copies stay few', async () => {
   for (let i = 10; i < 30; i++) await s.keepNow(at(`2028-01-${i}`, 2)); const l = await s.copies(); expect(l.filter((c) => c.seed === 2)).toHaveLength(6); expect(l.some((c) => c.seed === 1)).toBe(true);
 });
 it('finds the copy that the Stage 4 upgrade left behind', async () => { const s = await open(); await s.write('before-upgrade', at('2027-07-07')); expect((await s.copies()).map((c) => c.id)).toEqual(['before-upgrade']); });
+it('a career too long for the quick copy still comes back on the last day, with all its news', async () => {
+  const line = (id: number) => ({ id, date: '2028-01-01', dept: 'students' as const, title: `News ${id} ${'x'.repeat(200)}`, causes: [] }), first = { ...at('2028-01-01'), nextId: 5000, log: Array.from({ length: 4000 }, (_, i) => line(i + 1)) };
+  const real = localStorage.setItem; localStorage.setItem = (k: string, v: string) => { if (v.length > 500_000) throw new Error('full'); store.set(k, v); };
+  const s = await open(); await s.saveCareer(first); s.saveQuick({ ...first, date: '2028-01-05', nextId: 5001, log: [...first.log, line(5000)] }); localStorage.setItem = real; second.clear();
+  const got = await (await open()).loadCareer(); if (got.state !== 'found') throw new Error(got.state);
+  expect(got.world.date).toBe('2028-01-05'); expect(got.world.log).toHaveLength(4001); expect(got.world.log.at(-1)!.id).toBe(5000); expect(got.world.rest).toBeUndefined();
+});

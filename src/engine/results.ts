@@ -62,7 +62,7 @@ function study(w: World, s: Student, quality: number, lessons: number) {
 /** Where they will be on the day if lessons go on as they are. */
 export function forecast(w: World, s: Student, extra = false): number {
   const a = s.aim; if (!a) return english(s);
-  const g = openGroups(w).find((x) => x.id === s.groupId), q = a.n > 5 ? a.sum / a.n : g?.lastQuality ?? 65;
+  const q = a.n > 5 ? a.sum / a.n : openGroups(w).find((x) => x.id === s.groupId)?.lastQuality ?? 65;
   return english(s) + gain(w, q, english(s), a.n > 20 ? s.flair : 1) * (extra ? 1 + num(w, 'teach.extra') / 100 : 1) * (s.status === 'active' ? lessonsIn(w, daysBetween(w.date, a.by)) : 0);
 }
 export const onTrack = (w: World, s: Student, extra = false) => !s.aim || forecast(w, s, extra) >= s.aim.want - 0.05;

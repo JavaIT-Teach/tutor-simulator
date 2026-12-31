@@ -6,6 +6,7 @@ import { newWorld, nextDay, runToNext } from '../engine/sim';
 import { decide, viewCard } from '../engine/cards';
 import { showDate, showWeekday } from '../engine/dates';
 import { handOver } from '../engine/team';
+import { settled } from '../engine/core';
 import { migrate } from '../engine/save';
 import { keepNow, loadCareer, newerElsewhere, read, saveCareer, saveQuick, write } from './storage';
 import { Failed } from './Rescue';
@@ -31,12 +32,15 @@ export function App() {
   const [result, setResult] = useState<Result>(), [told, setTold] = useState<Result>(), [running, setRunning] = useState(false), [problem, setProblem] = useState(''), [lost, setLost] = useState<string>();
   const now = useRef<World>(undefined), stop = useRef(false), [way, setWay] = useState('');
 
-  const show = useCallback((x: World) => { now.current = x; setW(x); }, []);
+  const show = useCallback((x: World) => { now.current = settled(x); setW(x); }, []);
   const save = useCallback((x: World) => {
     saveCareer(x).then((newer) => { setProblem(''); if (newer) { show(migrate(newer)); setResult({ title: 'You played on in another window', text: 'This is the newest version of your career. What was open here is kept as a copy.', causes: [] }); } },
       (e: Error) => setProblem(`Not saved (${e?.name ?? 'unknown reason'}). Keep this page open and save a file: More, Save file.`));
   }, [show]);
-  const apply = useCallback((x: World) => { show(x); save(x); }, [show, save]);
+  // saving a long career takes a moment, so it waits until the movement on the screen is over. Leaving the app saves at once (see away)
+  const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const later = useCallback(() => { clearTimeout(soon.current); soon.current = setTimeout(() => { if (now.current) save(now.current); }, 450); }, [save]);
+  const apply = useCallback((x: World) => { show(x); later(); }, [show, later]);
   const savePrefs = (p: Prefs) => { setPrefs(p); void write('prefs', p).catch(() => {}); };
 
   const start = useCallback(async () => {
@@ -97,11 +101,11 @@ export function App() {
     if (calm()) { apply(runToNext(w)); toCard(); return; }
     stop.current = false; setRunning(true);
     for (let i = 0; i < 62 && !stop.current; i++) {
-      const x = nextDay(now.current!); show(x); if (i % 7 === 6) save(x);
+      const x = nextDay(now.current!); show(x); if (i % 14 === 13) save(x);
       if (x.inbox.length) break;
       await new Promise((ok) => setTimeout(ok, 110));
     }
-    setRunning(false); save(now.current!);
+    setRunning(false); later();
     if (now.current!.inbox.length) toCard();
   };
 

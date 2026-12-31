@@ -1,5 +1,5 @@
 import type { Group, Part, Result, Student, World } from './types';
-import { PARTS, addToFactor, canTeach, cash, clamp, clone, districtName, freeSpot, groupMax, groupName, isRegistered, num, prepNeeded, spotTaken, week, type Spot, log, membersOf, money, newId, openGroups, post, allSites, farFrom, roomCostAt, roomWord, siteOf, sitesOf, teachers } from './core';
+import { PARTS, still, addToFactor, canTeach, cash, clamp, clone, districtName, freeSpot, groupMax, groupName, isRegistered, num, prepNeeded, spotTaken, week, type Spot, log, membersOf, money, newId, openGroups, post, allSites, farFrom, roomCostAt, roomWord, siteOf, sitesOf, teachers } from './core';
 import { daysBetween } from './dates';
 import { roll } from './effects';
 import { payerOf } from './people';
@@ -37,7 +37,8 @@ function fit(w: World, s: Student, part: Part, place: 'room' | 'online', group: 
 }
 
 /** Every place that is open to this person, best fit first. */
-export function placesFor(w: World, s: Student): Place[] {
+export const placesFor = (w: World, s: Student): Place[] => still(w, () => listPlaces(w, s));
+function listPlaces(w: World, s: Student): Place[] {
   const out: Place[] = [], names = (t?: number) => (t ? ` with ${w.staff.find((x) => x.id === t)?.name.split(' ')[0] ?? 'nobody'}` : '');
   const add = (p: Omit<Place, 'fit' | 'why' | 'sure'>, group: Student[], fresh: boolean) => {
     const f = fit(w, s, p.part, p.place, group, fresh, p.at);

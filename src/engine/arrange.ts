@@ -6,10 +6,10 @@
 import type { Cause, Group, Staff, Student, World } from './types';
 import { groupMoney } from './advice';
 import { handled, mayPlace, queuePlans } from './auto';
-import { PARTS, addToFactor, allSites, districtName, farFrom, roomWord, siteOf, sitesOf, canTakeGroup, canTeach, freeSpot, groupMax, groupName, isRegistered, log, membersOf, num, openGroups, roomBusy, teachers, waiting, week } from './core';
+import { PARTS, still, addToFactor, allSites, districtName, farFrom, roomWord, siteOf, sitesOf, canTakeGroup, canTeach, freeSpot, groupMax, groupName, isRegistered, log, membersOf, num, openGroups, roomBusy, teachers, waiting, week } from './core';
 import { daysBetween } from './dates';
 import { roll } from './effects';
-import { gather, mergeLocked, mergeTargets, moveAll, movePerson, placeOdds, placesFor, setGroupPlace, type NewGroup } from './places';
+import { gather, mergeLocked, mergeTargets, moveAll, movePerson, placeOdds, placesFor, setGroupPlace, type NewGroup, type Place } from './places';
 import { repFor } from './sales';
 import { addCard, joinGroup } from './sim';
 
@@ -101,7 +101,8 @@ function fillRoom(w: World, by: string): boolean {
   return false;
 }
 /** The most useful group the waiting list can fill, and who would teach it. */
-function bestNew(w: World): { g: NewGroup; ids: number[]; tired: boolean } | undefined {
+const bestNew = (w: World) => still(w, () => findNew(w));
+function findNew(w: World): { g: NewGroup; ids: number[]; tired: boolean } | undefined {
   const found: { g: NewGroup; ids: number[]; tired: boolean; left: number }[] = [];
   for (const who of crowds(w)) for (const [place, at] of [...allSites(w).map((x) => ['room', x] as const), ['online', undefined] as const]) {
     const l = who.filter((s) => place === 'room' || s.onlineOk).slice(0, groupMax(w, place, at)), part = who[0]!.part;
@@ -126,6 +127,10 @@ function join(w: World): boolean {
 }
 /** One person who sits with the wrong level or at the wrong time, and would be better off elsewhere. */
 function shuffle(w: World) {
+  const found = still(w, () => better(w)); if (!found) return;
+  const { s, p } = found, ok = movePerson(w, s, p, 'Your account rep'); handled(w, 'move', false, ok ? `${s.name} moved to a better group` : `${s.name} was asked to move, and said no`);
+}
+function better(w: World): { s: Student; p: Place } | undefined {
   for (const s of w.students) {
     if (s.status !== 'active' || lately(w, s)) continue;
     const g = w.groups.find((x) => x.id === s.groupId), m = g ? membersOf(w, g.id).filter((x) => x.id !== s.id) : []; if (!g) continue;
@@ -133,8 +138,9 @@ function shuffle(w: World) {
     // leaving must not push the old group below what it needs
     if (m.length && groupMoney(w, g).left > 0 && groupMoney(w, g).left - s.price <= 0) continue;
     const p = placesFor(w, s).find((x) => x.gid && x.part === s.part && (x.place === 'room' || s.onlineOk) && membersOf(w, x.gid).some((k) => k.level === s.level) && x.fit > 40); if (!p) continue;
-    const ok = movePerson(w, s, p, 'Your account rep'); handled(w, 'move', false, ok ? `${s.name} moved to a better group` : `${s.name} was asked to move, and said no`); return;
+    return { s, p };
   }
+  return undefined;
 }
 
 /** Once a week. */

@@ -55,6 +55,8 @@ export type MoneyCategory =
 export interface LedgerEntry {
   id: number; date: ISODate; category: MoneyCategory; amount: number; // whole sum; minus = money out
   note: string; dueOn: ISODate; paidOn?: ISODate; void?: boolean; studentId?: number; logId?: number;
+  /** Many old lines of one month, added up. */
+  sum?: boolean;
 }
 
 /** What a person cares about most. Hidden until the player finds out. */
@@ -120,6 +122,8 @@ export interface Student {
   movedAsk?: ISODate;
   /** Did they, or their parent, agree to be filmed? Missing means nobody asked. */
   film?: 'yes' | 'no';
+  /** What they paid long ago, when those payments are no longer single lines. */
+  earned?: number;
   /** The account representative who looks after them. */
   rep?: number;
   /** How often somebody called them again after they went cold. */
@@ -152,7 +156,9 @@ export interface Campaign { id: number; channel: string; district: string; budge
   /** What the advert says: nothing special, a low price, or the number of a result. */
   say?: 'price' | number;
   /** Your marketing director runs it. */
-  team?: boolean }
+  team?: boolean;
+  /** The day it had earned its cost. */
+  paidBack?: ISODate }
 export interface Rival { id: string; name: string; district: string; price: number; strength: number; heat: number; lastMove?: string }
 
 export interface Staff {
@@ -253,6 +259,8 @@ export interface World {
   sales?: 'find' | 'both' | 'keep';
   /** Account representatives without own hours work full-time. Missing in games from before that. */
   fullTime?: boolean;
+  /** People who left long ago. Never changed, only added to. */
+  past?: Student[];
   quest?: Quest; projects?: Project[]; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];
   /** How hard the game pushes: 1 is normal. It rises when you win and falls when you lose. */
   hard?: number;

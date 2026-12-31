@@ -6,6 +6,7 @@ import {
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
   ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on,
 } from './core';
+import { once } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent, stageOf } from './effects';
 import { adultShare, channel, drawDistrict, newRivals, pull, rivalsMove, running, spread, standing, summer, viaOf } from './market';
@@ -20,6 +21,7 @@ import { studyDay, studyWeek } from './study';
 import { prosWeek } from './pros';
 import { questDay } from './quest';
 import { salesWeek } from './sales';
+import { tidy } from './tidy';
 import { projectDay } from './meeting';
 import { solve } from './duty';
 import { agencyDay, brandMonth } from './chain';
@@ -407,7 +409,7 @@ export function tick(w: World) {
   wellbeing(w);
   if (!w.inbox.length) contacts(w);
   if (openGroups(w).some((g) => g.place === 'room' && g.lessons === 6) && !w.contacts.some((c) => c.kind === 'landlord')) meet(w, 'landlord', 0);
-  if (dayOf(w.date) === 1) monthReview(w);
+  if (dayOf(w.date) === 1) { monthReview(w); tidy(w); }
   if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room' && !g.at)) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
   campaignDay(w);
   if (chance(w, Math.min(0.6, enquiryRate(w).rate))) {
@@ -448,10 +450,11 @@ export function runToNext(w: World, max = 62): World {
 
 // ---------------- what is coming ----------------
 export interface Upcoming { date: ISODate; label: string; kind: 'money' | 'cost' | 'life' | 'key' }
-export function upcoming(w: World, days = 45): Upcoming[] {
-  const out: Upcoming[] = [];
+export const upcoming = (w: World, days = 45): Upcoming[] => { const last = addDays(w.date, days); return once(w, 'upcoming', () => plan(w, Math.max(45, days))).filter((u) => u.date <= last); };
+function plan(w: World, days: number): Upcoming[] {
+  const out: Upcoming[] = [], last = addDays(w.date, days);
   const add = (date: ISODate | undefined, label: string, kind: Upcoming['kind']) => {
-    if (date && date > w.date && daysBetween(w.date, date) <= days) out.push({ date, label, kind });
+    if (date && date > w.date && date <= last) out.push({ date, label, kind });
   };
   for (const s of activeStudents(w)) if (s.aim) add(s.aim.by, `${s.name}: ${testName(s.aim.goal)}`, 'key');
   for (const j of w.scheduled) if (j.def === 'applicants') add(j.on, `People answer your job post for ${ROLES[j.ctx.role as 'teacher'].a}`, 'key');

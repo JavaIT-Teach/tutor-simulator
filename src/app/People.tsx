@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
 import { districtName, activeStudents, allSites, roomWord, siteOf, sitesOf, roomBusy, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
@@ -21,10 +21,18 @@ const mood = (s: Student) => (s.satisfaction >= 78 ? 'Very happy' : s.satisfacti
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 const closeness = (n: number) => (n >= 60 ? 'Close' : n >= 40 ? 'Warm' : n >= 22 ? 'Polite' : 'Distant');
 
+/** Show the first few, then the rest in small steps while the phone has time. */
+function useGrow(total: number) {
+  const [n, setN] = useState(5);
+  useEffect(() => { if (n >= total) return; const t = setTimeout(() => startTransition(() => setN(n + 8)), n === 5 ? 260 : 30); return () => clearTimeout(t); }, [n, total]);
+  return n;
+}
 export function People({ w, apply, home, report, go, start }: { start?: 'groups' | 'results'; go: (t: string) => void; w: World; apply: (w: World) => void; home: () => void; report: (r: { world: World; result: Result }) => void }) {
   const [sid, setSid] = useState<number>(), [gid, setGid] = useState<number>(), [cid, setCid] = useState<number>(), [ask, setAsk] = useState<'close' | 'raise' | 'move' | 'teacher'>(), [to, setTo] = useState<Place>();
   const groups = openGroups(w), list = waiting(w), s = w.students.find((x) => x.id === sid), g = groups.find((x) => x.id === gid), c = w.contacts.find((x) => x.id === cid);
   const close = () => { setGid(undefined); setSid(undefined); setCid(undefined); setAsk(undefined); setTo(undefined); };
+  // a long list appears at once and fills up behind the first few, so the tab opens without a pause
+  const shown = useGrow(groups.length);
   const ready = canTeach(w) && isRegistered(w), busy = w.inbox.length > 0;
   const asked = s?.movedAsk ? daysBetween(s.movedAsk, w.date) : 99, places = s && ask === 'move' ? placesFor(w, s) : [], top = recommended(places);
   const rep = w.staff.find((x) => x.role === 'assistant' && x.id === s?.rep);
@@ -40,7 +48,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
       {fresh && <NewGroup w={w} onClose={() => setFresh(false)} report={report} />}
       {page === 'results' ? <Results w={w} report={report} go={go} /> : <>
       {!groups.length && !list.length && <p className="muted">No students yet. Advertise in City.</p>}
-      {groups.map((x) => {
+      {groups.slice(0, shown).map((x) => {
         const m = membersOf(w, x.id), sum = groupMoney(w, x), left = sum.left;
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>

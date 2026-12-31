@@ -1,8 +1,11 @@
 import type { ISODate } from './types';
 
 const DAY = 86_400_000;
-const ms = (d: ISODate) => Date.parse(d + 'T00:00:00Z');
-const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+// the same few thousand days are asked for again and again, so each one is worked out once
+const known = new Map<ISODate, number>(), names = new Map<number, ISODate>();
+const ms = (d: ISODate) => { let t = known.get(d); if (t === undefined) { t = Date.parse(d + 'T00:00:00Z'); if (!Number.isNaN(t)) known.set(d, t); } return t; };
+const iso = (t: number) => { let d = names.get(t); if (d === undefined) { d = new Date(t).toISOString().slice(0, 10); names.set(t, d); } return d; };
+const day = { timeZone: 'UTC', day: 'numeric', month: 'short' } as const, SHORT = new Intl.DateTimeFormat('en-GB', day), LONG = new Intl.DateTimeFormat('en-GB', { ...day, year: 'numeric' });
 
 export const addDays = (d: ISODate, n: number): ISODate => iso(ms(d) + n * DAY);
 export const daysBetween = (a: ISODate, b: ISODate) => Math.round((ms(b) - ms(a)) / DAY);
@@ -22,7 +25,6 @@ export function addMonths(d: ISODate, n: number): ISODate {
 /** First day of the month before the one that holds `d`. */
 export const prevMonthStart = (d: ISODate) => addMonths(d.slice(0, 8) + '01', -1);
 export const validDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(ms(d)) && iso(ms(d)) === d;
-export const showDate = (d: ISODate, year = false) =>
-  new Date(ms(d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
+export const showDate = (d: ISODate, year = false) => (year ? LONG : SHORT).format(ms(d));
 export const showWeekday = (d: ISODate) => new Date(ms(d)).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 export const showMonth = (d: ISODate) => new Date(ms(d)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
