@@ -157,6 +157,8 @@ export interface Rival { id: string; name: string; district: string; price: numb
 
 export interface Staff {
   id: number; name: string; role: Role; from: ISODate;
+  /** Their picture, such as cf12. */
+  face?: string;
   /** Sum a lesson for a teacher, sum a month for everybody else. */
   wage: number; owed: number;
   /** Hours a week for an account representative. Missing means the usual contract. */
@@ -174,7 +176,7 @@ export interface Staff {
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
-export interface ChoiceView { /** Opens this page after the choice. */ go?: string; id: string; label: string; hint?: string; locked?: string; /** Why this one fits best, if it does. */ best?: string }
+export interface ChoiceView { /** The person on the team this answer is about. */ who?: number; /** Opens this page after the choice. */ go?: string; id: string; label: string; hint?: string; locked?: string; /** Why this one fits best, if it does. */ best?: string }
 export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines']; /** Questions you may still ask before you choose. */ asks?: ChoiceView[]; left?: number; /** Opinions of your managers. */ views?: { id: number; name: string; role: string; text: string }[]; /** How a talk is going, from 1 (badly) to 4 (they are ready). */ level?: number }
 export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
 

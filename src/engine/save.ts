@@ -5,6 +5,7 @@ import { DISTRICTS, SPACES, dist } from './core';
 import { meet, newMind, newParent } from './people';
 import { validDate } from './dates';
 import { viewCard } from './cards';
+import { giveFaces, isFace } from './faces';
 
 const MARK = 'tutor-simulator-save';
 export const exportSave = (w: World) => JSON.stringify({ app: MARK, schema: w.schema, world: w });
@@ -30,7 +31,7 @@ function dropSteps(w: World) {
  * people only gain the personality, parents and progress that this version needs.
  */
 export function migrate(old: World): World {
-  if (old.schema === 6) return old;
+  if (old.schema === 6) { if ([...(old.staff ?? []), ...(old.candidates ?? [])].every((s) => isFace(s.face))) return old; const w = structuredClone(old) as World; giveFaces(w); return w; }
   const w = structuredClone(old) as World;
   w.contacts ??= []; w.talks ??= [];
   // use a separate random stream, so upgrading does not change the career's own luck
@@ -52,7 +53,7 @@ export function migrate(old: World): World {
   // Stage 5: papers, things you teach with, debts. Careers that were running had receipts by default.
   w.law ??= { files: 'me', agreement: 'none', ...(w.business.registeredOn && { receipts: w.business.registeredOn }) }; w.kit ??= [{ id: 0, kind: 'laptop', grade: 'used', on: w.setup.startDate, wear: 35 }]; w.debts ??= []; w.paper ??= 1; w.sold ??= 0;
   w.rng = luck;
-  dropSteps(w);
+  dropSteps(w); giveFaces(w);
   w.schema = 6;
   return w;
 }

@@ -105,7 +105,7 @@ export const MEETING_CARDS: Record<string, { view(w: World, c: Card): CardView; 
     view(w, c) {
       const { def, x } = plan(w, c); if (!def || !x) return { dept: 'team', title: 'The plan is off', body: 'Nobody needs an answer any more.', choices: [{ id: 'ok', label: 'Carry on' }] };
       return { dept: 'team', title: 'Who runs it?', body: '', facts: facts(fill(w, def.title, subjectOf(w, c), staffOf(w, c)), label(w, c, x)), choices: [
-        ...candidates(w, def.dept).map((s) => ({ id: `w${s.id}`, label: `${short(s)}, ${ROLES[s.role].name.toLowerCase()}`, hint: fit(s, def.dept).words.join(' · '), locked: busy(w, s.id) ? 'Busy with another plan' : choiceLock(w, x) })),
+        ...candidates(w, def.dept).map((s) => ({ id: `w${s.id}`, who: s.id, label: `${short(s)}, ${ROLES[s.role].name.toLowerCase()}`, hint: fit(s, def.dept).words.join(' · '), locked: busy(w, s.id) ? 'Busy with another plan' : choiceLock(w, x) })),
         { id: 'w0', label: 'You', hint: fit(undefined, def.dept).words.join(' · '), locked: busy(w, 0) ? 'You already run one' : choiceLock(w, x) },
         { id: 'back', label: 'Look at the plans again' }] };
     },

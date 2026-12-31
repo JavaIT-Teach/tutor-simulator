@@ -3,6 +3,7 @@ import type { Cause, Group, Role, Staff, World } from './types';
 import { ROLES, knob, inOffice, managerOf, per, siteOf, canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { mayPlace } from './auto';
+import { giveFaces } from './faces';
 import { strain } from './sales';
 import { partingCost } from './office';
 import { addCard, later } from './sim';
@@ -51,6 +52,7 @@ export function applicants(w: World, role: Role, wage: number, hours?: number, o
     const about = pick(w, abouts); abouts.splice(abouts.indexOf(about), 1);
     return { id: newId(w), name, role, from: w.date, wage: round(wage * (0.96 + rand(w) * 0.12), role), owed: 0, skill: roll(), warm: roll(), loyal: clamp(30 + rand(w) * 60), mood: 68, minutes: 0, about, ...(hours && { hours }), ...(o.at && { at: o.at }) };
   });
+  giveFaces(w);
 }
 export const trait = (n: number) => (n >= 75 ? 'very strong' : n >= 58 ? 'good' : n >= 40 ? 'fair' : 'weak');
 export function hire(w: World, s: Staff, causes: Cause[] = [], byHr = false) {

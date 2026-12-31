@@ -39,6 +39,7 @@ function Told({ r, more }: { r: Result; more: () => void }) {
 function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: number; onChoose: (id: string) => void }) {
   const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
   const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? card.ctx.wid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
+  const pic = (id: number) => [...w.staff, ...w.candidates].find((x) => x.id === id)?.face;
   // a story card always says where it came from
   const why = findEvent(w, card.def) ? card.causes[0]?.label : undefined;
   // the answer is marked, then the card leaves; a second tap cannot answer the next card by mistake
@@ -50,7 +51,7 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
     <article className={`card${picked ? ' leaving' : ''}`}>
       <header className="card-top">
         <div>{count > 1 && <p className="dots" role="img" aria-label={`${count} things are waiting`}>{Array.from({ length: Math.min(count, 6) }, (_, i) => <i key={i} className={i ? '' : 'on'} />)}</p>}<h2><T>{v.title}</T></h2></div>
-        {who ? <Figure id={who} size={76} ring={known ? s!.progress : undefined} tone={known ? moodTone(s!) : undefined} /> : <Thing name={v.dept} />}
+        {who ? <Figure id={who} face={pic(who)} size={76} ring={known ? s!.progress : undefined} tone={known ? moodTone(s!) : undefined} /> : <Thing name={v.dept} />}
       </header>
       {v.quote && <blockquote><T>{`“${v.quote}”`}</T></blockquote>}
       {v.facts && <ul className="facts">{v.facts.map(([k, t]) => <li key={k + t}><Icon name={k} size={18} /><T>{t}</T></li>)}</ul>}
@@ -60,7 +61,7 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
       {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
       {['goal', 'missed', 'projectEnd'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.filter((c) => card.def !== 'projectEnd' || (c.points && c.label !== 'Starting chance')).slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
-      {v.views && <ul className="views">{v.views.map((x) => <li key={x.role}><Figure id={x.id} size={40} /><p><b>{x.name}</b> <small>{x.role}</small><br />“{x.text}”</p></li>)}</ul>}
+      {v.views && <ul className="views">{v.views.map((x) => <li key={x.role}><Figure id={x.id} face={pic(x.id)} size={52} /><p><b>{x.name}</b> <small>{x.role}</small><br />“{x.text}”</p></li>)}</ul>}
       {why && !v.views && <p className="muted small">Why: {why}</p>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       {!!v.asks?.length && <div className="asks"><small>{v.left === 1 ? 'One more question' : 'Ask first, two questions'}</small><div>{v.asks.map((a) => <button key={a.id} onClick={() => { if (!done.current) onChoose(a.id); }}>{a.label}</button>)}</div></div>}
@@ -68,7 +69,7 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
         {few.map((c) => (
           <button key={c.id} disabled={!!c.locked} className={`${c.best !== undefined ? 'best' : ''}${picked === c.id ? ' picked' : ''}`} onClick={() => answer(c.id)}>
             {c.best !== undefined && <em className="ribbon"><Icon name="star" size={15} />Best fit{c.best && `: ${c.best}`}</em>}
-            <Sign text={c.label} />
+            {c.who ? <i className="sign pic"><Figure id={c.who} face={pic(c.who)} size={56} /></i> : <Sign text={c.label} />}
             <div><span><T>{c.label}</T></span>
             {c.locked ? <span className="tags"><small><Icon name="lock" size={16} /><T>{c.locked}</T></small></span> : c.hint && <Tags hint={c.hint} />}</div>
           </button>

@@ -12,7 +12,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon-180.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,webp,woff2}'] },
       manifest: {
         name: 'Tutor Simulator',
         short_name: 'Tutor Sim',

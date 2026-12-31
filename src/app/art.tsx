@@ -1,11 +1,11 @@
 import { signOf } from '../data/signs';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Student, World } from '../engine/types';
 import { DISTRICTS, activeStudents, holiday, isOff, lessonDays, openGroups } from '../engine/core';
 import { monthOf, weekday } from '../engine/dates';
 
 /*
- * All pictures are drawn here in code: no image files, so the app stays small and works offline.
+ * All pictures but the faces of the team (public/faces) are drawn here in code, so the app stays small and works offline.
  * Solids are isometric boxes lit from the upper left, which gives everything one light and one style.
  */
 const mix = (a: string, b: string, t: number) => {
@@ -45,12 +45,13 @@ const Piece = ({ x, y, c, s = 1 }: { x: number; y: number; c: string; s?: number
 );
 export const moodTone = (s: Pick<Student, 'satisfaction'>) => (s.satisfaction >= 65 ? 'good' : s.satisfaction >= 55 ? 'mid' : 'bad');
 /** A person. The ring shows how far they are towards their goal; its colour shows how they feel. */
-export function Figure({ id, ring, tone, size = 56, off }: { id: number; ring?: number; tone?: string; size?: number; off?: boolean }) {
-  const len = 2 * Math.PI * 46;
+export function Figure({ id, ring, tone, size = 56, off, face }: { /** A picture of somebody on the team. */ face?: string; id: number; ring?: number; tone?: string; size?: number; off?: boolean }) {
+  const len = 2 * Math.PI * 46, clip = useId();
   return (
     <svg className={`figure ${tone ?? ''}`} width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true" style={off ? { opacity: 0.45 } : undefined}>
       <circle r="42" className="halo" />
       <g transform="translate(0 26) scale(34)"><Piece x={0} y={0} c={coat(id)} /></g>
+      {face && <><clipPath id={clip}><circle r="42" /></clipPath><image href={`faces/${face}.webp`} x="-42" y="-42" width="84" height="84" clipPath={`url(#${clip})`} /></>}
       {ring !== undefined && <><circle r="46" className="ring-bg" /><circle r="46" className="ring" strokeDasharray={`${len * ring / 100} ${len}`} transform="rotate(-90)" /></>}
     </svg>
   );
