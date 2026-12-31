@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
-import { districtName, activeStudents, allSites, roomWord, siteOf, sitesOf, spotTaken, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
+import { districtName, activeStudents, allSites, roomWord, siteOf, sitesOf, roomBusy, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
 import { teacherParts } from '../engine/team';
@@ -106,8 +106,8 @@ export function People({ w, apply, home, report }: { w: World; apply: (w: World)
           <p className="muted small">Or fill it: it needs {Math.max(1, money1!.need - money1!.count)} more {money1!.need - money1!.count === 1 ? 'student' : 'students'} to stop losing money{money1!.need > groupMax(w, g.place, g.at) ? ', which is more than fit in' : ''}.</p></div>}
         {membersOf(w, g.id).length > 0 && !ask && <><h3>Move someone</h3><div className="faces">{membersOf(w, g.id).map((q) => { const best = recommended(placesFor(w, q)), better = q.status === 'active' && best && best.fit > 40 && misfit(q); return <button key={q.id} disabled={q.status !== 'active'} onClick={() => { setGid(undefined); setSid(q.id); setAsk(q.movedAsk && daysBetween(q.movedAsk, w.date) < 14 ? undefined : 'move'); }}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} size={56} /><span>{q.name}</span><small>{levelName(q.level)}{better && <b className="tag mine">better fit</b>}</small></button>; })}</div></>}
         {!ask && <div className="actions">
-          <button onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : sitesOf(w).length ? `Move it to ${districtName(w.business.base)}` : 'Move it into a room'}</button>
-          {sitesOf(w).length > 0 && allSites(w).filter((at) => (g.place === 'room' ? at !== g.at : !!at)).map((at) => { const no = membersOf(w, g.id).length > groupMax(w, 'room', at) || spotTaken(w, { ...g, slot: g.slot ?? 0 }, undefined, 'room', at) === 'room'; return <button key={at ?? 0} disabled={no} onClick={() => { apply(moveGroup(w, g.id, 'room', at)); close(); }}>Move it to {districtName(siteOf(w, at).base)}{no && ', no room then'}</button>; })}
+          <button disabled={g.place !== 'room' && roomBusy(w, { ...g, slot: g.slot ?? 0 }, undefined, g.id)} onClick={() => { apply(moveGroup(w, g.id, g.place === 'room' ? 'online' : 'room')); close(); }}>{g.place === 'room' ? 'Move it online' : sitesOf(w).length ? `Move it to ${districtName(w.business.base)}` : 'Move it into a room'}</button>
+          {sitesOf(w).length > 0 && allSites(w).filter((at) => (g.place === 'room' ? at !== g.at : !!at)).map((at) => { const no = membersOf(w, g.id).length > groupMax(w, 'room', at) || roomBusy(w, { ...g, slot: g.slot ?? 0 }, at, g.id); return <button key={at ?? 0} disabled={no} onClick={() => { apply(moveGroup(w, g.id, 'room', at)); close(); }}>Move it to {districtName(siteOf(w, at).base)}{no && ', no room then'}</button>; })}
           {(teachers(w).length > 0 || g.teacher) && <button onClick={() => setAsk('teacher')}>Change the teacher</button>}
           <button disabled={busy} onClick={() => setAsk('raise')}>Raise everyone’s price</button>
           <button className="quiet" onClick={() => setAsk('close')}>Close this group</button>

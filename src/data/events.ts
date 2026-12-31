@@ -2,6 +2,7 @@ import { MORE_EVENTS } from './events2';
 import { LIFE_EVENTS } from './events4';
 import { OFFICE_EVENTS } from './events6';
 import { TEAM_EVENTS } from './events5';
+import { LEADER_EVENTS } from './events7';
 import { MARKET_EVENTS } from './events3';
 import type { ContactKind, Dept, Priority } from '../engine/types';
 
@@ -55,7 +56,7 @@ export interface EventDef {
   subject?: 'any' | 'happy' | 'unhappy' | 'pupil' | 'adult';
   priority?: Priority;
   /** The event is about one person on your team. Write {staff} for their name. */
-  staff?: 'any' | 'assistant' | 'teacher';
+  staff?: 'any' | 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager';
   when?: [Metric, '>=' | '<=', number][];
   why: string; major?: boolean;
   choices: EventChoice[];
@@ -342,4 +343,4 @@ const CORE: EventDef[] = [
   },
 ];
 
-export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS];
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS, ...LEADER_EVENTS];

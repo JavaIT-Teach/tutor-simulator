@@ -1,6 +1,6 @@
 import channelsJson from '../data/channels.json';
 import rivalsJson from '../data/rivals.json';
-import type { Campaign, Cause, ISODate, LedgerEntry, Rival, Student, World } from './types';
+import type { Campaign, Cause, ISODate, LedgerEntry, Rival, Staff, Student, World } from './types';
 import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, post, rand, sitesOf, spaceNow, steps, type SpaceId } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 import { contactOf } from './people';
@@ -69,15 +69,15 @@ export function campaignBlock(w: World, ch: Channel, d: string, budget: number):
   if (running(w).length >= 3) return 'Three at once is the most one person can run';
   return undefined;
 }
-export function startCampaign(w: World, chId: string, d: string, budget: number, say?: Campaign['say']) {
+export function startCampaign(w: World, chId: string, d: string, budget: number, say?: Campaign['say'], team?: Staff) {
   const ch = channel(chId);
   if (campaignBlock(w, ch, d, budget)) return;
-  const c: Campaign = { id: newId(w), channel: chId, district: d, budget, from: w.date, until: addDays(w.date, ch.days), expected: expectedLeads(w, ch, d, budget, say), ...(say !== undefined && { say }) };
+  const c: Campaign = { id: newId(w), channel: chId, district: d, budget, from: w.date, until: addDays(w.date, ch.days), expected: expectedLeads(w, ch, d, budget, say) * (team ? 0.8 + team.skill * 0.004 : 1), ...(team && { team: true }), ...(say !== undefined && { say }) };
   w.campaigns.push(c);
   post(w, 'marketing', -budget, `${ch.name}, ${districtName(d)}`);
-  w.commitments.push({ id: newId(w), label: `${ch.name}, ${districtName(d)}`, hours: ch.hours, until: c.until, weeklyPay: 0 });
+  if (!team) w.commitments.push({ id: newId(w), label: `${ch.name}, ${districtName(d)}`, hours: ch.hours, until: c.until, weeklyPay: 0 });
   lift(w, d, 1);
-  log(w, 'market', `You started ${ch.name.toLowerCase().replace('telegram', 'Telegram').replace('instagram', 'Instagram')} in ${districtName(d)}`, { detail: `${money(budget)} for ${ch.days} days.` });
+  log(w, 'market', `${team ? team.name.split(' ')[0] : 'You'} started ${ch.name.toLowerCase().replace('telegram', 'Telegram').replace('instagram', 'Instagram')} in ${districtName(d)}`, { detail: `${money(budget)} for ${ch.days} days.` });
 }
 /** One line of the marketing report. Money counts only what those people have really paid you. */
 export interface AdRow { spent: number; seen: number; asked: number; tried: number; joined: number; now: number; earned: number; hours: number; paidBack?: ISODate }
@@ -87,7 +87,7 @@ function tally(w: World, people: Student[], ads: Campaign[], fees = feesOf(w), m
   let sum = 0, paidBack: ISODate | undefined; for (const e of came) { sum += e.amount; if (!paidBack && spent > 0 && sum >= spent) paidBack = e.paidOn!; }
   return { spent, earned: sum, asked: people.length, tried: people.filter((s) => s.tried || s.joinedOn).length, joined: people.filter((s) => s.joinedOn).length, now: people.filter((s) => s.joinedOn && s.status !== 'left').length, ...(paidBack && { paidBack }),
     seen: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + c.budget / ch.thousand * 1000 * clamp(daysBetween(c.from, w.date) / ch.days, 0, 1) * (0.85 + c.id % 7 * 0.05); }, 0)),
-    hours: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + ch.hours * clamp(daysBetween(c.from, w.date), 0, ch.days) / 7; }, 0)) };
+    hours: Math.round(ads.reduce((s, c) => { const ch = channel(c.channel); return s + (c.team ? 0 : ch.hours) * clamp(daysBetween(c.from, w.date), 0, ch.days) / 7; }, 0)) };
 }
 export const adResult = (w: World, c: Campaign) => tally(w, w.students.filter((s) => s.campaign === c.id), [c]);
 /** All paid adverts that started on or after a date, together and by channel. */
@@ -144,7 +144,7 @@ export function setPlace(w: World, space: SpaceId, d: string) {
   const b = w.business, old = b.base, was = spaceNow(w);
   if (b.lease) endLease(w, b.lease, 'your room');
   const rent = ownRent(w, d), setup = Math.round(moveCost(w, space, d) - rent * 2);
-  delete b.lease;
+  delete b.lease; delete b.rooms; if (space !== 'own') delete b.crew;
   b.base = d; b.space = space;
   if (space === 'own') {
     post(w, 'room', -rent, 'Deposit for your room'); post(w, 'room', -rent, 'First month of your room'); post(w, 'setup', -setup, 'Desks, board and lamps');

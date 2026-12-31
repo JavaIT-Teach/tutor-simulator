@@ -14,7 +14,10 @@ export const SIGNS = [
   L('pause', 'no', 'pause their'),
   L('health', 'time', 'painkiller'),
   L('do', 'talk', 'ask if (they|you) (would like to start|can agree|will stay)|ask if they want to join'),
-  L('coin', 'money', 'it (is|would be) ⟦'),
+  L('coin', 'money', 'it (is|would be) ⟦|^⟦'),
+  L('door', 'money', 'rent (one more|the) room|^open in '),
+  L('mega', 'talk', 'only free posts'),
+  L('do', 'talk', '^hire one'),
   // talks with parents and partners
   L('ask', 'talk', 'what matters|what would (make|help)|what is really|what they want|ask (them )?about|ask her|ask him about|ask if (they|she|he) (can|would|will)|just ask|call and ask|ask for a name|ask who|would another group'),
   L('plan', 'talk', 'month-by-month|short plan|rebuild their plan|plan lessons|short list'),

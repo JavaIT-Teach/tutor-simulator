@@ -76,6 +76,7 @@ export function importSave(text: string): World {
   w.overrides = Object.fromEntries(Object.entries(w.overrides ?? {}).filter(([k, v]) => known.has(k) && Number.isFinite(v)));
   if (!DISTRICTS.some((d) => d.id === w.business.base) || !Number.isFinite(dist(w, w.business.base, 'rent'))) throw new Error('This save file is damaged, so it was not loaded.');
   if (w.sites) w.sites = Array.isArray(w.sites) ? w.sites.filter((x) => DISTRICTS.some((d) => d.id === x.base) && SPACES.some((s) => s.id === x.space)) : [];
+  if (w.brand && typeof w.brand.name !== 'string') delete w.brand;
   try { for (const c of w.inbox) viewCard(w, c); } catch { throw new Error('This save file is damaged, so it was not loaded.'); }
   return w;
 }

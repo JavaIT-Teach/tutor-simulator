@@ -13,6 +13,10 @@ import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended, setGroupPlace } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
 import { goodbye, hire, trait, usual } from './staff';
+import { SITE_CARDS } from './sites';
+import { CHAIN_CARDS } from './chain';
+import { LEADER_CARDS, films } from './leaders';
+import { ROLES, per, roomBusy } from './core';
 import { queuePlans } from './auto';
 import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, subjectOf } from './effects';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
@@ -281,7 +285,7 @@ const H: Record<string, Handler> = {
       return {
         dept: 'students', title: `${s.name} did it`, body: `${o ? `The result: ${gotText(o)}.` : `${s.name} has done what they came for: ${s.goal}.`} How do you use this success?`,
         choices: [
-          { id: 'story', label: ads ? 'Post their result as an advert' : 'Ask to use their result in adverts later', hint: `${ads ? `${o ? storyReach(o) : 40} new followers, free` : 'Free'} · Stronger paid adverts · They may refuse`, ...(o?.share && { locked: o.share === 'yes' ? 'They already said yes. See City, Marketing' : 'They already said no' }) },
+          ...(films(w) ? [] : [{ id: 'story', label: ads ? 'Post their result as an advert' : 'Ask to use their result in adverts later', hint: `${ads ? `${o ? storyReach(o) : 40} new followers, free` : 'Free'} · Stronger paid adverts · They may refuse`, ...(o?.share && { locked: o.share === 'yes' ? 'They already said yes. See City, Marketing' : 'They already said no' }) }]),
           { id: 'friends', label: 'Ask for friends who need lessons', hint: 'Up to 2 new people · Not certain' },
           { id: 'next', label: 'Persuade them to take a new goal', hint: `${money(s.price)} a month if they stay · Best chance` },
           { id: 'bye', label: 'Celebrate with cake', hint: `Costs ${money(120_000)} · One new person later` },
@@ -317,6 +321,9 @@ const H: Record<string, Handler> = {
     },
   },
   ...RESULT_CARDS,
+  ...LEADER_CARDS,
+  ...CHAIN_CARDS,
+  ...SITE_CARDS,
 
   adReport: {
     view(w, c) {
@@ -404,9 +411,9 @@ const H: Record<string, Handler> = {
     view(w, c) {
       const role = c.ctx.role as 'assistant', known = !!c.ctx.tested, test = num(w, 'staff.testDay') * w.candidates.length;
       return {
-        dept: 'team', title: `${w.candidates.length} people want the job`, body: known ? 'You watched each of them work for a day.' : `You are choosing ${role === 'assistant' ? 'an assistant' : 'a teacher'}. You have seen a short letter from each.`,
+        dept: 'team', title: `${w.candidates.length} people want the job`, body: known ? 'You watched each of them work for a day.' : `You are choosing ${ROLES[role].a}. You have seen a short letter from each.`,
         choices: [
-          ...w.candidates.map((x) => ({ id: `hire:${x.id}`, label: x.name, hint: `${x.about} · ${money(x.wage)} ${x.role === 'assistant' ? 'a month' : 'a lesson'}${known ? ` · ${x.role === 'assistant' ? 'With people' : 'Teaching'}: ${trait(x.role === 'assistant' ? x.warm : x.skill)}` : ''}` })),
+          ...w.candidates.map((x) => ({ id: `hire:${x.id}`, label: x.name, hint: `${x.about} · ${money(x.wage)} ${per(x.role)}${known ? ` · ${x.role === 'assistant' ? 'With people' : x.role === 'teacher' ? 'Teaching' : 'At the job'}: ${trait(x.role === 'assistant' ? x.warm : x.skill)}` : ''}` })),
           ...(known ? [] : [{ id: 'test', label: 'Pay each of them for a test day first', hint: `Costs ${money(test)}`, locked: cash(w) < test ? `You need ${money(test)}` : undefined }]),
           { id: 'none', label: 'Say no to everyone' },
         ],
@@ -421,7 +428,7 @@ const H: Record<string, Handler> = {
       }
       const x = w.candidates.find((k) => k.id === Number(id.slice(5)))!;
       hire(w, x, c.causes);
-      return { title: `${x.name} joins you`, text: x.role === 'assistant' ? 'They work for you from today. Next: the contract, then what they should do.' : 'They work for you from today. Next: the contract, then their first group.', causes: [], tone: 'good' };
+      return { title: `${x.name} joins you`, text: x.role !== 'teacher' ? 'They work for you from today. Next: the contract.' : 'They work for you from today. Next: the contract, then their first group.', causes: [], tone: 'good' };
     },
   },
   /** The assistant brings the whole waiting list at once. */
@@ -460,7 +467,7 @@ const H: Record<string, Handler> = {
       return {
         dept: 'team', title: `${x.name} wants to leave`, body: `“I have learned a lot here. I think it is time.”${groups ? ` They teach ${groups} of your groups.` : ''}`,
         choices: [
-          { id: 'pay', label: `Offer ${money(Math.round(x.wage * 1.15 / 5000) * 5000)} ${x.role === 'assistant' ? 'a month' : 'a lesson'}`, hint: `${money(x.wage)} today · Not certain` },
+          { id: 'pay', label: `Offer ${money(Math.round(x.wage * 1.15 / 5000) * 5000)} ${per(x.role)}`, hint: `${money(x.wage)} today · Not certain` },
           { id: 'talk', label: 'Ask what would make them stay', hint: 'Takes time and energy · Not certain' },
           { id: 'bye', label: 'Thank them and say goodbye' },
         ],
@@ -633,7 +640,7 @@ export { meetingBlock };
 
 export const moveGroup = (w0: World, gid: number, place: 'room' | 'online', at?: number) => act(w0, (w) => {
   const g = w.groups.find((x) => x.id === gid);
-  if (!g || g.closedOn || (g.place === place && g.at === at)) return;
+  if (!g || g.closedOn || (g.place === place && g.at === at) || (place === 'room' && roomBusy(w, { ...g, slot: g.slot ?? 0 }, at, g.id))) return;
   setGroupPlace(w, g, place, 'You', at);
 });
 export const closeGroup = (w0: World, gid: number) => act(w0, (w) => {

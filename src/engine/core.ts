@@ -3,7 +3,7 @@ import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import { paperCost } from './office';
-import type { Assumption, Cause, Dept, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
+import type { Assumption, Cause, Crew, Dept, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
@@ -139,13 +139,21 @@ export const startTime = (w: World, part: Part, slot = 0) => { const m = STARTS[
 export const groupName = (w: World, g: Pick<Group, 'pattern' | 'part' | 'slot'>) => `${patternName(g.pattern, w.setup.lessonsPerWeek)}, ${startTime(w, g.part, g.slot)}`;
 
 export interface Spot { pattern: Pattern; part: Part; slot: number }
+/** How many groups can meet in one place at the same time. By the hour there is always one more room. */
+export const roomsAt = (w: World, at?: number) => { const x = siteOf(w, at); return x.space === 'own' ? x.rooms ?? 1 : x.space === 'classroom' ? 1 : Infinity; };
+const meetThen = (w: World, spot: Spot, at?: number) => openGroups(w).filter((g) => g.place === 'room' && g.at === at && g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot);
+/** Is every room there taken at this time? */
+export const roomBusy = (w: World, spot: Spot, at?: number, but?: number) => meetThen(w, spot, at).filter((g) => g.id !== but).length >= roomsAt(w, at);
+/** Groups that have no room, because another group is in it. The smallest one has to go. */
+export const clashes = (w: World, at?: number): Group[] => PARTS.flatMap((part) => (['A', 'B'] as Pattern[]).flatMap((pattern) => [0, 1, 2].flatMap((slot) => meetThen(w, { part, pattern, slot }, at).sort((a, b) => membersOf(w, b.id).length - membersOf(w, a.id).length).slice(roomsAt(w, at)))));
+/** How much of a branch is in use, from 0 to 1. */
+export const usedShare = (w: World, at?: number) => openGroups(w).filter((g) => g.place === 'room' && g.at === at).length / (slotsIn(w) * 6 * Math.min(9, roomsAt(w, at)));
 /** What stops this teacher (you, if none is named) from teaching here at this time. One room holds one group at a time. */
 export function spotTaken(w: World, spot: Spot, teacher?: number, place?: 'room' | 'online', at?: number): 'job' | 'teacher' | 'room' | undefined {
   if (!teacher && partBusy(w, spot.part)) return 'job';
   const then = openGroups(w).filter((g) => g.part === spot.part && g.pattern === spot.pattern && (g.slot ?? 0) === spot.slot);
   if (then.some((g) => g.teacher === teacher)) return 'teacher';
-  const { space } = siteOf(w, at), oneRoom = place === 'room' && (space === 'own' || space === 'classroom');
-  return oneRoom && then.some((g) => g.place === 'room' && g.at === at) ? 'room' : undefined;
+  return place === 'room' && roomBusy(w, spot, at) ? 'room' : undefined;
 }
 /** The first free time in one part of the day. */
 export function freeSpot(w: World, part: Part, teacher?: number, place?: 'room' | 'online', at?: number): Spot | undefined {
@@ -157,6 +165,23 @@ export const canTakeGroup = (w: World, gid: number, teacher?: number) => {
   const g = w.groups.find((x) => x.id === gid)!;
   return (!!teacher || !partBusy(w, g.part)) && !openGroups(w).some((x) => x.id !== gid && x.part === g.part && x.pattern === g.pattern && (x.slot ?? 0) === (g.slot ?? 0) && x.teacher === teacher);
 };
+export const ROLES: Record<Role, { name: string; a: string; pay: string }> = {
+  assistant: { name: 'Assistant', a: 'an assistant', pay: 'staff.assistantMonth' }, teacher: { name: 'Teacher', a: 'a teacher', pay: 'staff.teacherLesson' },
+  marketing: { name: 'Marketing director', a: 'a marketing director', pay: 'staff.marketingMonth' }, hr: { name: 'HR director', a: 'an HR director', pay: 'staff.hrMonth' }, manager: { name: 'Branch manager', a: 'a branch manager', pay: 'staff.managerMonth' },
+};
+export const per = (r: Role) => (r === 'teacher' ? 'a lesson' : 'a month');
+/** Somebody with this job who is at work today. */
+export const inOffice = (w: World, r: Role) => w.staff.find((s) => s.role === r && (!s.offUntil || s.offUntil < w.date));
+/** Branches: places with your own rent and your own door. */
+export const branches = (w: World) => allSites(w).filter((at) => siteOf(w, at).space === 'own');
+export const managerOf = (w: World, at?: number) => (siteOf(w, at).space === 'own' ? w.staff.find((s) => s.role === 'manager' && s.at === at) : undefined);
+export const crewPay = (w: World, k: 'cleaner' | 'guard') => num(w, `staff.${k}Month`);
+export const crewOf = (w: World, at?: number) => { const x = siteOf(w, at), on = (d?: string) => x.space === 'own' && !!d && d !== 'no'; return { cleaner: on(x.crew?.cleaner), guard: on(x.crew?.guard) }; };
+export const crewCost = (w: World, at?: number) => { const c = crewOf(w, at); return (c.cleaner ? crewPay(w, 'cleaner') : 0) + (c.guard ? crewPay(w, 'guard') : 0); };
+/** People you look after yourself. An HR director takes over the assistants and teachers, and a branch manager the teachers in that branch. */
+export const underYou = (w: World) => { const hr = inOffice(w, 'hr'); return w.staff.filter((s) => (s.role !== 'assistant' && s.role !== 'teacher') || !(hr || (s.role === 'teacher' && openGroups(w).some((g) => g.teacher === s.id && g.place === 'room' && managerOf(w, g.at))))).length; };
+/** Hours a week that go into finding people: yours, and those of your marketing director. */
+export const outreachNow = (w: World) => { const x = inOffice(w, 'marketing'); return w.plan.outreach + (x ? num(w, 'staff.marketHours') * (0.5 + x.skill / 120) : 0); };
 export const teachers = (w: World) => w.staff.filter((s) => s.role === 'teacher');
 export const myGroups = (w: World) => openGroups(w).filter((g) => !g.teacher);
 export const lessonsAMonth = (w: World) => w.setup.lessonsPerWeek * 52 / 12;
@@ -164,7 +189,7 @@ export const lessonsAMonth = (w: World) => w.setup.lessonsPerWeek * 52 / 12;
 export const dist = (w: Pick<World, 'overrides' | 'feed'>, id: string, key: DistrictKey) => num(w, `dist.${id}.${key}`);
 export const sitesOf = (w: World) => w.sites ?? [];
 /** Your first place, or the other one with this number. */
-export const siteOf = (w: World, at?: number): { base: string; space: SpaceId; lease?: Lease } => (at ? sitesOf(w).find((x) => x.id === at) : undefined) ?? w.business;
+export const siteOf = (w: World, at?: number): { base: string; space: SpaceId; lease?: Lease; crew?: Crew; rooms?: number } => (at ? sitesOf(w).find((x) => x.id === at) : undefined) ?? w.business;
 /** Every place you teach. Undefined is the first one. */
 export const allSites = (w: World): (number | undefined)[] => [undefined, ...sitesOf(w).map((x) => x.id)];
 /** Steps between somebody's home and a place. Next door does not count. */
@@ -207,7 +232,7 @@ const lately = (w: World, d?: ISODate) => !!d && daysBetween(d, w.date) < 28;
 export const enquiriesLately = (w: World) => w.students.filter((s) => lately(w, s.askedOn)).length;
 export const adminHours = (w: World) =>
   (onTask(w, 'enquiry') ? 0 : enquiriesLately(w) / 4 * num(w, 'time.perEnquiry')) + (onTask(w, 'trial') ? 0 : w.students.filter((s) => lately(w, s.tried)).length / 4 * num(w, 'time.perTrial')) +
-  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + w.staff.length * num(w, 'time.perStaff') + (isRegistered(w) && w.law.files === 'me' ? num(w, 'time.papers') : 0);
+  activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + underYou(w) * num(w, 'time.perStaff') + branches(w).filter((at) => !managerOf(w, at)).length * num(w, 'time.perBranch') + (isRegistered(w) && w.law.files === 'me' ? num(w, 'time.papers') : 0);
 export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
   const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
@@ -231,11 +256,11 @@ export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
   const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
-  const wages = w.staff.reduce((s, x) => s + (x.role === 'assistant' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0);
+  const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? w.job.salary : 0;
   const living = livingNow(w), debts = w.debts.reduce((s, d) => s + Math.min(d.left, d.monthly), 0);
-  const office = (isRegistered(w) && w.law.files === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w);
+  const office = (isRegistered(w) && w.law.files === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w) + (w.agency ? num(w, 'office.agency') : 0);
   return { fees, room, tax, wages, office, debts, side, salary, living, business: Math.round(fees - room - tax - wages - office), net: Math.round(fees + side + salary - room - tax - wages - office - debts - living) };
 }
 /** Straight-line forecast: when does cash run out if nothing changes? */

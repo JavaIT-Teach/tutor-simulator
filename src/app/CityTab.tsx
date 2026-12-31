@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
-import { DISTRICTS, SPACES, activeStudents, allSites, siteOf, sitesOf, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
+import { DISTRICTS, SPACES, activeStudents, allSites, managerOf, roomsAt, usedShare, siteOf, sitesOf, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
 import { CHANNELS, campaignBlock, channel, sayLift, expectedLeads, moveCost, placeBlock, pull, running, standing } from '../engine/market';
-import { closeSite, hereAlready, openSite, siteAdvice, siteBlock, siteCost, siteMoney, siteNeeds } from '../engine/sites';
+import { addRoom, dropRoom, roomAdvice, roomBlock, roomPrice, closeSite, hereAlready, openSite, siteAdvice, siteBlock, siteCost, siteMoney, siteNeeds } from '../engine/sites';
 import { gotText, shareable } from '../engine/results';
 import { adAdvice } from '../engine/advice';
 import { Verdict } from './Advice';
 import { Marketing } from './Marketing';
+import { Chain } from './Chain';
+import { CrewBox } from './TeamTab';
 import { launch, movePlace } from '../engine/cards';
 import { monthOf } from '../engine/dates';
 import { City, Icon, Year } from './art';
@@ -16,7 +18,7 @@ type Lens = 'name' | 'pay' | 'rent' | 'rivals' | 'demand';
 const LENS: [Lens, string][] = [['demand', 'Demand'], ['name', 'Your name'], ['pay', 'Budgets'], ['rent', 'Room prices'], ['rivals', 'Rivals']];
 
 export function CityTab({ w, apply, report, go }: { w: World; go: (t: string) => void; apply: (w: World) => void; report: (r: { world: World; result: Result }) => void }) {
-  const [page, setPage] = useState<'map' | 'ads'>('map'), [say, setSay] = useState<'price' | number | undefined>(() => shareable(w).at(-1)?.id);
+  const [page, setPage] = useState<'map' | 'ads' | 'chain'>('map'), [say, setSay] = useState<'price' | number | undefined>(() => shareable(w).at(-1)?.id);
   const [lens, setLens] = useState<Lens>('demand'), [sel, setSel] = useState(w.business.base), [open, setOpen] = useState<'ads' | 'place' | 'new' | number>(), [ch, setCh] = useState('telegram'), [tier, setTier] = useState(0);
   const raw = (l: Lens, d: string) => ({ name: standing(w, d) / 100, pay: dist(w, d, 'income') / 1.6, rent: dist(w, d, 'rent') / 1.5, rivals: dist(w, d, 'rivals') / 1.6, demand: pull(w, d) * dist(w, d, 'density') / 2 })[l];
   const spreadOut = (l: Lens, d: string) => { const all = DISTRICTS.map((x) => raw(l, x.id)), lo = Math.min(...all), hi = Math.max(...all); return l === 'name' ? raw(l, d) : hi - lo < 0.001 ? 0.5 : 0.08 + 0.92 * (raw(l, d) - lo) / (hi - lo); };
@@ -27,8 +29,8 @@ export function CityTab({ w, apply, report, go }: { w: World; go: (t: string) =>
   return (
     <main>
       <div className="row head"><h1>City</h1><button onClick={() => { setPage('map'); setOpen('new'); }}><Icon name="plus" size={19} />New location</button></div>
-      <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'map'} onClick={() => setPage('map')}><Icon name="pin" size={18} />Map</button><button aria-pressed={page === 'ads'} onClick={() => setPage('ads')}><Icon name="level" size={18} />Marketing</button></div>
-      {page === 'ads' ? <Marketing w={w} apply={apply} report={report} advertise={() => setOpen('ads')} /> : <>
+      <div className="tabs2 three" role="group" aria-label="Page"><button aria-pressed={page === 'map'} onClick={() => setPage('map')}><Icon name="pin" size={18} />Map</button><button aria-pressed={page === 'ads'} onClick={() => setPage('ads')}><Icon name="level" size={18} />Marketing</button><button aria-pressed={page === 'chain'} onClick={() => setPage('chain')}><Icon name="plus" size={18} />Growth</button></div>
+      {page === 'ads' ? <Marketing w={w} apply={apply} report={report} advertise={() => setOpen('ads')} /> : page === 'chain' ? <Chain w={w} apply={apply} report={report} go={go} place={() => { setPage('map'); setSel(w.business.base); setOpen('place'); }} open={(d) => { if (d) setSel(d); setPage('map'); setOpen('new'); }} /> : <>
       <div className="chips" role="group" aria-label="What the height shows">{LENS.map(([id, t]) => <button key={id} aria-pressed={lens === id} onClick={() => setLens(id)}>{t}</button>)}</div>
       <City sel={sel} onSel={setSel} words={(d) => `${districtName(d)}, ${LENS.find(([l]) => l === lens)![1]} ${Math.round(spreadOut(lens, d) * 100)} out of 100, ${mine(d)} students`}
         towers={DISTRICTS.map((d) => ({ id: d.id, v: spreadOut(lens, d.id), pins: mine(d.id), base: hereAlready(w, d.id), rival: w.rivals.some((r) => r.district === d.id), live: live.some((x) => x.district === d.id) }))} />
@@ -96,11 +98,13 @@ function NewPlace({ w, from, go, close, report, advertise }: { w: World; from: s
   </Sheet>;
 }
 function OnePlace({ w, at, close, apply }: { w: World; at?: number; close: () => void; apply: (w: World) => void }) {
-  const [sure, setSure] = useState(false), x = siteOf(w, at), m = siteMoney(w, at), early = x.lease && x.lease.until > w.date;
+  const [sure, setSure] = useState(false), [more, setMore] = useState(false), x = siteOf(w, at), m = siteMoney(w, at), early = x.lease && x.lease.until > w.date;
   return <Sheet title="Location" onClose={close}>
     <h2>{districtName(x.base)}</h2>
     <p>{spaceNow(w, at).name}{at ? '' : ', your first location'}.{x.lease && <> Rent <Money n={x.lease.monthly} /> a month.</>}</p>
     <dl className="stats"><div><dt>Groups</dt><dd className="num">{m.groups}</dd></div><div><dt>Students</dt><dd className="num">{m.students}</dd></div><div><dt>Left a month</dt><dd className={m.left < 0 ? 'bad' : 'good'}><Money n={m.left} /></dd></div></dl>
+    {x.space === 'own' && <><h3>Who works here</h3><p className="row"><span>Manager</span><b>{managerOf(w, at)?.name ?? 'You'}</b></p><CrewBox w={w} at={at} apply={apply} /></>}
+    {x.space === 'own' && <><h3>{roomsAt(w, at) === 1 ? 'One room' : `${roomsAt(w, at)} rooms`}, {Math.min(100, Math.round(usedShare(w, at) * 100))}% full</h3>{!more ? <div className="actions"><button onClick={() => setMore(true)}>Rent one more room</button>{roomsAt(w, at) > 1 && <button className="quiet" onClick={() => apply(dropRoom(w, at))}>Give one back</button>}</div> : <><Verdict a={roomAdvice(w, at)} /><div className="actions"><button className="primary" disabled={!!roomBlock(w, at)} onClick={() => { apply(addRoom(w, at)); setMore(false); }}>{roomBlock(w, at) ?? <>Rent it for <Money n={roomPrice(w, at).today} /></>}</button><button className="quiet" onClick={() => setMore(false)}>Cancel</button></div></>}</>}
     {at && !sure && <div className="actions"><button className="quiet" onClick={() => setSure(true)}>Close this location</button></div>}
     {at && sure && <div className="note">{early && <p className="bad">You leave early and lose the deposit, <Money n={x.lease!.deposit} />.</p>}<p>{m.groups ? 'Its groups go to your first location, or online if there is no room.' : 'It has no groups.'}</p><div className="actions"><button className="danger" onClick={() => { apply(closeSite(w, at)); close(); }}>Close it</button><button className="quiet" onClick={() => setSure(false)}>Cancel</button></div></div>}
   </Sheet>;

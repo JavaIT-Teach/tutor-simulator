@@ -1,5 +1,7 @@
 import type { SpaceId } from './core';
-export type Role = 'assistant' | 'teacher';
+export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager';
+/** People who work in one branch: the day they started, or 'no' if you decided against them. */
+export interface Crew { cleaner?: ISODate | 'no'; guard?: ISODate | 'no' }
 /** Work the team can take over. */
 export type Job = 'enquiry' | 'trial' | 'late' | 'absent' | 'progress' | 'leaving';
 import type { EventDef, Rewrite } from '../data/events';
@@ -113,6 +115,8 @@ export interface Student {
   via: string; campaign?: number;
   /** When you last asked them to change group. */
   movedAsk?: ISODate;
+  /** Did they, or their parent, agree to be filmed? Missing means nobody asked. */
+  film?: 'yes' | 'no';
   /** Lessons missed in a row. */
   streak?: number;
   source: string; factors: Record<string, number>; attended: number; missed: number;
@@ -120,7 +124,7 @@ export interface Student {
 
 export interface Lease { monthly: number; deposit: number; until: ISODate }
 /** Another place where you teach, next to the first one. */
-export interface Site { id: number; base: string; space: SpaceId; lease?: Lease; openedOn: ISODate }
+export interface Site { id: number; base: string; space: SpaceId; lease?: Lease; openedOn: ISODate; crew?: Crew; rooms?: number }
 export interface Group {
   id: number; pattern: Pattern; part: Part; place: 'room' | 'online';
   openedOn: ISODate; closedOn?: ISODate; roomOwed: number; lessons: number; lastQuality?: number;
@@ -137,15 +141,21 @@ export interface Group {
 /** One paid push in one district. */
 export interface Campaign { id: number; channel: string; district: string; budget: number; from: ISODate; until: ISODate; expected: number;
   /** What the advert says: nothing special, a low price, or the number of a result. */
-  say?: 'price' | number }
+  say?: 'price' | number;
+  /** Your marketing director runs it. */
+  team?: boolean }
 export interface Rival { id: string; name: string; district: string; price: number; strength: number; heat: number; lastMove?: string }
 
 export interface Staff {
   id: number; name: string; role: Role; from: ISODate;
-  /** Sum a month for an assistant, sum a lesson for a teacher. */
+  /** Sum a lesson for a teacher, sum a month for everybody else. */
   wage: number; owed: number;
   /** Hours a week for an assistant. Missing means the usual contract. */
   hours?: number;
+  /** The branch a manager looks after. Missing means the first one. */
+  at?: number;
+  /** Did they agree to be filmed? */
+  film?: 'yes' | 'no';
   /** What they signed. Missing means a normal contract. */
   papers?: 'trial' | 'full' | 'none';
   // hidden until you see them work
@@ -179,6 +189,9 @@ export interface World {
     /** Where your room lessons happen. */
     base: string; space: SpaceId;
     lease?: Lease;
+    crew?: Crew;
+    /** Rooms you rent there. Missing means one. */
+    rooms?: number;
     /** Money off for a student who brings a friend. */
     thanks: number;
     roomDiscount?: { share: number; until: ISODate };
@@ -206,7 +219,13 @@ export interface World {
   /** What the team did without you, for the last two months. */
   handled?: { on: ISODate; k: string; bad?: boolean; note?: string }[];
   /** Decisions the player took back from the team. Missing means the team may decide. */
-  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean };
+  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean };
+  /** What the marketing director may spend on adverts in a month. */
+  adBudget?: number;
+  /** The name over every door. */
+  brand?: { name: string; on: ISODate };
+  /** A consulting agency, paid by the month. */
+  agency?: { from: ISODate };
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

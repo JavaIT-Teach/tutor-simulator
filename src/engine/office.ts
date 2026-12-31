@@ -1,12 +1,13 @@
 import supplies from '../data/supplies.json';
 import type { Card, CardView, Cause, Debt, Kit, Result, Staff, World } from './types';
-import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, isRegistered, log, membersOf, money, newId, num, openGroups, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
+import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, log, membersOf, money, newId, num, openGroups, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
 import { addDays, addMonths, dayOf, daysBetween, monthOf, showDate, yearOf } from './dates';
 import { addCard, later, studentLeaves } from './sim';
 import { roll } from './effects';
 import { payerOf, remember } from './people';
 import { goodbye } from './staff';
 import { shutSite } from './sites';
+import { handled } from './auto';
 
 type Act = (w: World) => void;
 const act = (w0: World, f: Act): World => { const w = clone(w0); f(w); return w; };
@@ -41,13 +42,19 @@ export const buyKit = (w0: World, kind: string, grade: string) => act(w0, (w) =>
   w.kit.push({ id: newId(w), kind, grade, on: w.date, wear: 0 });
 });
 export const setPaper = (w0: World, n: 0 | 1 | 2) => act(w0, (w) => { w.paper = n; });
+/** A branch manager buys a normal new one, if you can easily afford it. */
+function repair(w: World, k: Kit): boolean {
+  const x = inOffice(w, 'manager'), g = kindOf(k.kind).grades.find((y) => y.id === 'plain'); if (!x || !g || w.leave?.crew === false || cash(w) < priceOf(w, g) * 4) return false;
+  const name = kindOf(k.kind).name.toLowerCase(); post(w, 'supplies', -priceOf(w, g), `${kindOf(k.kind).name}: ${g.name.toLowerCase()}`);
+  w.kit = w.kit.filter((y) => y !== k); w.kit.push({ id: newId(w), kind: k.kind, grade: g.id, on: w.date, wear: 0 }); handled(w, 'fix', false, `Replaced: ${name}`); return true;
+}
 /** Once a week things get older. Cheap things sometimes stop without warning. */
 function wear(w: World) {
   for (const k of w.kit) {
     const used = openGroups(w).some((g) => kindOf(k.kind).for === 'both' || g.place === kindOf(k.kind).for), was = k.wear;
     k.wear = clamp(k.wear + 100 / (gradeOf(k).life * 4.35) * (used ? 1 : 0.3));
     const gone = k.wear >= 100 && was < 100;
-    if ((gone || (used && k.grade === 'used' && rand(w) < 0.006)) && !w.inbox.some((c) => c.def === 'broke')) { k.wear = 100; addCard(w, 'broke', { kid: k.id }, [{ label: gone ? `You bought it on ${showDate(k.on, true)}` : 'You bought a cheap one' }]); return; }
+    if ((gone || (used && k.grade === 'used' && rand(w) < 0.006)) && !w.inbox.some((c) => c.def === 'broke')) { k.wear = 100; if (gone && repair(w, k)) return; addCard(w, 'broke', { kid: k.id }, [{ label: gone ? `You bought it on ${showDate(k.on, true)}` : 'You bought a cheap one' }]); return; }
   }
 }
 
@@ -103,7 +110,7 @@ export function inspect(w: World, causes: Cause[] = []) {
 
 // ---------------- staff papers ----------------
 export const papersOf = (s: Staff) => s.papers ?? 'full';
-const monthPay = (w: World, s: Staff) => s.role === 'assistant' ? s.wage : s.wage * lessonsAMonth(w) * Math.max(1, openGroups(w).filter((g) => g.teacher === s.id).length);
+const monthPay = (w: World, s: Staff) => s.role !== 'teacher' ? s.wage : s.wage * lessonsAMonth(w) * Math.max(1, openGroups(w).filter((g) => g.teacher === s.id).length);
 /** What it costs to let somebody go: notice paid out, and a part of a month's pay. */
 export const partingCost = (w: World, s: Staff) => papersOf(s) !== 'full' ? 0 : Math.round(monthPay(w, s) * (num(w, 'law.severance') / 100 + num(w, 'law.notice') / 30) / 10_000) * 10_000;
 
@@ -176,9 +183,10 @@ export const sinking = (w: World) => w.log.filter((l) => l.title === 'You ran ou
 export const crisisCard = (w: World) => sinking(w) && (!w.seen.bottom || daysBetween(w.seen.bottom, w.date) > 200) ? 'bottom' : 'crisis';
 export const practiceValue = (w: World) => Math.round(activeStudents(w).reduce((n, s) => n + s.price * (0.35 + s.satisfaction / 200), 0) / 100_000) * 100_000;
 const drop = (w: World) => { // costs that stop when you start again
+  for (const s of [...w.staff]) { const n = partingCost(w, s); if (n) addDebt(w, 'staff', `Last pay for ${s.name}`, n, 4, 0); goodbye(w, s, `You let ${s.name} go`, [{ label: 'You could not pay them' }]); }
   if (w.business.lease) { addDebt(w, 'room', 'Rent you still owe', w.business.lease.monthly, 4, 0); delete w.business.lease; w.business.space = 'cowork'; }
   for (const x of [...sitesOf(w)]) { if (x.lease) { addDebt(w, 'room', `Rent you still owe, ${districtName(x.base)}`, x.lease.monthly, 4, 0); delete x.lease; } shutSite(w, x.id); }
-  for (const s of [...w.staff]) { const n = partingCost(w, s); if (n) addDebt(w, 'staff', `Last pay for ${s.name}`, n, 4, 0); goodbye(w, s, `You let ${s.name} go`, [{ label: 'You could not pay them' }]); }
+  delete w.business.crew; delete w.business.rooms; delete w.agency; delete w.adBudget;
   w.law.files = w.law.big ? 'accountant' : 'me'; w.frugal = true;
 };
 

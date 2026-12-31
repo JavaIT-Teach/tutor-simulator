@@ -6,7 +6,7 @@
 import type { Cause, Group, Staff, Student, World } from './types';
 import { groupMoney } from './advice';
 import { handled, mayPlace, queuePlans } from './auto';
-import { PARTS, addToFactor, allSites, districtName, farFrom, roomWord, siteOf, sitesOf, canTakeGroup, canTeach, freeSpot, groupMax, groupName, isRegistered, log, membersOf, num, openGroups, spotTaken, teachers, waiting, week } from './core';
+import { PARTS, addToFactor, allSites, districtName, farFrom, roomWord, siteOf, sitesOf, canTakeGroup, canTeach, freeSpot, groupMax, groupName, isRegistered, log, membersOf, num, openGroups, roomBusy, teachers, waiting, week } from './core';
 import { daysBetween } from './dates';
 import { roll } from './effects';
 import { gather, mergeLocked, mergeTargets, moveAll, movePerson, placeOdds, placesFor, setGroupPlace, type NewGroup } from './places';
@@ -32,7 +32,7 @@ const worth = (w: World, g: Pick<Group, 'teacher'> & { id?: number }, who: Stude
 /** The best of your places for this group: free then, big enough, and it pays. */
 function roomFor(w: World, g: Group, more: Student[] = []): { at?: number; v: number } | undefined {
   const who = [...membersOf(w, g.id), ...more], spot = { ...g, slot: g.slot ?? 0 };
-  return allSites(w).filter((at) => who.length <= groupMax(w, 'room', at) && ((g.place === 'room' && g.at === at) || spotTaken(w, spot, undefined, 'room', at) !== 'room') && groupMoney(w, { id: g.id, place: 'room', teacher: g.teacher, at }, more).left > 0).map((at) => ({ at, v: worth(w, g, who, more, at) })).sort((a, b) => b.v - a.v)[0];
+  return allSites(w).filter((at) => who.length <= groupMax(w, 'room', at) && ((g.place === 'room' && g.at === at) || !roomBusy(w, spot, at, g.id)) && groupMoney(w, { id: g.id, place: 'room', teacher: g.teacher, at }, more).left > 0).map((at) => ({ at, v: worth(w, g, who, more, at) })).sort((a, b) => b.v - a.v)[0];
 }
 /** Groups go where the room is cheaper or closer, once you have more than one place. */
 function relocate(w: World, by: string) {
