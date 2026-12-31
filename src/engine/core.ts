@@ -4,7 +4,7 @@ import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
 import { paperCost } from './office';
 import { onTrack } from './results';
-import type { Assumption, Cause, Crew, Dept, Fix, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
+import type { Knob, Assumption, Cause, Crew, Dept, Fix, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
 import { addDays, daysBetween, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
@@ -38,6 +38,9 @@ export function num(w: Pick<World, 'overrides' | 'feed'>, id: string): number {
   if (d === undefined) throw new Error(`Unknown assumption: ${id}`);
   return w.overrides[id] ?? w.feed.values[id] ?? d;
 }
+
+/** How much stronger or weaker something is right now. Several changes at once multiply, within limits. */
+export const knob = (w: Pick<World, 'twists'>, k: Knob): number => (w.twists ? Math.min(2.2, Math.max(0.35, w.twists.reduce((n, t) => (t.knob === k ? n * t.times : n), 1))) : 1);
 
 // ---- random numbers (mulberry32; the state is saved, so runs can be replayed) ----
 export function rand(w: World): number {
@@ -262,11 +265,12 @@ export function nextWeekday(d: ISODate, wd: number): ISODate {
 
 // ---- outlook ----
 const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
+const leases = (w: World) => (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
 export function monthlyPicture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
-  const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
+  const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0) + (knob(w, 'rent') - 1) * leases(w);
   const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
-  const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0) + (inOffice(w, 'head') ? measureCost(w) : 0);
+  const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) * knob(w, 'wages') + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0) + (inOffice(w, 'head') ? measureCost(w) : 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? w.job.salary : 0;
   const living = livingNow(w), debts = w.debts.reduce((s, d) => s + Math.min(d.left, d.monthly), 0);

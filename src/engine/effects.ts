@@ -1,9 +1,10 @@
 import { EVENTS, type EventChoice, type EventDef, type Fx, type Metric, type Rewrite } from '../data/events';
+import { RETIRED, SMALL } from '../data/retired';
 import { liftDistrict, running, standing } from './market';
 import { meet, memoryOf, payerOf, remember } from './people';
 import { goodbye } from './staff';
 import type { Card, Cause, Result, Staff, Student, World } from './types';
-import { activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, districtName, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
+import { branches, monthlyPicture, siteOf, usedShare, activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, districtName, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 
 const builtIn = new Map(EVENTS.map((e) => [e.id, e]));
@@ -55,16 +56,33 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'assistants': return w.staff.filter((x) => x.role === 'assistant').length;
     case 'reached': return since(w).filter((o) => o.met).length;
     case 'missed': return since(w).filter((o) => !o.met).length;
+    case 'stage': return stageOf(w);
+    case 'branches': return branches(w).length;
+    case 'use': return Math.round(usedShare(w, byUse(w).at(-1)) * 100);
+    case 'useLow': return Math.round(usedShare(w, byUse(w)[0]) * 100);
+    case 'wageShare': { const p = monthlyPicture(w); return p.fees ? Math.round(p.wages / p.fees * 100) : 0; }
+    case 'pass': { const l = (w.results ?? []).filter((o) => daysBetween(o.date, w.date) <= 180); return l.length ? Math.round(l.filter((o) => o.met).length / l.length * 100) : 100; }
+    case 'cashMonths': return Math.floor(cash(w) / Math.max(5_000_000, activeStudents(w).reduce((n, x) => n + x.price, 0)));
+    case 'teamMood': return w.staff.length ? Math.round(w.staff.reduce((n, x) => n + x.mood, 0) / w.staff.length) : 100;
     case 'permit': return Number(!!w.permitOn);
   }
 }
 
+/** Where you are on the road: 1 no students yet, 2 a small practice, 3 a school, 4 a big school, 5 rich and strong. */
+export function stageOf(w: World): 1 | 2 | 3 | 4 | 5 {
+  const n = activeStudents(w).length, b = branches(w).length, months = cash(w) / Math.max(5_000_000, activeStudents(w).reduce((s, x) => s + x.price, 0));
+  return n < 1 ? 1 : n < 25 ? 2 : n >= 150 || (n >= 80 && (b >= 3 || months >= 4)) ? 5 : n >= 70 || b >= 2 ? 4 : 3;
+}
+const byUse = (w: World) => [...branches(w)].sort((a, b) => usedShare(w, a) - usedShare(w, b));
+const LIVE = ['waiting', 'use', 'useLow', 'wageShare', 'pass', 'cashMonths'];
 export const staffOf = (w: World, c: Card) => w.staff.find((x) => x.id === c.ctx.wid);
 export const fill = (w: World, t: string, s?: Student, who?: Staff) =>
-  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (k === 'staff' ? who?.name.split(' ')[0] ?? 'A colleague' : k === 'base' ? districtName(w.business.base) : k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
+  t.replace(/\{m:(\d+)\}/g, (_, n) => money(scaled(w, Number(n)))).replace(/\{(\w+)\}/g, (_, k) => (LIVE.includes(k) ? String(metric(w, k as Metric)) : k === 'full' ? districtName(siteOf(w, byUse(w).at(-1)).base) : k === 'empty' ? districtName(siteOf(w, byUse(w)[0]).base) : k === 'staff' ? who?.name.split(' ')[0] ?? 'A colleague' : k === 'base' ? districtName(w.business.base) : k === 'student' ? s?.name ?? 'A student' : k === 'payer' ? (s ? payerOf(s) : 'A parent') : String(Math.round(metric(w, k as Metric, s)))));
 
 const scaled = (w: World, n: number) => Math.round((n * num(w, 'events.costScale')) / 1000) * 1000;
-const cost = (w: World, fx: Fx[]) => -fx.reduce((s, f) => (f.op === 'cash' && f.amount < 0 ? s + scaled(w, f.amount) : s), 0);
+const cost = (w: World, fx: Fx[]) => -fx.reduce((s, f) => (f.op === 'cash' && f.amount < 0 ? s + scaled(w, f.amount) : f.op === 'share' && f.percent < 0 ? s + part(w, f.percent) : s), 0);
+/** A part of one month of fees. A loss is never more than a quarter of your cash. */
+export const part = (w: World, percent: number) => { const n = Math.round(activeStudents(w).reduce((s, x) => s + x.price, 0) * percent / 100 / 10_000) * 10_000; return n < 0 ? Math.max(n, -Math.round(Math.max(0, cash(w)) / 4 / 10_000) * 10_000) : n; };
 
 /** What the player can fairly know before choosing: price, time and days lost. */
 export function choiceHint(w: World, c: EventChoice): string | undefined {
@@ -103,6 +121,9 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
   for (const f of fx) {
     switch (f.op) {
       case 'cash': post(w, 'event', scaled(w, f.amount), f.note, { logId }); break;
+      case 'share': { const n = part(w, f.percent); if (n) post(w, 'event', n, f.note, { logId }); break; }
+      case 'crew': for (const x of w.staff) x.mood = clamp(x.mood + f.mood); break;
+      case 'twist': (w.twists ??= []).push({ knob: f.knob, times: f.times, until: addDays(w.date, f.days), label: f.label }); break;
       case 'me': w.me[f.key] = clamp(w.me[f.key] + f.by); break;
       case 'business':
         w.business[f.key] = f.key === 'audience' ? Math.max(0, w.business.audience + f.by) : clamp(w.business[f.key] + f.by); break;
@@ -158,12 +179,14 @@ export function resolveEvent(w: World, card: Card, def: EventDef, choiceId: stri
 }
 
 /** Every random event whose conditions match the world right now. */
-export function eventOptions(w: World) {
+export type Kind = 'usual' | 'big' | 'board';
+export function eventOptions(w: World, kind: Kind = 'usual') {
   const options: { def: EventDef; s?: Student; who?: Staff; weight: number }[] = [];
+  const size = stageOf(w);
   // variety: what is new to the player comes first, and one part of life does not fill the whole month
   const recent = Object.entries(w.seen).filter(([id]) => builtIn.has(id) || id.startsWith('w_')).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 3).map(([id]) => findEvent(w, id)?.dept);
   for (const def of [...EVENTS, ...w.feed.events]) {
-    if (def.followUp || def.weight <= 0) continue;
+    if (!!def.big !== (kind === 'big') || !!def.board !== (kind === 'board') || def.views?.some((v) => !w.staff.some((x) => x.role === v.role)) || RETIRED.has(def.id) || size > (SMALL[def.id] ?? 5) || def.followUp || def.weight <= 0) continue;
     const last = w.seen[def.id];
     if (last && (def.once || daysBetween(last, w.date) < (def.cooldown ?? 120))) continue;
     const fits = (x?: Student) => (def.when ?? []).every(([m, op, n]) => (op === '>=' ? metric(w, m, x) >= n : metric(w, m, x) <= n));
@@ -183,8 +206,8 @@ export function eventOptions(w: World) {
   return options;
 }
 /** Pick one of them. */
-export function drawEvent(w: World): Card | undefined {
-  const options = eventOptions(w); if (!options.length) return undefined;
+export function drawEvent(w: World, kind: Kind = 'usual'): Card | undefined {
+  const options = eventOptions(w, kind); if (!options.length) return undefined;
   let r = rand(w) * options.reduce((n, o) => n + o.weight, 0);
   const hit = options.find((o) => (r -= o.weight) < 0) ?? options[options.length - 1]!;
   return { id: newId(w), def: hit.def.id, date: w.date, ctx: { ...(hit.s && { sid: hit.s.id }), ...(hit.who && { wid: hit.who.id }) }, causes: [{ label: fill(w, hit.def.why, hit.s, hit.who) }] };

@@ -90,6 +90,7 @@
   {"id":"staff.coach","group":"Team","name":"How fast training improves a person","value":3,"unit":"% of what is missing, for each hour a week","label":"guess"},
   {"id":"time.perStaff","group":"Time and energy","name":"Looking after each person on your team","value":1,"unit":"hours a week","label":"guess"},
   {"id":"demand.circle","group":"Demand","name":"How many people your happy students know between them","value":40,"unit":"students, before it levels off","label":"guess"},
+  {"id":"demand.reach","group":"Finding students","name":"Students one branch can draw before it gets hard","value":90,"unit":"students","label":"guess"},
   {"id":"price.online","group":"Demand","name":"What people think online lessons are worth","value":80,"unit":"% of the usual price","label":"guess"},
   {"id":"tax.limit","group":"Tax and registration","name":"Income a year before the simple tax ends","value":1000000000,"unit":"sum","label":"verified","source":"https://lex.uz/ru/docs/4674893","note":"Tax Code, article 461."},
   {"id":"tax.big","group":"Tax and registration","name":"Tax above that limit","value":9,"unit":"%","label":"guess","note":"Above the limit VAT and profit tax replace the turnover tax. Their real cost depends on your case, so this is one rough figure. Ask an accountant."},

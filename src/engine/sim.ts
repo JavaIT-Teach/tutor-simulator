@@ -4,10 +4,10 @@ import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, W
 import {
   clone,  PARTS, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
-  ROLES, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on,
+  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on,
 } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
-import { drawEvent } from './effects';
+import { drawEvent, stageOf } from './effects';
 import { adultShare, channel, drawDistrict, newRivals, pull, rivalsMove, running, spread, standing, summer, viaOf } from './market';
 import { delegate, missed, monthlyReports, teacherParts } from './team';
 import { crisisCard, DEBT_DAY, inspect, kitParts, leavingFee, officeDay, signed, taxDay } from './office';
@@ -18,6 +18,7 @@ import { choose, crewDay, keep, leadersWeek } from './leaders';
 import { clashCards } from './sites';
 import { studyDay, studyWeek } from './study';
 import { prosWeek } from './pros';
+import { questDay } from './quest';
 import { solve } from './duty';
 import { agencyDay, brandMonth } from './chain';
 import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf } from './people';
@@ -231,6 +232,8 @@ function enquiry(w: World, source: string, trust: number, causes: Cause[], o: Pa
 const talkers = (w: World) => { const n = activeStudents(w).filter((s) => s.satisfaction >= 70).length, k = num(w, 'demand.circle'); return k * (1 - Math.exp(-n / k)); };
 /** Other places people can see working: at least one group meets there. */
 const livelySites = (w: World) => sitesOf(w).filter((x) => openGroups(w).some((g) => g.place === 'room' && g.at === x.id));
+/** Every branch draws people from its own part of the city. Past that number, new ones are harder and harder to find: 1 is easy, 0.5 is half as many. */
+export const roomToGrow = (w: World) => 1 / (1 + (activeStudents(w).length / (num(w, 'demand.reach') * (1 + Math.max(1, branches(w).length)))) ** 2.5);
 export function enquiryRate(w: World): { rate: number; parts: { label: string; add: number }[] } {
   const parts = [
     { label: 'People asking around', add: num(w, 'demand.base') },
@@ -242,7 +245,7 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
     { label: 'The tutor who sends you students', add: dealOn(w, 'tutor') ? num(w, 'deal.tutorRate') : 0 },
     { label: 'Your channel', add: canAdvertise(w) ? w.business.audience * num(w, 'demand.perFollower') : 0 },
   ];
-  const k = num(w, `season.m${monthOf(w.date)}`) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base) * (on(w, 'dates') ? 0.94 : 1);
+  const k = roomToGrow(w) * knob(w, 'demand') * num(w, `season.m${monthOf(w.date)}`) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base) * (on(w, 'dates') ? 0.94 : 1);
   return { rate: parts.reduce((s, p) => s + p.add, 0) * k, parts };
 }
 
@@ -287,8 +290,8 @@ function monthlyMoney(w: World) {
   const living = livingCharge(Math.round(w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1)), dayOf(w.date));
   if (living) post(w, 'living', -living, 'Living costs');
   if (dayOf(w.date) === 1) { crewDay(w); if (w.agency) post(w, 'office', -num(w, 'office.agency'), 'Consulting agency'); }
-  if (w.business.lease && dayOf(w.date) === 1) post(w, 'room', -w.business.lease.monthly, 'Rent for your room');
-  if (dayOf(w.date) === 1) for (const x of sitesOf(w)) if (x.lease) post(w, 'room', -x.lease.monthly, `Rent, ${districtName(x.base)}`);
+  if (w.business.lease && dayOf(w.date) === 1) post(w, 'room', -Math.round(w.business.lease.monthly * knob(w, 'rent')), 'Rent for your room');
+  if (dayOf(w.date) === 1) for (const x of sitesOf(w)) if (x.lease) post(w, 'room', -Math.round(x.lease.monthly * knob(w, 'rent')), `Rent, ${districtName(x.base)}`);
   const prev = prevMonthStart(w.date), prevEnd = addDays(w.date.slice(0, 8) + '01', -1);
   if (onDay(w, num(w, 'job.payDay'))) {
     const pay = salaryFor(w, prev);
@@ -299,7 +302,7 @@ function monthlyMoney(w: World) {
 
 export function leaveRisk(w: World, s: Student) {
   // few people stop shortly before their test
-  const own = num(w, 'stay.baseLeave') / 100 * (s.aim && daysBetween(w.date, s.aim.by) < 120 ? 0.5 : 1);
+  const own = knob(w, 'leave') * num(w, 'stay.baseLeave') / 100 * (s.aim && daysBetween(w.date, s.aim.by) < 120 ? 0.5 : 1);
   const summer = [6, 7, 8].includes(monthOf(w.date)) ? num(w, 'stay.summerLeave') / 100 : 0;
   const unhappy = Math.max(0, 58 - s.satisfaction) * 0.018;
   return { own, summer, unhappy };
@@ -352,14 +355,15 @@ function monthReview(w: World) {
   brandMonth(w);
   const m = rivalsMove(w);
   if (m && (!w.seen.rivalMove || daysBetween(w.seen.rivalMove, w.date) > 75)) addCard(w, 'rivalMove', { rival: m.rival.id }, m.causes);
-  if (daysIn(w) >= 10) addCard(w, 'month', { from: prevMonthStart(w.date), to: addDays(w.date, -1) });
+  // a big school gets its report four times a year
+  if (daysIn(w) >= 10 && (stageOf(w) < 4 || monthOf(w.date) % 3 === 1)) addCard(w, 'month', { from: prevMonthStart(w.date), to: addDays(w.date, -1) });
 }
 
 /** Adverts bring people a few at a time, more in busy months. */
 function campaignDay(w: World) {
   for (const c of running(w)) {
     const ch = channel(c.channel);
-    if (chance(w, clamp(c.expected / ch.days * num(w, `season.m${monthOf(w.date)}`) * (0.5 + w.business.reputation / 100), 0, 0.9)))
+    if (chance(w, clamp(roomToGrow(w) * c.expected / ch.days * num(w, `season.m${monthOf(w.date)}`) * (0.5 + w.business.reputation / 100), 0, 0.9)))
       enquiry(w, ch.name, ch.trust + (typeof c.say === 'number' ? 8 : c.say ? -3 : 0), [{ label: `${ch.name} in ${districtName(c.district)}` }], { via: ch.id, district: c.district, campaign: c.id, say: c.say });
   }
   // ten days later most answers are in
@@ -394,6 +398,7 @@ export function tick(w: World) {
   officeDay(w);
   agencyDay(w);
   studyDay(w);
+  questDay(w);
   fees(w);
   wellbeing(w);
   if (!w.inbox.length) contacts(w);

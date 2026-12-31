@@ -6,7 +6,7 @@ import { spareHours } from '../engine/advice';
 import { enquiryRate } from '../engine/sim';
 import { showDate } from '../engine/dates';
 import { Ring } from './art';
-import { Section, Stepper } from './ui';
+import { Section, Stepper, T } from './ui';
 
 const tone = (v: number) => (v >= 55 ? 'good' : v >= 35 ? 'mid' : 'bad');
 
@@ -35,6 +35,9 @@ export function You({ w, apply }: { w: World; apply: (w: World) => void }) {
         </div>}
         <p className="muted small">{k.rest < restNeed ? <b className="bad">Too little rest. Your energy will fall.</b> : ''} {prep > 0 && `Groups need ${Math.round(prep * 10) / 10} h of preparation.`} {!canAdvertise(w) && 'Your contract does not allow outreach yet.'}</p>
       </Section>
+      {!!w.quests?.length && <Section title={`Big goals, ${w.quests.filter((q) => q.won).length} won`}>
+        <ul className="list">{w.quests.slice(-8).reverse().map((q, i) => <li key={i} className="row"><span>{q.title}<small><T>{q.goal}</T></small></span><b className={q.won ? 'good' : 'bad'}>{q.won ? 'Won' : 'Lost'}</b></li>)}</ul>
+      </Section>}
       <Section title="Your job">
         {w.job.status === 'left' && <p>{w.setup.hasJob ? `You left on ${showDate(w.job.endsOn!, true)}. You work for yourself now.` : 'You work for yourself.'}</p>}
         {w.job.status === 'notice' && <p>Notice given. Your last day is {showDate(w.job.endsOn!, true)}.</p>}

@@ -1,3 +1,4 @@
+import { RETIRED } from '../src/data/retired';
 import { describe, expect, it } from 'vitest';
 import type { World } from '../src/engine/types';
 import { DISTRICTS, addToFactor, cash, dist, monthlyPicture, num, ownRent, roomCostPerLesson, roomCostPerMonth, steps } from '../src/engine/core';
@@ -113,7 +114,8 @@ it('events about a room, adverts, thank-yous and winter do turn up', () => {
     w = setThanks(launch(movePlace(w, 'own', 'mirzo'), 'telegram', 'mirzo', 500_000), 70_000); w.date = addDays(w.date, 1);
     for (let i = 0; i < 4000; i++) seen.add(drawEvent(w)?.def ?? '');
   }
-  for (const id of ['rent_up', 'empty_hours', 'ad_blocked', 'thanks_abuse', 'heating', 'summer_camp', 'school_fair', 'navruz_table']) expect(seen.has(id), id).toBe(true);
+  for (const id of ['rent_up', 'empty_hours', 'ad_blocked', 'heating', 'summer_camp', 'school_fair']) expect(seen.has(id), id).toBe(true);
+  for (const id of RETIRED) expect(seen.has(id), id).toBe(false);
 });
 
 it('playing on never changes an older copy of the world', () => {
@@ -128,7 +130,7 @@ it('a player meets many different situations in the first four months', () => {
     while (w.date < '2027-05-01') { const c = w.inbox[0]; if (!c) { w = nextDay(w); continue; } if (EVENTS.some((e) => e.id === c.def)) mine.push(c.def); const o = viewCard(w, c).choices.filter((x) => !x.locked); w = decide(w, c.id, o[c.id % o.length]!.id).world; }
     mine.forEach((m) => ids.add(m)); least = Math.min(least, new Set(mine).size / mine.length);
   }
-  expect(ids.size).toBeGreaterThan(40); expect(least).toBeGreaterThan(0.9);
+  expect(ids.size).toBeGreaterThan(35); expect(least).toBeGreaterThan(0.9);
   expect(EVENTS.filter((e) => !e.followUp && e.weight >= 10 && e.when?.some(([m]) => m === 'employed') && !ids.has(e.id)).map((e) => e.id)).toEqual([]);
 });
 

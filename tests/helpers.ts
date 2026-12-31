@@ -1,3 +1,4 @@
+import { RETIRED } from '../src/data/retired';
 import { daysBetween } from '../src/engine/dates';
 import { eventOptions } from '../src/engine/effects';
 import { remedies, setFix } from '../src/engine/study';
@@ -109,6 +110,6 @@ export function longCareers(shard: number) {
   }
   expect(joined).toBeGreaterThan(40);
   // every usual event must be possible somewhere in ten careers, and nearly all must really happen. Which rare one stays away is luck;  events at the job have their own check in market.test.ts
-  const usual = EVENTS.filter((e) => !e.followUp && e.weight >= 10 && !e.staff && !['burnout', 'tutor_poach', 'copied_seen'].includes(e.id) && !(e.when ?? []).some(([m]) => ['employed', 'staff', 'ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m))).map((e) => e.id);
+  const usual = EVENTS.filter((e) => !e.big && !e.board && !RETIRED.has(e.id) && !e.followUp && e.weight >= 10 && !e.staff && !['burnout', 'tutor_poach', 'copied_seen'].includes(e.id) && !(e.when ?? []).some(([m]) => ['employed', 'staff', 'ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m))).map((e) => e.id);
   expect(usual.filter((id) => !can.has(id))).toEqual([]); expect(usual.filter((id) => !seen.has(id)).length, 'events that never happened').toBeLessThan(4);
 }

@@ -2,9 +2,12 @@
 
 Instructions for the scheduled run. Each run starts with no memory, so everything it needs is here.
 
-**Two jobs.**
+**Three jobs.**
 1. Keep the game's Tashkent close to the real one. Many weeks, only the exchange rate changes. That is fine.
-2. Be the game's storyteller. **Every week, add new challenges.** The owner's main complaint is that the same few situations come back. Also find choices whose consequences are weak, and make them better.
+2. **Find the weak points**, the way the owner does when playing. Fix what data can fix. Describe the rest for approval.
+3. **Keep the owner playing until the next run.** Write enough new decisions and big goals for a week, for every stage, and above all for a rich school with managers. Harder, but never so hard that it is not fun.
+
+**What the owner has said.** With a lot of money there was nothing left to do. The game felt like a bunch of random events that make no sense, like a book trolley. Small work belongs to the team. The managers should come to the owner with what they cannot decide alone: **that is the owner's job in the late game.** There is too much to read.
 
 ## Limits
 
@@ -13,7 +16,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - Never write personal details in the repo: no names, emails, phone numbers, workplaces, savings or plans. This covers commit messages too. The repo is public.
 - Never invent a source, a number or a date. If you did not read it, do not cite it.
 - Never change an assumption whose id starts with `rule.`. Those are the owner's own rules for groups.
-- The player's own figures and saves live on their phone. You cannot see them, and world data never replaces them. Do not try to work around that.
+- The player's own figures and saves live on their phone. You cannot see how far they are, so write for every stage. The game itself picks what fits (see “Stages”). You cannot see saves, and world data never replaces them. Do not try to work around that.
 - These wait for the owner's approval: anything needing a code change, any `tax.*`, `reg.*` or `law.*` value, any event with `"dept": "legal"`, and anything `check-update` refuses.
 - Anything you make up yourself has `"source": "AI review"` and `"label": "guess"`. Never give invented story a real link.
 - Never force-push. Never skip, weaken or edit a test or the check script.
@@ -32,19 +35,23 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 4. **Decide if it matters.** Keep a finding only if it would change a decision in the game: price, demand, costs, rules, competition or timing. If nothing passes, change only the rate and `updatedOn`.
 5. **Turn findings into data** (format below). One finding can become a changed assumption, a new event, or only a changelog entry.
 6. **Review the game.** The game changes between runs, so look at it fresh every time.
-   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/events4.ts`, `src/data/events5.ts`, `src/data/events6.ts`, `src/data/talk.ts` and what `world.json` already holds.
+   - Read the stage list in `README.md`, then `src/data/events.ts`, `src/data/events2.ts`, `src/data/events3.ts`, `src/data/events4.ts`, `src/data/events5.ts`, `src/data/events6.ts`, `src/data/events7.ts`, `src/data/events8.ts` (big), `src/data/events9.ts` (from managers), `src/data/challenges.ts` (big goals), `src/data/talk.ts` and what `world.json` already holds.
    - Run `npm run review` (about a minute). It plays simulated careers, then replays the same moment with each choice. It lists what each choice led to, and flags events that never turn up and choices that beat the others at everything.
    - The replays are random play with few samples. Treat small differences as noise.
    - Students now have a target and a test date (`src/engine/results.ts`, `src/data/goals.json`). Look for moments around tests, results, parents who compare, and adverts that show a result.
    - Look for: a choice that is always right; a choice with no lasting effect; a result that does not follow from what the player did; an opportunity that never costs anything; new features no event touches yet.
-   - **Top up the challenges: 6 to 8 new events every week**, also in weeks without news. Never more than 12, follow-ups included. Then rewrite up to 5 weak consequences.
-   - First list the title and theme of every event in the game. A new one must not repeat a theme that is there. No more cousins' weddings, parents' check-ups or requests for private lessons.
-   - Use the VARIETY part of the review. Fill the thinnest group first: the stage of the career and the department with the fewest events. At least 2 must be possible before the first student, and at least 2 need several students.
-   - Mix them: some are chances, some are problems, some are only funny or human. At least 2 start a chain, where an event with `followUp` comes weeks or months later because of the choice.
+   - **Weak points.** Read the LATE GAME part of the review and ask, for each stage: is there a long quiet time? Does one card come back too often? Does the player get work that the team should do? Would a card make no sense to somebody who sees it for the first time? Do two texts contradict each other? Can money still go wrong? Is there anything to want? Write down the five worst, with the numbers.
+   - **Difficulty.** Aim for 55 to 65% of big goals won, no school ruined by bad luck alone, and profit that can fall as well as rise. The game already makes goals harder after a win and easier after a loss. Correct the rest with the size of your goals and events, not with assumptions.
+   - **Write for a week.** Each week 14 to 20 new events, never more than 24 with follow-ups, and 4 to 6 new big goals, never more than 8. At least 10 of the events are `board` events, and 3 are `big`. A player can live through several game years in an hour, so no amount is endless. Quality first: publish fewer if they would be weak, and say so.
+   - The review says for how many game years the content lasts without a repeat. Report that number before and after.
+   - **No random trifles.** Every event starts from something true about this business: a number, an earlier choice, a goal, a rival, a branch or the season. Use `when` for it, and say it in `why`, which the player reads. If you could swap in any other small story, do not write it. Do not bring back anything listed in `src/data/retired.ts`.
+   - First list the title and theme of every event in the game. A new one must not repeat a theme that is there.
+   - Use the VARIETY part for the early game: at least 2 new events must be possible before the first student, and 2 with only a few students.
+   - Mix them: some are chances, some are problems. At least 4 start a chain, where an event with `followUp` comes weeks or months later because of the choice.
    - Think of the whole city and the whole life: neighbours, transport, weather, money, health, friends, technology, schools, officials, rivals, holidays, rooms, strangers. Season matters, so use the `month` condition.
    - Keep the text short. The owner finds the game too much to read. Title up to 6 words, body one sentence of up to 12 words, each choice up to 7 words, each result one sentence of up to 12 words. The game shows only one sentence of a body, so put what matters in it.
    - A good consequence follows from the choice, surprises a little, and often arrives weeks later (`later`). Kind acts may pay back and shortcuts may catch up, but not always. Never close off the player's future.
-   - Do not make the game easier or harder overall by accident. Run `npm run review` again after your changes and compare.
+   - Run `npm run review` again after your changes and compare.
 7. Set `updatedOn` to today's date in Tashkent. The app ignores a file whose date is not newer than the one it has.
 8. **Check:** `npm test && npm run build && node scripts/check-update.mjs`
 9. **If all three pass:** commit, then `git push origin HEAD:main`. The owner has allowed this for data-only updates. If `main` moved, start again from step 1 with the same findings.
@@ -74,6 +81,20 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - Keep at most 150 events. Over that, remove the oldest ones about news first. Saves that still use one keep their own copy.
 - Do not name real private people or accuse real businesses. “A large center” is enough.
 
+**Stages.** `stage` can be used in `when`. 1: just started. 2: a few students. 3: a team. 4: a school with managers. 5: a rich school with branches. Conditions decide who sees what.
+
+**`board` events**: a manager brings a decision that is not theirs to make. Set `"board": true`. They come about once a month from stage 3.
+- `when` must hold a real number of the business: `use` and `useLow` (rooms in use in the fullest and the emptiest branch, percent), `wageShare` (pay as percent of fees), `pass` (percent who reach their goal in six months), `cashMonths` (months of fees held in cash), `teamMood`, `waiting`, `staff`, `teachers`, `branches`, `reputation`, `stage`.
+- The text may show these numbers: `{use}`, `{useLow}`, `{wageShare}`, `{pass}`, `{cashMonths}`, `{waiting}`, and the branch names `{full}` and `{empty}`.
+- `views`: up to 2 opinions that disagree, for example `{"role":"finance","text":"…"}`. Roles: `hr`, `marketing`, `manager`, `finance`, `head`. The event only comes if all of them work for the player.
+- Each choice gives up something real. If a manager could decide it alone, it is not a board event.
+
+**`big` events**: serious trouble or a serious chance. Set `"big": true` and the condition `["stage", ">=", 3]` or higher. They only come when the business can carry them.
+
+**Effects for a bigger school**: `share` (percent of one month's fees, so it hurts at any size; a loss is capped), `twist` (`knob` is `demand`, `leave`, `wages` or `rent`; `times` 0.6 to 1.6; `days`; a short `label` the player sees), `crew` (mood of the whole team). Do not use small fixed sums at stage 4 or 5.
+
+**`challenges`**: new big goals, in the format of `src/data/challenges.ts`, with `source`, `date` and `label`. `id` starts with `w_`. `kind` is what is measured and `how` is `grow` or `keep`. Give most of them a `twist`, so the city changes while the goal runs. Cover stages 2 to 5, and most at 4 and 5. Never remove one while it may still be running: keep it for at least 8 weeks.
+
 **`rewrites`**: a new consequence for one choice of a built-in event (one that is not in `world.json`). Example:
 `{"event":"staff_room_gossip","choice":"quiet","ok":{"text":"It fades…","fx":[{"op":"goodwill","by":-3}]},"reason":"This choice had no lasting effect.","label":"guess","source":"AI review","date":"2027-01-04"}`
 - `ok` and `fail` replace the whole result, so keep any old effects you still want. `base` changes the starting chance (0.05 to 0.95). `fail` and `base` only work if the choice already has a chance.
@@ -87,4 +108,4 @@ If older news was wrong or has changed, correct it and say so in a new entry.
 
 ## Report
 
-End with a short message: the new rate and its date, what changed and why with links, which consequences and events you wrote and why, what waits for approval with one clear question, and anything you could not check.
+End with a short message: the new rate and its date, what changed and why with links, the five weakest points you found and what you did about each, how many game years the content lasts before and after, how many big goals are won, what waits for approval with one clear question, and anything you could not check. Put code changes you propose in a list, the most useful first. Remind the owner that you cannot see their game, and that a screenshot of anything boring or strange helps most.

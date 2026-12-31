@@ -5,6 +5,8 @@ import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates'
 import { upcoming } from '../engine/sim';
 import { adResult, nextRoi, percent, roi } from '../engine/market';
 import { viewCard } from '../engine/cards';
+import { findEvent } from '../engine/effects';
+import { NAMES, measure, progress, showGoal } from '../engine/quest';
 import { Figure, Icon, Room, Runway, Sign, Thing, moodTone } from './art';
 import { Notes } from './Advice';
 import { Climb } from './Results';
@@ -36,6 +38,8 @@ function Told({ r, more }: { r: Result; more: () => void }) {
 function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: number; onChoose: (id: string) => void }) {
   const v = viewCard(w, card), talk = card.def === 'talk' ? w.talks.find((t) => t.id === card.ctx.tid) : undefined;
   const s = w.students.find((x) => x.id === (card.ctx.sid ?? talk?.sid)), who = s?.id ?? Number(card.ctx.cid ?? talk?.cid ?? card.ctx.wid ?? 0), known = s?.status === 'active' || s?.status === 'paused';
+  // a story card always says where it came from
+  const why = findEvent(w, card.def) ? card.causes[0]?.label : undefined;
   // the answer is marked, then the card leaves; a second tap cannot answer the next card by mistake
   const [picked, setPicked] = useState<string>(), [past, setPast] = useState(false), [every, setEvery] = useState(false), done = useRef(false);
   const answer = (id: string) => { if (done.current) return; done.current = true; if (calm()) { onChoose(id); return; } setPicked(id); setTimeout(() => onChoose(id), 260); };
@@ -55,6 +59,8 @@ function CardBox({ w, card, count, onChoose }: { w: World; card: Card; count: nu
       {card.def === 'adReport' && <Roi w={w} id={Number(card.ctx.ad)} />}
       {['soon', 'ready'].includes(card.def) && s && <Climb w={w} s={s} />}
       {['goal', 'missed'].includes(card.def) && card.causes.length > 0 && <ul className="why">{card.causes.slice(0, 4).map((c, i) => <li key={i} className={(c.points ?? 0) >= 0 ? 'good' : 'bad'}><Icon name={(c.points ?? 0) >= 0 ? 'up' : 'down'} size={17} /><span>{c.label}</span></li>)}</ul>}
+      {v.views && <ul className="views">{v.views.map((x) => <li key={x.role}><Figure id={x.id} size={40} /><p><b>{x.name}</b> <small>{x.role}</small><br />“{x.text}”</p></li>)}</ul>}
+      {why && !v.views && <p className="muted small">Why: {why}</p>}
       {v.stats && <dl className="stats">{v.stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd className="num"><T>{x}</T></dd></div>)}</dl>}
       <div className="choices">
         {few.map((c) => (
@@ -108,6 +114,16 @@ function Change({ w }: { w: World }) {
   }, [now]);
   return <span className="floats" aria-hidden="true">{list.map((x) => <i key={x.id} className={x.n > 0 ? 'good' : 'bad'}>{x.n > 0 ? '+' : ''}<Money n={x.n} /></i>)}</span>;
 }
+/** The big goal, how far you are and how long you have. */
+function Goal({ w }: { w: World }) {
+  const q = w.quest, now = q && measure(w, q.kind), extra = [...new Set((w.twists ?? []).map((t) => t.label))]; if (!q && !extra.length) return null;
+  return <section className="panel quest">
+    {q && <><div className="row"><h2>{q.title}</h2><time>{daysBetween(w.date, q.until)} days left</time></div>
+      <progress value={progress(w, q)} max={1} aria-label={`${q.title}: ${Math.round(progress(w, q) * 100)}%`} />
+      <p className="row small"><span>{NAMES[q.kind]}</span><b className={`num ${q.how === 'keep' ? (now! >= q.goal ? 'good' : 'bad') : ''}`}><T>{showGoal(q.kind, now!)}</T> {q.how === 'keep' ? '/ stay above ' : 'of '}<T>{showGoal(q.kind, q.goal)}</T></b></p></>}
+    {extra.length > 0 && <p className="muted small">In the city now: {extra.join(', ').toLowerCase()}.</p>}
+  </section>;
+}
 const KIND = { money: 'coin', cost: 'coin', life: 'sun', key: 'goal' } as const;
 
 export function Home({ w, onChoose, go, running, told, more }: { told?: Result; more: () => void; w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void; running: boolean }) {
@@ -129,6 +145,7 @@ export function Home({ w, onChoose, go, running, told, more }: { told?: Result; 
           <div><dt>{owed ? 'Owed to you' : 'Energy'}</dt><dd className="num">{owed ? <Money n={owed} /> : Math.round(w.me.energy)}</dd></div>
         </dl>
       </section>
+      <Goal w={w} />
       {!card && <Notes w={w} go={go} />}
       {!card && <section className="panel">
         <h2>Coming up</h2>

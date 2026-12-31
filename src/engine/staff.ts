@@ -1,6 +1,6 @@
 import peopleJson from '../data/people.json';
 import type { Cause, Group, Role, Staff, World } from './types';
-import { ROLES, inOffice, managerOf, per, siteOf, canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
+import { ROLES, knob, inOffice, managerOf, per, siteOf, canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { mayPlace } from './auto';
 import { partingCost } from './office';
@@ -98,7 +98,7 @@ export const teacherOf = (w: World, g: Group) => w.staff.find((s) => s.id === g.
 export function payday(w: World) {
   for (const s of w.staff) {
     if (s.role !== 'teacher') { const all = daysInMonth(yearOf(w.date), monthOf(w.date)); s.owed += Math.round(s.wage * Math.min(1, daysBetween(s.from, w.date) / all)); }
-    if (s.owed) post(w, 'wages', -s.owed, `Pay for ${s.name}`);
+    if (s.owed) post(w, 'wages', -Math.round(s.owed * knob(w, 'wages')), `Pay for ${s.name}`);
     s.owed = 0;
   }
 }

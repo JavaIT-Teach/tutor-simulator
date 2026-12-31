@@ -5,6 +5,7 @@ A phone-first simulator of leaving a job to run a private English tutoring pract
 - `src/engine`: the simulation, with no interface code. Same seed and same decisions give the same story.
 - `src/data`: numbers, events and holidays, each group with a label: verified, estimate or guess.
 - `src/app`: the interface.
+- `src/data/challenges.ts`: big goals. `src/data/events8.ts`: serious trouble for a school that can carry it. `src/data/events9.ts`: decisions your managers bring to you.
 - `public/world/world.json`: exchange rate and real-world news, refreshed weekly. See `docs/WEEKLY_UPDATE.md`.
 - `src/data/goals.json`: what students come for, how long they have and how it is tested.
 - `tests`: money, time, contract rules, saves, world updates and long automatic careers.

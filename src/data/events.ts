@@ -3,8 +3,10 @@ import { LIFE_EVENTS } from './events4';
 import { OFFICE_EVENTS } from './events6';
 import { TEAM_EVENTS } from './events5';
 import { LEADER_EVENTS } from './events7';
+import { BIG_EVENTS } from './events8';
+import { BOARD_EVENTS } from './events9';
 import { MARKET_EVENTS } from './events3';
-import type { ContactKind, Dept, Priority } from '../engine/types';
+import type { ContactKind, Dept, Knob, Priority, Role } from '../engine/types';
 
 /**
  * Life events, as data. Every amount, chance and weight in this file is a GUESS.
@@ -13,7 +15,9 @@ import type { ContactKind, Dept, Priority } from '../engine/types';
 export type Metric =
   | 'energy' | 'health' | 'family' | 'skill' | 'goodwill' | 'reputation' | 'trust' | 'satisfaction'
   | 'students' | 'waiting' | 'roomGroups' | 'onlineGroups' | 'month' | 'daysIn' | 'canTeach' | 'canAdvertise'
-  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants' | 'receipts' | 'debts' | 'copied' | 'registered' | 'reached' | 'missed';
+  | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants' | 'receipts' | 'debts' | 'copied' | 'registered' | 'reached' | 'missed' | 'stage' | 'branches'
+  /** Real numbers of the business: rooms in use in the fullest and the emptiest branch, pay as a part of fees, students who reach their goal (all in percent), months of fees in cash, and the mood of the team. */
+  | 'use' | 'useLow' | 'wageShare' | 'pass' | 'cashMonths' | 'teamMood';
 
 export type Fx =
   | { op: 'cash'; amount: number; note: string }
@@ -38,7 +42,13 @@ export type Fx =
   | { op: 'rentTimes'; times: number }
   | { op: 'law'; receipts?: boolean; inspect?: number }
   | { op: 'staff'; mood?: number; skill?: number; off?: number; leaves?: boolean }
-  | { op: 'contact'; kind: ContactKind; stance: number };
+  | { op: 'contact'; kind: ContactKind; stance: number }
+  /** Part of the fees of one month, so it still matters when you are rich. Minus means you pay. */
+  | { op: 'share'; percent: number; note: string }
+  /** Everybody who works for you. */
+  | { op: 'crew'; mood: number }
+  /** Something in the city is stronger or weaker for a while. */
+  | { op: 'twist'; knob: Knob; times: number; days: number; label: string };
 
 export interface Outcome { text: string; fx: Fx[]; tone?: 'good' | 'bad' }
 export interface Mod { metric: Metric; per: number; from: number; label: string }
@@ -59,6 +69,12 @@ export interface EventDef {
   staff?: 'any' | 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head';
   when?: [Metric, '>=' | '<=', number][];
   why: string; major?: boolean;
+  /** A serious problem or chance for a strong business. It only comes when you can carry it. */
+  big?: boolean;
+  /** Your managers bring this to you, because it is not theirs to decide. */
+  board?: boolean;
+  /** What the people in the room think. All of them must work for you. */
+  views?: { role: Role; text: string }[];
   choices: EventChoice[];
 }
 
@@ -343,4 +359,4 @@ const CORE: EventDef[] = [
   },
 ];
 
-export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS, ...LEADER_EVENTS];
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS, ...LEADER_EVENTS, ...BIG_EVENTS, ...BOARD_EVENTS];

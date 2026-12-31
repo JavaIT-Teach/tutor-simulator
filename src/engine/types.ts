@@ -1,3 +1,4 @@
+import type { Challenge, Measure } from '../data/challenges';
 import type { SpaceId } from './core';
 export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head';
 /** What the head of teaching runs all year. */
@@ -168,10 +169,15 @@ export interface Commitment { id: number; label: string; hours: number; until: I
 
 export interface Card { id: number; def: string; date: ISODate; ctx: Record<string, string | number>; causes: Cause[] }
 export interface ChoiceView { /** Opens this page after the choice. */ go?: string; id: string; label: string; hint?: string; locked?: string; /** Why this one fits best, if it does. */ best?: string }
-export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines']; /** How a talk is going, from 1 (badly) to 4 (they are ready). */ level?: number }
+export interface CardView { dept: Dept; title: string; body: string; quote?: string; choices: ChoiceView[]; /** Short facts shown with a small picture instead of a sentence. */ facts?: [string, string][]; stats?: [string, string][]; lines?: Talk['lines']; /** Opinions of your managers. */ views?: { id: number; name: string; role: string; text: string }[]; /** How a talk is going, from 1 (badly) to 4 (they are ready). */ level?: number }
 export interface Result { title: string; text: string; causes: Cause[]; tone?: 'good' | 'bad' }
 
 export interface Scheduled { id: number; on: ISODate; def: string; ctx: Record<string, string | number>; causes: Cause[] }
+
+/** Something in the city that is stronger or weaker for a while. 1 is normal. */
+export type Knob = 'demand' | 'leave' | 'wages' | 'rent';
+export interface Twist { knob: Knob; times: number; until: ISODate; label: string }
+export interface Quest { id: string; title: string; kind: Measure; how: 'grow' | 'keep'; base: number; goal: number; from: ISODate; until: ISODate; prize: number }
 
 export interface World {
   schema: 6;
@@ -181,7 +187,7 @@ export interface World {
   /** The player's own figures. World updates never touch these. */
   overrides: Record<string, number>;
   /** Figures and events from the weekly world update, copied in so the save works offline. */
-  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[] };
+  feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[]; challenges?: Challenge[] };
   me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
   plan: { prep: number; outreach: number; family: number; /** Hours a week you spend training your team. */ coach?: number };
   job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };
@@ -230,6 +236,12 @@ export interface World {
   brand?: { name: string; on: ISODate };
   /** A consulting agency, paid by the month. */
   agency?: { from: ISODate };
+  /** The big goal you are working on, and the ones behind you. */
+  quest?: Quest; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];
+  /** How hard the game pushes: 1 is normal. It rises when you win and falls when you lose. */
+  hard?: number;
+  /** Things that are different in the city for a while. */
+  twists?: Twist[];
   commitments: Commitment[];
   ledger: LedgerEntry[];
   inbox: Card[];

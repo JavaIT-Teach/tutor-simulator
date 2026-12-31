@@ -33,8 +33,10 @@ for (const id of new Set([...e.keys(), ...f.keys()])) {
   if (!same(e.get(id), f.get(id)) && [e.get(id), f.get(id)].some((x) => x?.dept === 'legal')) why.push(`Event ${id} is about law.`);
 }
 const fresh = [...e.keys()].filter((id) => !f.has(id));
-if (fresh.length > 12) why.push(`${fresh.length} new events. The most in one week is 12.`);
-const legal = new Set(['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts', 'src/data/events4.ts', 'src/data/events5.ts', 'src/data/events6.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
+if (fresh.length > 24) why.push(`${fresh.length} new events. The most in one week is 24.`);
+const goals = (now.challenges ?? []).filter((c) => !(old.challenges ?? []).some((o) => o.id === c.id));
+if (goals.length > 8) why.push(`${goals.length} new big goals. The most in one week is 8.`);
+const legal = new Set(['src/data/events.ts', 'src/data/events2.ts', 'src/data/events3.ts', 'src/data/events4.ts', 'src/data/events5.ts', 'src/data/events6.ts', 'src/data/events7.ts', 'src/data/events8.ts', 'src/data/events9.ts'].flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/id: '(\w+)', dept: '(\w+)'/g)]).filter((m) => m[2] === 'legal').map((m) => m[1]));
 const outcomes = (d) => new Map((d.rewrites ?? []).map((r) => [`${r.event} / ${r.choice}`, r]));
 const g = outcomes(now), h = outcomes(old);
 const moved = [...new Set([...g.keys(), ...h.keys()])].filter((k) => !same(g.get(k), h.get(k)));

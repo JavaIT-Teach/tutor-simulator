@@ -1,3 +1,4 @@
+import { CHALLENGES, type Challenge } from '../data/challenges';
 import type { EventDef, Fx, Rewrite } from '../data/events';
 import { EVENTS } from '../data/events';
 import type { ISODate, Label, World } from './types';
@@ -15,10 +16,15 @@ export interface WorldData {
   events: (EventDef & Sourced)[];
   /** New consequences for choices in built-in events. Written by the weekly review. */
   rewrites?: (Rewrite & Sourced & { reason: string })[];
+  /** New big goals. */
+  challenges?: (Challenge & Sourced)[];
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
-const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks', 'staff', 'teachers', 'assistants', 'receipts', 'debts', 'copied', 'registered', 'reached', 'missed'];
+const METRICS = ['energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks', 'staff', 'teachers', 'assistants', 'receipts', 'debts', 'copied', 'registered', 'reached', 'missed', 'stage', 'branches', 'use', 'useLow', 'wageShare', 'pass', 'cashMonths', 'teamMood'];
+const LEADERS = ['hr', 'marketing', 'manager', 'finance', 'head'];
+const KNOBS = ['demand', 'leave', 'wages', 'rent'];
+const POINTS = ['pass', 'standing', 'mood', 'family', 'energy'], MEASURES = ['students', 'profit', 'branches', 'audience', ...POINTS];
 const DEPTS = ['job', 'students', 'money', 'life', 'market', 'legal', 'teaching', 'space'];
 const builtIn = new Set(EVENTS.map((e) => e.id));
 
@@ -59,6 +65,9 @@ function checkFx(f: Fx, what: string, ids: Set<string>, hasSubject: boolean) {
     case 'standing': within(f.by, -12, 12, at); break;
     case 'rentTimes': within(f.times, 0.7, 1.4, at); break;
     case 'contact': need(['school', 'company', 'landlord', 'employer', 'tutor'].includes(f.kind), at); within(f.stance, -25, 25, at); break;
+    case 'share': whole(f.percent, -80, 150, at); text(f.note, at, 60); break;
+    case 'crew': within(f.mood, -25, 25, at); break;
+    case 'twist': need(KNOBS.includes(f.knob), at); within(f.times, 0.6, 1.6, at); whole(f.days, 14, 540, at); text(f.label, at, 40); break;
     default: throw new Bad(`World data: ${what} uses an effect the engine does not have`);
   }
 }
@@ -76,6 +85,11 @@ function checkStory(e: EventDef, ids: Set<string>) {
   need(DEPTS.includes(e.dept), `${at} has an unknown department`);
   text(e.title, `${at} title`, 60); text(e.body, `${at} body`); text(e.why, `${at} why`);
   if (e.quote !== undefined) text(e.quote, `${at} quote`, 120);
+  need(!e.big || e.followUp || (e.when ?? []).some(([m, op, n]) => m === 'stage' && op === '>=' && n >= 3), `${at} is big, so it needs the condition stage >= 3 or higher`);
+  need(!(e.big && e.board), `${at} is either big or board`);
+  need(e.views === undefined || (e.board && Array.isArray(e.views) && e.views.length <= 2 && e.views.every((v) => LEADERS.includes(v.role))), `${at} views`);
+  for (const v of e.views ?? []) text(v.text, `${at} view`, 80);
+  need(!e.board || e.followUp || !!e.when?.length, `${at} needs a condition from the real business`);
   within(e.weight, e.followUp ? 0 : 1, 60, `${at} weight`);
   if (e.cooldown !== undefined) whole(e.cooldown, 30, 2000, `${at} cooldown`);
   need(e.subject === undefined || ['any', 'happy', 'unhappy', 'pupil', 'adult'].includes(e.subject), `${at} subject`);
@@ -103,7 +117,22 @@ function checkStory(e: EventDef, ids: Set<string>) {
     }
   }
   // the player must always have a way out that needs no money and no permission
-  need(e.choices.some((c) => !c.lock && c.ok && !c.ok.fx.some((f) => f.op === 'cash' && f.amount < 0)), `${at} needs one choice that is free and always open`);
+  need(e.choices.some((c) => !c.lock && c.ok && !c.ok.fx.some((f) => (f.op === 'cash' && f.amount < 0) || (f.op === 'share' && f.percent < 0))), `${at} needs one choice that is free and always open`);
+}
+
+function checkChallenge(c: Challenge & Sourced) {
+  const at = `challenge ${c.id}`;
+  need(typeof c.id === 'string' && /^w_[a-z0-9_]{3,40}$/.test(c.id), `challenge ids must start with w_ (got ${c.id})`);
+  need(!CHALLENGES.some((x) => x.id === c.id), `${at} already exists`); sourced(c, at, true);
+  text(c.title, `${at} title`, 40); text(c.body, `${at} body`, 90);
+  need(MEASURES.includes(c.kind) && ['grow', 'keep'].includes(c.how), `${at} kind`);
+  if (c.kind === 'branches') { need(c.how === 'grow', `${at} must grow`); whole(c.by, 1, 3, at); }
+  else if (c.how === 'keep') within(c.by, POINTS.includes(c.kind) ? 40 : 50, POINTS.includes(c.kind) ? 80 : 95, at);
+  else within(c.by, POINTS.includes(c.kind) ? 3 : 8, POINTS.includes(c.kind) ? 15 : 60, at);
+  whole(c.months, 4, 18, `${at} months`); within(c.prize, 10, 80, `${at} prize`);
+  need(Array.isArray(c.stage) && c.stage.length === 2 && c.stage[0] >= 2 && c.stage[1] <= 5 && c.stage[0] <= c.stage[1], `${at} stage`);
+  need(c.twist === undefined || (Array.isArray(c.twist) && c.twist.length <= 2), `${at} twist`);
+  for (const t of c.twist ?? []) { need(KNOBS.includes(t.knob), `${at} twist`); within(t.times, 0.6, 1.6, `${at} twist`); text(t.label, `${at} twist`, 40); }
 }
 
 /** Check everything before the app or a test uses it. Throws a readable error on the first problem. */
@@ -127,6 +156,8 @@ export function parseWorldData(raw: unknown): WorldData {
   const ids = new Set([...builtIn, ...d.events.map((e) => e.id)]);
   need(new Set(d.events.map((e) => e.id)).size === d.events.length, 'an event id appears twice');
   for (const e of d.events) checkEvent(e, ids);
+  need(d.challenges === undefined || (Array.isArray(d.challenges) && new Set(d.challenges.map((c) => c.id)).size === d.challenges.length), 'challenges must be a list without repeated ids');
+  for (const c of d.challenges ?? []) checkChallenge(c);
   need(d.rewrites === undefined || Array.isArray(d.rewrites), 'rewrites must be a list');
   const pairs = new Set<string>();
   for (const r of d.rewrites ?? []) {
@@ -157,5 +188,5 @@ export function applyWorldData(w: World, d: WorldData): World {
   }
   const fresh = new Set(d.events.map((e) => e.id));
   const kept = w.feed.events.filter((e) => used.has(e.id) && !fresh.has(e.id)).map((e) => ({ ...e, followUp: true }));
-  return { ...w, feed: { updatedOn: d.updatedOn, values: Object.fromEntries(d.assumptions.map((a) => [a.id, a.value])), events: structuredClone([...d.events, ...kept]), rewrites: structuredClone(d.rewrites ?? []) } };
+  return { ...w, feed: { updatedOn: d.updatedOn, values: Object.fromEntries(d.assumptions.map((a) => [a.id, a.value])), events: structuredClone([...d.events, ...kept]), rewrites: structuredClone(d.rewrites ?? []), challenges: structuredClone(d.challenges ?? []) } };
 }

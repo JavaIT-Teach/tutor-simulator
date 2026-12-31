@@ -23,6 +23,7 @@ import { DECK } from './deck';
 import { delegate, helper } from './team';
 import { STUDY_CARDS } from './study';
 import { PRO_CARDS } from './pros';
+import { QUEST_CARDS } from './quest';
 import { books } from './finance';
 import { doFinding } from './finance-do';
 import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
@@ -332,6 +333,7 @@ const CARDS: Record<string, Handler> = {
   ...SITE_CARDS,
   ...STUDY_CARDS,
   ...PRO_CARDS,
+  ...QUEST_CARDS,
 
   adReport: {
     view(w, c) {
@@ -546,7 +548,7 @@ export function viewCard(w: World, c: Card): CardView {
   if (def) {
     const s = subjectOf(w, c), who = staffOf(w, c);
     return {
-      dept: def.dept, title: fill(w, def.title, s, who), body: fill(w, def.body, s, who), quote: def.quote,
+      dept: def.dept, title: fill(w, def.title, s, who), body: fill(w, def.body, s, who), quote: def.quote, ...(def.views && { views: def.views.flatMap((v) => { const x = (who?.role === v.role ? who : undefined) ?? w.staff.find((k) => k.role === v.role); return x ? [{ id: x.id, name: x.name.split(' ')[0]!, role: ROLES[v.role].name, text: v.text }] : []; }) }),
       choices: def.choices.map((x) => ({ id: x.id, label: fill(w, x.label, s, who), hint: choiceHint(w, x), locked: choiceLock(w, x) })),
     };
   }
