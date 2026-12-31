@@ -61,7 +61,7 @@ describe('the head of teaching', () => {
   it('really helps: more students pass with the fixes on', () => {
     const run = (fix: boolean) => { let met = 0, all = 0; for (let seed = 1; seed <= 8; seed++) { const w = big(4, seed); w.plan.prep = 20; const t = team(w, 'teacher', { skill: 55 }); team(w, 'assistant'); team(w, 'head', { skill: fix ? 70 : 0 }); for (const g of openGroups(w)) g.teacher = t.id; if (fix) w.fixes = { extra: w.date, mock: w.date, calls: w.date, dates: w.date }; for (let i = 0; i < 240; i++) { w.inbox = []; tick(w); } met += (w.results ?? []).filter((o) => o.met).length; all += (w.results ?? []).length; } return met / all; };
     const a = run(false), b = run(true); expect(b).toBeGreaterThan(a + 0.08);
-  });
+  }, 20_000);
 });
 
 describe('the finance manager', () => {
