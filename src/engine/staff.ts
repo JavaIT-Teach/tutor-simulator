@@ -23,8 +23,9 @@ const ABOUT: Record<Role, string[]> = {
   manager: ['Ran a language center for four years', 'Managed a clothes shop', 'Deputy head of a school', 'Looked after a sports club', 'Ran the front desk of a hotel', 'Managed a clinic'],
 };
 export const hiring = (w: World) => w.scheduled.find((s) => s.def === 'applicants') ?? w.inbox.find((c) => c.def === 'applicants');
-export const mostStaff = (w: World) => (inOffice(w, 'hr') ? 30 : 8);
-export const hireBlock = (w: World, role?: Role, at?: number): string | undefined => (!isRegistered(w) ? 'Register as a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= mostStaff(w) + (role === 'hr' ? 1 : 0) ? (inOffice(w, 'hr') ? 'Your team is as big as it can be' : 'Eight people is all you can look after. An HR director can take more') : (role === 'hr' || role === 'marketing' || role === 'finance' || role === 'head') && w.staff.some((s) => s.role === role) ? 'You have one already' : role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at)) ? (managerOf(w, at) ? 'This branch has a manager' : 'You need your own room first') : undefined);
+/** Alone you can look after eight people. With an HR director only money, rooms and students set the limit. */
+export const mostStaff = (w: World) => (inOffice(w, 'hr') ? Infinity : 8);
+export const hireBlock = (w: World, role?: Role, at?: number): string | undefined => (!isRegistered(w) ? 'Register as a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= mostStaff(w) + (role === 'hr' ? 1 : 0) ? 'Eight people is all you can look after. An HR director can take more' : (role === 'hr' || role === 'marketing' || role === 'finance' || role === 'head') && w.staff.some((s) => s.role === role) ? 'You have one already' : role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at)) ? (managerOf(w, at) ? 'This branch has a manager' : 'You need your own room first') : undefined);
 export const lookFor = (w0: World, role: Role, wage: number, hours?: number, at?: number): World => {
   if (hireBlock(w0, role, at)) return w0;
   const w = clone(w0), k = wage / usual(w, role, hours);
@@ -36,7 +37,9 @@ export const lookFor = (w0: World, role: Role, wage: number, hours?: number, at?
 function freshNames(taken: Set<string>): string[] {
   const list = peopleJson.staff.filter((n) => !taken.has(n)); if (list.length >= 3) return list;
   const two = peopleJson.staff.map((n) => n.split(' ') as [string, string]), her = (x: string) => /[ao]va$|ina$/.test(x), his = (x: string) => /[oe]v$/.test(x);
-  return two.flatMap(([a, x]) => two.filter(([, y]) => (her(x) && her(y)) || (his(x) && his(y))).map(([, y]) => `${a} ${y}`)).filter((n) => !taken.has(n));
+  const mixed = two.flatMap(([a, x]) => two.filter(([, y]) => (her(x) && her(y)) || (his(x) && his(y))).map(([, y]) => `${a} ${y}`)).filter((n) => !taken.has(n));
+  // in a very big team two people may share a name
+  return mixed.length >= 3 ? mixed : [...peopleJson.staff];
 }
 /** Three people who answered. What you offer decides who comes. */
 export function applicants(w: World, role: Role, wage: number, hours?: number, o: { at?: number; better?: number } = {}) {

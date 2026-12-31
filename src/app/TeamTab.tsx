@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { Result, Role, World } from '../engine/types';
+import type { Result, Role, Staff, World } from '../engine/types';
 import { ROLES, branches, canAdvertise, crewOf, crewPay, districtName, managerOf, siteOf, num, openGroups, groupName } from '../engine/core';
-import { AD_BUDGETS, adSpent, moveManager, needs, onFilm, setAdBudget, setCrew } from '../engine/leaders';
+import { AD_BUDGETS, adSpent, moveManager, needs, onFilm, setAdBudget, setCrew, teamByPlace } from '../engine/leaders';
 import { partingCost } from '../engine/office';
 import { hireBlock, hiring, letGo, lookFor, offers, payMore, roleName, trait } from '../engine/staff';
 import { record } from '../engine/results';
@@ -52,12 +52,17 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
         <Verdict a={hireAdvice(w, role, wage, hours, where)} />
         <div className="actions"><button className="primary" onClick={() => { const next = lookFor(w, role, wage, hours, where), on = next.scheduled.find((x) => x.def === 'applicants')?.on; setRole(undefined); report({ world: next, result: { title: 'Your job post is up', text: `People answer by ${on ? showDate(on) : 'next week'}. Then you choose.`, causes: [], tone: 'good' } }); }}>Post the job</button></div>
       </Sheet>;
+  // a short list needs no folders
+  const places = teamByPlace(w), sorted = places.length > 1 && w.staff.length > 5;
+  const row = (s: Staff, also: string[] = []) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.role === 'assistant' ? s.minutes / 60 / (s.hours ?? num(w, 'staff.assistantHours')) : 1; return (
+          <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : s.role === 'manager' ? (!sorted && managerOf(w, s.at) === s ? `, ${districtName(siteOf(w, s.at).base)}` : '') : s.role === 'assistant' && `, ${s.hours ?? num(w, 'staff.assistantHours')} hours a week`}</small>{s.role === 'manager' && managerOf(w, s.at) !== s && <small className="bad">Has no branch</small>}{also.length > 0 && <small>Also in {also.join(', ')}</small>}{s.role === 'teacher' && !groups && <small className="bad">{mayPlace(w) ? `Waits for a group of ${num(w, 'rule.teacher')}` : 'Has no group. Give them one in People'}</small>}</span></span><Money n={s.wage} /></button></li>);
+  };
   return (
     <main>
       <h1>Team</h1>
       <Section title={w.staff.length ? 'Who works for you' : 'Nobody works for you yet'}>
-        {w.staff.length > 0 && <ul className="list">{w.staff.map((s) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.role === 'assistant' ? s.minutes / 60 / (s.hours ?? num(w, 'staff.assistantHours')) : 1; return (
-          <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : s.role === 'manager' ? (managerOf(w, s.at) === s ? `, ${districtName(siteOf(w, s.at).base)}` : '') : s.role === 'assistant' && `, ${s.hours ?? num(w, 'staff.assistantHours')} hours a week`}</small>{s.role === 'manager' && managerOf(w, s.at) !== s && <small className="bad">Has no branch</small>}{s.role === 'teacher' && !groups && <small className="bad">{mayPlace(w) ? `Waits for a group of ${num(w, 'rule.teacher')}` : 'Has no group. Give them one in People'}</small>}</span></span><Money n={s.wage} /></button></li>); })}</ul>}
+        {!sorted ? w.staff.length > 0 && <ul className="list">{w.staff.map((s) => row(s))}</ul>
+          : places.map((c) => { const sad = c.people.filter((x) => x.s.mood < 42).length; return <Fold key={c.id} title={c.name} aside={<span className="muted small">{c.people.length} {c.people.length === 1 ? 'person' : 'people'}{sad > 0 && <b className="bad">, {sad} unhappy</b>}</span>}><ul className="list">{c.people.map((x) => row(x.s, x.also))}</ul></Fold>; })}
         <Hiring />
       </Section>
       <Next w={w} pick={(p) => { if (p === 'agency') go('growth'); else if (p === 'accountant') go('business'); else { setOffer(1); setRole(p); } }} />

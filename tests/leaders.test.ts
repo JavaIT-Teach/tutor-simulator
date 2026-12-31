@@ -3,7 +3,7 @@ import type { Staff, World } from '../src/engine/types';
 import { activeStudents, adminHours, branches, cash, clashes, roomBusy, crewCost, managerOf, monthlyPicture, num, openGroups } from '../src/engine/core';
 import { addDays } from '../src/engine/dates';
 import { bestPlaces, brandMonth, counsel, hireAgency, nextStep, road, setBrand, stopAgency } from '../src/engine/chain';
-import { adSpent, choose, crewDay, keep, leadersWeek, needs, setCrew } from '../src/engine/leaders';
+import { adSpent, choose, crewDay, keep, leadersWeek, needs, setCrew, teamByPlace } from '../src/engine/leaders';
 import { hireAdvice } from '../src/engine/advice';
 import { decide, viewCard } from '../src/engine/cards';
 import { addRoom, clashCards, closeSite, dropRoom, openSite } from '../src/engine/sites';
@@ -64,6 +64,15 @@ describe('the HR director', () => {
   });
   it('lets the team grow past eight, and gives you hours back', () => {
     const w = big(1); for (let i = 0; i < 8; i++) team(w, 'teacher'); expect(hireBlock(w, 'teacher')).toBeDefined(); expect(hireBlock(w, 'hr')).toBeUndefined(); const before = adminHours(w); team(w, 'hr'); expect(hireBlock(w, 'teacher')).toBeUndefined(); expect(adminHours(w)).toBeLessThan(before);
+    for (let i = 0; i < 40; i++) team(w, 'teacher'); expect(hireBlock(w, 'teacher')).toBeUndefined(); expect(hireBlock(w, 'manager')).toBeUndefined();
+  });
+  it('never runs out of people who apply', () => { const w = big(1); for (let i = 0; i < 500; i++) { applicants(w, 'teacher', 90_000); w.staff.push(w.candidates[0]!); } expect(w.staff.every((s) => s.name)).toBe(true); });
+  it('sorts the team by branch, and everybody is in one place', () => {
+    let w = big(); const help = team(w, 'assistant'); w = openSite(w, 'own', 'chilanzar').world; const site = w.sites!.at(-1)!.id, hr = team(w, 'hr'), a = team(w, 'manager'), b = team(w, 'manager', { at: site }), lost = team(w, 'manager', { at: 77777 }), t = team(w, 'teacher'), o = team(w, 'teacher'), idle = team(w, 'teacher');
+    w.groups[0]!.teacher = t.id; Object.assign(w.groups[1]!, { teacher: t.id, at: site }); Object.assign(w.groups[2]!, { teacher: t.id, at: site }); Object.assign(w.groups[3]!, { teacher: o.id, place: 'online' });
+    const l = teamByPlace(w), ids = (id: string) => l.find((c) => c.id === id)!.people.map((x) => x.s.id);
+    expect(ids('all')).toEqual([help.id, hr.id]); expect(ids('b0')).toEqual([a.id]); expect(ids(`b${site}`)).toEqual([b.id, t.id]); expect(ids('online')).toEqual([o.id]); expect(ids('none')).toEqual([lost.id, idle.id]);
+    expect(l.find((c) => c.id === `b${site}`)!.people[1]!.also).toHaveLength(1); expect(l.flatMap((c) => c.people)).toHaveLength(w.staff.length);
   });
 });
 

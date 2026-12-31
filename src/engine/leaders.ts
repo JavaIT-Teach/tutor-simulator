@@ -7,7 +7,7 @@
 import type { Card, CardView, Cause, Result, Role, Staff, World } from './types';
 import { adValue, freeSeats, hireAdvice, teacherNeed } from './advice';
 import { handled } from './auto';
-import { ROLES, activeStudents, addToFactor, branches, canAdvertise, cash, clamp, clone, crewCost, crewOf, crewPay, districtName, inOffice, log, managerOf, membersOf, money, monthlyPicture, num, openGroups, per, post, rand, randInt, siteOf, teachers, waiting, DISTRICTS } from './core';
+import { ROLES, allSites, activeStudents, addToFactor, branches, canAdvertise, cash, clamp, clone, crewCost, crewOf, crewPay, districtName, inOffice, log, managerOf, membersOf, money, monthlyPicture, num, openGroups, per, post, rand, randInt, siteOf, teachers, waiting, DISTRICTS } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { roll } from './effects';
 import { CHANNELS, campaignBlock, expectedLeads, startCampaign } from './market';
@@ -154,3 +154,18 @@ export const LEADER_CARDS: Record<string, { view(w: World, c: Card): CardView; r
     },
   },
 };
+
+/** Who works where. A teacher belongs to the branch with most of their groups; people who work for every branch come first. */
+export interface Crowd { id: string; name: string; people: { s: Staff; /** Other branches where they teach too. */ also: string[] }[] }
+export function teamByPlace(w: World): Crowd[] {
+  const town = (at?: number) => districtName(siteOf(w, at).base), out: Crowd[] = [{ id: 'all', name: 'For every branch', people: [] }, ...allSites(w).map((at) => ({ id: `b${at ?? 0}`, name: town(at), people: [] })), { id: 'online', name: 'Online', people: [] }, { id: 'none', name: 'No group or branch yet', people: [] }];
+  const put = (id: string, s: Staff, also: string[] = []) => (out.find((x) => x.id === id) ?? out.at(-1)!).people.push({ s, also });
+  for (const s of w.staff) {
+    if (s.role === 'manager') { put(managerOf(w, s.at) === s ? `b${s.at ?? 0}` : 'none', s); continue; }
+    if (s.role !== 'teacher') { put('all', s); continue; }
+    const mine = openGroups(w).filter((g) => g.teacher === s.id), n = (at?: number) => mine.filter((g) => g.place === 'room' && g.at === at).length, at = allSites(w).filter((x) => n(x)).sort((a, b) => n(b) - n(a));
+    if (at.length) put(`b${at[0] ?? 0}`, s, at.slice(1).map(town)); else put(mine.length ? 'online' : 'none', s);
+  }
+  for (const c of out) c.people.sort((a, b) => Number(b.s.role === 'manager') - Number(a.s.role === 'manager'));
+  return out.filter((c) => c.people.length);
+}
