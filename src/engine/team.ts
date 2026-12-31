@@ -10,11 +10,12 @@ import { chargeFee, later, newCard, studentLeaves } from './sim';
 import { freeSeats } from './advice';
 import { DECK } from './deck';
 import { onDuty, solve } from './duty';
-import { refer, repFor, repMods } from './sales';
+import { refer, repFor, repMods, taskRoom } from './sales';
 
 /** Work that can wait: it only gets the hours that are left. Everything else is done anyway, in overtime. */
-const SPARE: Partial<Record<Job, number>> = { progress: 0.5, absent: 0.9 };
-const limit = (w: World, s: Staff) => (s.hours ?? num(w, 'staff.assistantHours')) * 60;
+const SPARE: Partial<Record<Job, number>> = { progress: 0.7, absent: 1 };
+/** Minutes a week for single tasks. An account rep needs the rest for everyday contact with their students. */
+const limit = (w: World, s: Staff) => Math.max(1, taskRoom(w, s));
 /** Who can do this today? */
 export function worker(w: World, t: Job, s?: Student): Staff | undefined {
   if (!onTask(w, t)) return undefined;
@@ -27,7 +28,7 @@ function spend(w: World, x: Staff, t: Job) { x.minutes += MINUTES[t]; if (x.role
 const since30 = (w: World, s: Student) => !s.movedAsk || daysBetween(s.movedAsk, w.date) >= 30;
 const first = (s: Staff) => s.name.split(' ')[0]!;
 /** Minutes for each piece of work. Guesses. */
-const MINUTES: Record<Job, number> = { enquiry: 7, trial: 50, late: 4, absent: 5, progress: 7, leaving: 10, goal: 15 };
+const MINUTES: Record<Job, number> = { enquiry: 20, trial: 50, late: 6, absent: 8, progress: 5, leaving: 25, goal: 15 };
 /** 0 is somebody ordinary. About -0.4 to 0.4. Talking to people is mostly warmth; a trial is half teaching. */
 const good = (x: Staff, t: Job) => ((t === 'trial' ? x.warm + x.skill : x.warm * 1.4 + x.skill * 0.6) / 2 - 58) / 100;
 const how = (x: Staff, t: Job, weight: number) => [

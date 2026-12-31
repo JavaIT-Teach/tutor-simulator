@@ -7,7 +7,7 @@ import type { Cause, Staff, Student, World } from './types';
 import { handled } from './auto';
 import { offerSeat } from './arrange';
 import { freeSeats } from './advice';
-import { activeStudents, addToFactor, allSites, branches, canAdvertise, canTeach, clamp, clone, districtName, farFrom, inOffice, isRegistered, log, membersOf, money, monthlyPicture, num, openGroups, per, rand, siteOf, teachers, waiting } from './core';
+import { activeStudents, addToFactor, allSites, branches, canAdvertise, canTeach, clamp, clone, districtName, farFrom, inOffice, isRegistered, on, log, membersOf, money, monthlyPicture, num, openGroups, per, rand, siteOf, teachers, waiting } from './core';
 import { daysBetween } from './dates';
 import { standing } from './market';
 import { movePerson, placesFor } from './places';
@@ -39,6 +39,18 @@ export function limitOf(w: World, s: Staff): number {
 }
 /** Above 1 they carry more than they can. */
 export const strain = (w: World, s: Staff) => clients(w, s.id).length / strength(w, s);
+
+// ---------------- where their hours go ----------------
+export const hoursOf = (w: World, s: Staff) => (s.hours ?? num(w, 'staff.assistantHours')) * 60;
+/** Everyday messages, calls and payments for their own students. With a full list it takes most of the week, and a strong person is faster. */
+export const careMinutes = (w: World, s: Staff) => Math.round(hoursOf(w, s) * num(w, 'sales.care') / 100 * strain(w, s) + (on(w, 'calls') ? clients(w, s.id).length * 0.6 : 0));
+/** What is left for problems, new people and finding students. */
+export const taskRoom = (w: World, s: Staff) => Math.max(0, hoursOf(w, s) - careMinutes(w, s));
+/** Last week, or this one so far for somebody who has just started. */
+export const weekOf = (w: World, s: Staff) => s.week ?? { care: careMinutes(w, s), tasks: s.minutes, find: 0 };
+
+/** Share of their hours that were full last week. More than 1 is overtime. */
+export const busyOf = (w: World, s: Staff) => { const t = weekOf(w, s); return (t.care + t.tasks + t.find) / hoursOf(w, s); };
 
 /** Give a student somebody in their own branch. People stay with the one they know if they can. */
 export function repFor(w: World, s: Student): Staff | undefined {
@@ -107,21 +119,22 @@ export function repMods(w: World, x: Staff, s: Student): { label: string; add: n
 }
 /** People who asked once and never came. */
 export const cold = (w: World) => w.students.filter((s) => s.status === 'left' && !s.joinedOn && (s.called ?? 0) < 2 && since(w, s.askedOn) >= 21 && since(w, s.askedOn) <= 270);
-function sell(w: World, x: Staff, list: Student[]) {
-  if (!canTeach(w) || !isRegistered(w) || waiting(w).length > 8 + freeSeats(w)) return;
-  const free = clamp(1 - clients(w, x.id).length / limitOf(w, x), 0, 1), push = { find: 1.6, both: 1, keep: 0.4 }[focusOf(w)], good = form(w, x), at = repPlace(w, x);
-  for (let i = Math.round((1 + 3 * free) * push); i > 0 && list.length; i--) {
+/** The hours that are left go into finding people. Returns the minutes they really used. */
+function sell(w: World, x: Staff, list: Student[]): number {
+  if (!canTeach(w) || !isRegistered(w) || waiting(w).length > 8 + freeSeats(w)) return 0;
+  const left = Math.max(0, taskRoom(w, x) - x.minutes), free = left / hoursOf(w, x), push = { find: 1.6, both: 1, keep: 0.4 }[focusOf(w)], calls = list.length, good = form(w, x), at = repPlace(w, x);
+  for (let i = Math.round(5 * free * push); i > 0 && list.length; i--) {
     const near = list.findIndex((s) => farFrom(w, s, at) === 0), s = list.splice(near < 0 ? 0 : near, 1)[0]!, k = w.students.indexOf(s), again = { ...s, factors: { ...s.factors }, mind: { ...s.mind }, called: (s.called ?? 0) + 1 };
     // people who left are shared with older copies of the world, so a changed one is always a new one
     w.students[k] = again; if (rand(w) >= clamp(0.09 + good * 0.2 + (s.trust - 50) * 0.002, 0.02, 0.3)) continue;
     Object.assign(again, { status: 'waiting', waitingSince: w.date, askedOn: w.date, rep: x.id, price: w.business.price }); delete again.groupId; handled(w, 'cold');
     log(w, 'students', `${s.name} is interested again`, { detail: `${first(x)} called them.`, tone: 'good' }); offerSeat(w, again, [{ label: `${first(x)} called them again` }]);
   }
-  if (!canAdvertise(w)) return;
+  const spent = Math.round(left * Math.min(1, push)); if (!canAdvertise(w)) return Math.min(spent, (calls - list.length) * 20);
   // new people: messages to followers, or a table near the branch, whichever works better
   const online = Math.min(0.45, 0.08 + w.business.audience / 4000), street = 0.06 + standing(w, siteOf(w, at).base) / 260, away = online > street;
-  if (rand(w) >= Math.max(online, street) * (0.4 + 0.6 * free) * push * (1 + good) * roomToGrow(w)) return;
-  handled(w, 'found'); enquiry(w, away ? 'An account rep wrote to them' : 'An account rep met them near your branch', -4, [{ label: away ? `${first(x)} answered them online` : `${first(x)} talked to people near ${districtName(siteOf(w, at).base)}` }], { via: away ? 'follow' : 'outreach', ...(!away && { district: siteOf(w, at).base }) });
+  if (rand(w) >= Math.max(online, street) * (0.2 + free) * push * (1 + good) * roomToGrow(w)) return spent;
+  handled(w, 'found'); enquiry(w, away ? 'An account rep wrote to them' : 'An account rep met them near your branch', -4, [{ label: away ? `${first(x)} answered them online` : `${first(x)} talked to people near ${districtName(siteOf(w, at).base)}` }], { via: away ? 'follow' : 'outreach', ...(!away && { district: siteOf(w, at).base }) }); return spent;
 }
 
 // ---------------- a better branch, a better teacher ----------------
@@ -149,7 +162,7 @@ export function refer(w: World, x: Staff, s: Student): boolean | undefined {
   }).sort((a, b) => b.fit - a.fit)[0]; if (!p) return undefined;
   const ok = movePerson(w, s, p, first(x), [no ? { label: 'They asked for another teacher', add: 0.25 } : { label: 'Much closer to their home', add: 0.15 }]);
   const n = teachers(w).find((y) => y.id === p.teacher); if (ok) { if (no) { delete s.dislikes; addToFactor(s, 'A teacher who suits them better', 8); } else addToFactor(s, 'A branch closer to home', 5); repFor(w, s); }
-  handled(w, no ? 'newTeacher' : 'newBranch', false, ok ? `${s.name}: now ${no ? `with ${n ? first(n) : 'you'}` : `in ${districtName(siteOf(w, p.at).base)}`}` : undefined); return ok;
+  x.minutes += 20; handled(w, no ? 'newTeacher' : 'newBranch', false, ok ? `${s.name}: now ${no ? `with ${n ? first(n) : 'you'}` : `in ${districtName(siteOf(w, p.at).base)}`}` : undefined); return ok;
 }
 function care(w: World, x: Staff) {
   if (w.leave?.refer === false) return;
@@ -160,12 +173,18 @@ function care(w: World, x: Staff) {
 export function salesWeek(w: World) {
   staffing(w); shareOut(w); grumble(w);
   const list = cold(w).sort((a, b) => b.trust - a.trust);
-  for (const x of reps(w)) { if (x.offUntil && x.offUntil >= w.date) continue; care(w, x); if (w.leave?.enquiry !== false) sell(w, x, list); }
+  for (const x of reps(w)) {
+    if (x.offUntil && x.offUntil >= w.date) { x.week = { care: 0, tasks: x.minutes, find: 0 }; continue; }
+    care(w, x); const find = w.leave?.enquiry !== false ? sell(w, x, list) : 0, base = careMinutes(w, x);
+    // told to keep students, they give them the hours that would go into finding new ones
+    const extra = focusOf(w) === 'keep' ? Math.max(0, taskRoom(w, x) - x.minutes - find) : 0; x.week = { care: base + extra, tasks: x.minutes, find };
+  }
 }
 
 /** The whole department, for the Team page. */
 export function salesView(w: World) {
   const act = activeStudents(w);
-  return { head: w.staff.find((s) => s.role === 'sales'), people: reps(w).map((s) => ({ s, n: clients(w, s.id).length, most: limitOf(w, s), town: districtName(siteOf(w, repPlace(w, s)).base) })), lonely: lonely(w), cold: cold(w).length, teacher: act.filter((s) => wantsTeacher(w, s)).length, branch: act.filter((s) => wantsBranch(w, s)).length };
+  const time = reps(w).map((s) => weekOf(w, s)), sum = (k: 'care' | 'tasks' | 'find') => time.reduce((n, t) => n + t[k], 0);
+  return { time: { care: sum('care'), tasks: sum('tasks'), find: sum('find') }, head: w.staff.find((s) => s.role === 'sales'), people: reps(w).map((s) => ({ s, n: clients(w, s.id).length, most: limitOf(w, s), town: districtName(siteOf(w, repPlace(w, s)).base) })), lonely: lonely(w), cold: cold(w).length, teacher: act.filter((s) => wantsTeacher(w, s)).length, branch: act.filter((s) => wantsBranch(w, s)).length };
 }
 export const repAdvice = (w: World, wage: number): Cause | undefined => { const n = repNeed(w); return n && monthlyPicture(w).net > wage ? { label: n.why } : undefined; };

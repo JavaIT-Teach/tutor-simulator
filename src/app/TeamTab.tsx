@@ -11,7 +11,7 @@ import { TeamMonth, Verdict } from './Advice';
 import { hireAdvice } from '../engine/advice';
 import { agencyAdvice } from '../engine/chain';
 import { RepBranch, Sales } from './Sales';
-import { lonely } from '../engine/sales';
+import { busyOf, lonely } from '../engine/sales';
 import { Books, Next, WhyFail } from './Pros';
 import { mayPlace } from '../engine/auto';
 import { setAssumption, setLeave } from '../engine/cards';
@@ -57,7 +57,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
       </Sheet>;
   // a short list needs no folders
   const places = teamByPlace(w), sorted = places.length > 1 && w.staff.length > 5;
-  const row = (s: Staff, also: string[] = []) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.role === 'assistant' ? s.minutes / 60 / (s.hours ?? num(w, 'staff.assistantHours')) : 1; return (
+  const row = (s: Staff, also: string[] = []) => { const groups = openGroups(w).filter((g) => g.teacher === s.id).length, load = s.role === 'teacher' ? groups / 6 : s.role === 'assistant' ? Math.min(1, busyOf(w, s)) : 1; return (
           <li key={s.id}><button className="rowbtn" onClick={() => setWho(s.id)}><span className="with"><Figure id={s.id} face={s.face} size={54} tone={s.mood >= 58 ? 'good' : s.mood >= 42 ? 'mid' : 'bad'} ring={load * 100} /><span>{s.name}<small>{roleName(s.role)}{s.role === 'teacher' ? groups > 0 && `, ${groups} ${groups === 1 ? 'group' : 'groups'}` : s.role === 'manager' ? (!sorted && managerOf(w, s.at) === s ? `, ${districtName(siteOf(w, s.at).base)}` : '') : s.role === 'assistant' && `, ${s.hours ?? num(w, 'staff.assistantHours')} hours a week`}</small>{s.role === 'manager' && managerOf(w, s.at) !== s && <small className="bad">Has no branch</small>}{also.length > 0 && <small>Also in {also.join(', ')}</small>}{s.role === 'teacher' && !groups && <small className="bad">{mayPlace(w) ? `Waits for a group of ${num(w, 'rule.teacher')}` : 'Has no group. Give them one in People'}</small>}</span></span><Money n={s.wage} /></button></li>);
   };
   return (
@@ -84,7 +84,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
       {p && <Sheet title={p.name} onClose={() => { setWho(undefined); setSure(false); }}>
         <header className="card-top"><h2>{p.name}</h2><Figure id={p.id} face={p.face} size={96} tone={p.mood >= 58 ? 'good' : p.mood >= 42 ? 'mid' : 'bad'} ring={100} /></header>
         <p>{roleName(p.role)} since {showDate(p.from, true)}. {p.about}. {p.mood >= 58 ? 'Seems happy here.' : p.mood >= 42 ? 'Has been quiet lately.' : 'Looks at the clock a lot.'}{p.offUntil && p.offUntil >= w.date && ` Away until ${showDate(p.offUntil)}.`}</p>
-        {(p.seen || daysBetween(p.from, w.date) > 30) && <dl className="stats"><div><dt>With people</dt><dd>{trait(p.warm)}</dd></div>{p.role === 'teacher' && <div><dt>Teaching</dt><dd>{trait(p.skill)}</dd></div>}{p.role !== 'teacher' && p.role !== 'assistant' && <div><dt>At the job</dt><dd>{trait(p.skill)}</dd></div>}{(p.role === 'teacher' || p.role === 'assistant') && <div><dt>This week</dt><dd className="num">{Math.round(p.minutes / 6) / 10} h</dd></div>}</dl>}
+        {(p.seen || daysBetween(p.from, w.date) > 30) && <dl className="stats"><div><dt>With people</dt><dd>{trait(p.warm)}</dd></div>{p.role === 'teacher' && <div><dt>Teaching</dt><dd>{trait(p.skill)}</dd></div>}{p.role !== 'teacher' && p.role !== 'assistant' && <div><dt>At the job</dt><dd>{trait(p.skill)}</dd></div>}{p.role === 'teacher' && <div><dt>This week</dt><dd className="num">{Math.round(p.minutes / 6) / 10} h</dd></div>}</dl>}
         {p.role === 'assistant' && <RepBranch w={w} p={p} apply={apply} />}
         {p.role === 'marketing' && <Director w={w} apply={apply} />}
         {p.role === 'hr' && <Wanted w={w} />}

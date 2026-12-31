@@ -4,7 +4,7 @@ import { ROLES, knob, inOffice, managerOf, per, siteOf, canTakeGroup, clamp, clo
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { mayPlace } from './auto';
 import { giveFaces } from './faces';
-import { strain } from './sales';
+import { hoursOf, strain, weekOf } from './sales';
 import { partingCost } from './office';
 import { addCard, later } from './sim';
 
@@ -106,12 +106,13 @@ export function payday(w: World) {
     s.owed = 0;
   }
 }
+const overworked = (w: World, s: Staff) => { const t = weekOf(w, s); return t.care + t.tasks > hoursOf(w, s); };
 export function teamMonth(w: World): { quits?: Staff; causes: Cause[] } {
   payday(w);
   const hr = inOffice(w, 'hr'), care = hr && hr.mood > 40 ? clamp((hr.warm - 35) * 0.06, 0, 4) : 0;
   for (const s of w.staff) {
     const pay = (s.wage / usual(w, s.role, s.hours) - 1) * 22, groups = openGroups(w).filter((g) => g.teacher === s.id).length;
-    const load = s.role === 'teacher' ? (groups > 4 ? -(groups - 4) * 3 : groups ? 0 : -8) : s.role === 'assistant' ? -Math.min(7, Math.max(s.minutes > (s.hours ?? num(w, 'staff.assistantHours')) * 55 ? 4 : 0, (strain(w, s) - 1) * 14)) : 0;
+    const load = s.role === 'teacher' ? (groups > 4 ? -(groups - 4) * 3 : groups ? 0 : -8) : s.role === 'assistant' ? -Math.min(7, Math.max(overworked(w, s) ? 4 : 0, (strain(w, s) - 1) * 14)) : 0;
     s.mood = clamp(s.mood + clamp(pay, -5, 4) + load + (s.loyal - 55) * 0.05 + (60 - s.mood) * 0.12 + (s === hr ? 0 : care));
     if (s.mood < 42 && rand(w) < (42 - s.mood) / 40 + 0.1)
       return { quits: s, causes: [...(pay < -1 ? [{ label: 'Others pay more for this work' }] : []), ...(load < 0 ? [{ label: s.role === 'teacher' && !groups ? 'No groups to teach' : 'Too much work' }] : []), { label: 'How they feel about the job' }] };

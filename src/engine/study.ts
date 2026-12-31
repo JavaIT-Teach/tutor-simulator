@@ -70,7 +70,6 @@ export function studyWeek(w: World) {
   const t = teachers(w), up = (1 + x.skill / 25) / Math.max(1, t.length) * num(w, 'staff.coach') / 100;
   for (const s of t) s.skill = clamp(s.skill + Math.max(0, 92 - s.skill) * up);
   if (on(w, 'extra')) { const n = Math.ceil(behind(w) / 8) * num(w, 'staff.teacherLesson'); if (n) post(w, 'wages', -n, 'Extra class'); }
-  if (on(w, 'calls')) { const a = w.staff.find((s) => s.role === 'assistant'); if (a) a.minutes += Math.round(activeStudents(w).length * 0.6); }
 }
 /** On the first: practice tests. On the tenth: what the head has found, if there is anything left to decide. */
 export function studyDay(w: World) {

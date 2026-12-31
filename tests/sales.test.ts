@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { activeStudents, branches, clone, cash, siteOf } from '../src/engine/core';
 import { decide, setAssumption, viewCard } from '../src/engine/cards';
 import { addDays } from '../src/engine/dates';
-import { clients, cold, focusOf, limitOf, lonely, moveRep, refer, repFor, repMods, repNeed, repPlace, reps, repsAt, salesView, salesWeek, setFocus, strain, suits, wantsTeacher } from '../src/engine/sales';
+import { busyOf, taskRoom, weekOf, clients, cold, focusOf, limitOf, lonely, moveRep, refer, repFor, repMods, repNeed, repPlace, reps, repsAt, salesView, salesWeek, setFocus, strain, suits, wantsTeacher } from '../src/engine/sales';
 import { needs } from '../src/engine/leaders';
 import { closeSite } from '../src/engine/sites';
 import { newLead, tick } from '../src/engine/sim';
@@ -53,6 +53,11 @@ describe('what account reps do', () => {
     let yes = 0; for (let k = 1; k < 12; k++) { const w = rich(k), far = branches(w).at(-1), s = activeStudents(w).find((x) => w.groups.find((g) => g.id === x.groupId)!.at === undefined)!; s.district = siteOf(w, far).base; for (const q of activeStudents(w)) if (w.groups.find((g) => g.id === q.groupId)!.at === far) { q.level = s.level; } for (const g of w.groups.filter((x) => x.at === far)) activeStudents(w).find((q) => q.groupId === g.id)!.status = 'left'; if (refer(w, repFor(w, s)!, s)) { yes++; expect(w.groups.find((g) => g.id === s.groupId)!.at).toBe(far); } }
     expect(yes).toBeGreaterThan(2);
   });
+  it('are busy: a full list takes most of the week, and free hours go into finding people', () => {
+    let w = rich(1); w = run(w, 40); for (const r of reps(w)) { expect(r.week).toBeDefined(); expect(busyOf(w, r)).toBeGreaterThan(0.75); expect(weekOf(w, r).care).toBeGreaterThan(0); }
+    const l = [...reps(w)].sort((a, b) => strain(w, b) - strain(w, a)), a = l[0]!, b = l.at(-1)!; expect(weekOf(w, a).care).toBeGreaterThan(weekOf(w, b).care); expect(taskRoom(w, a)).toBeLessThan(taskRoom(w, b));
+    const keep = setFocus(clone(w), 'keep'); salesWeek(keep); expect(reps(keep).reduce((n, r) => n + r.week!.find, 0)).toBeLessThan(reps(w).reduce((n, r) => n + r.week!.find, 0));
+  }, 20_000);
   it('you choose what they spend time on, and can switch referrals off', () => {
     const w = rich(), s = activeStudents(w)[0]!, r = repFor(w, s)!, sum = (x: World) => repMods(x, r, s).reduce((n, m) => n + m.add, 0); expect(focusOf(w)).toBe('both'); expect(sum(setFocus(w, 'keep'))).toBeGreaterThan(sum(w)); expect(sum(setFocus(w, 'find'))).toBeLessThan(sum(w));
     w.leave = { refer: false }; for (const q of activeStudents(w)) q.dislikes = w.groups.find((g) => g.id === q.groupId)!.teacher; salesWeek(w); expect((w.handled ?? []).some((h) => h.k === 'newTeacher')).toBe(false);

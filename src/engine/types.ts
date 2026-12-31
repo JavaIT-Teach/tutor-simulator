@@ -171,6 +171,8 @@ export interface Staff {
   papers?: 'trial' | 'full' | 'none';
   // hidden until you see them work
   skill: number; warm: number; loyal: number; mood: number;
+  /** How an account representative spent last week, in minutes: everyday contact, problems and new people, finding students. */
+  week?: { care: number; tasks: number; find: number };
   seen?: boolean; minutes: number; offUntil?: ISODate; about: string;
 }
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }

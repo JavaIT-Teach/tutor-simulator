@@ -255,3 +255,4 @@ nav { display: grid; grid-template-columns: repeat(6, 1fr); } nav { margin-top: 
 .block { display: block; }
 .sign.pic { width: 56px; height: 56px; background: none; } .choices button:has(> .pic) { grid-template-columns: 56px 1fr; } .loads .rowbtn, .rowbtn:has(> .figure) { gap: 12px; } .rowbtn > .figure { flex: none; }
 .rowbtn .with > .figure { flex: none; }
+.hoursbar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--line); margin: 8px 0 4px; } .hoursbar i { display: block; } .hours i.care { background: var(--teal); } .hours i.tasks { background: var(--muted); } .hours i.find { background: var(--mark); } .hours dt i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
