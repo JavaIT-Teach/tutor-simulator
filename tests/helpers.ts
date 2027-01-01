@@ -24,7 +24,9 @@ export const SETUP: Setup = {
   name: '', startDate: '2027-01-01', yearsTeaching: 3, monthlyExpenses: 5_000_001, savings: 8_000_000, hasJob: true, salary: 6_000_000, jobHours: 40,
   busyParts: ['morning', 'afternoon'], noticeAmount: 14, noticeUnit: 'days', privateWork: 'noPaidWork', employerStudents: 'banned', price: 700_000, lessonMinutes: 90, lessonsPerWeek: 3,
 };
-export const world = (o: Partial<Setup> = {}, seed = 7): World => { const w = newWorld({ ...SETUP, ...o }, seed); w.business.space = 'cowork'; w.scheduled = []; return w; };
+export const world = (o: Partial<Setup> = {}, seed = 7): World => { const w = newWorld({ ...SETUP, ...o }, seed); w.business.space = 'cowork'; w.scheduled = []; delete w.real; return w; };
+/** The same with a city that changes: prices, half-price centers, summers. */
+export const live = (o: Partial<Setup> = {}, seed = 7): World => ({ ...world(o, seed), real: true });
 
 /** Play by picking a random open choice, using a random source separate from the game's own. */
 export function autoplay(w: World, days: number, seed: number, check?: (w: World) => void): World {
@@ -85,7 +87,7 @@ export function longCareers(shard: number) {
   const seen = new Set<string>(), can = new Set<string>(); let joined = 0;
   for (let i = shard * 10; i < shard * 10 + 10; i++) {
     let checked = 0, looked = '';
-    const w = autoplay(world({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97), 1100, i, (x) => {
+    const w = autoplay((i % 3 ? live : world)({ hasJob: i % 2 === 0, privateWork: (['allowed', 'noPaidWork', 'noWorkNoAds'] as const)[i % 3]!, startDate: `2027-0${(i % 9) + 1}-28` }, i * 97), 1100, i, (x) => {
       if (!looked || daysBetween(looked, x.date) >= 7) { looked = x.date; for (const o of eventOptions({ ...x })) can.add(o.def.id); }
       for (const v of [x.me.energy, x.me.health, x.me.family, x.business.reputation, x.business.curriculum]) if (!(v >= 0 && v <= 100)) throw new Error(`out of range: ${v}`);
       if (!Number.isInteger(cash(x))) throw new Error('cash is not whole');
@@ -115,6 +117,6 @@ export function longCareers(shard: number) {
   }
   expect(joined).toBeGreaterThan(40);
   // every usual event must be possible somewhere in ten careers, and nearly all must really happen. Which rare one stays away is luck;  events at the job have their own check in market.test.ts
-  const usual = EVENTS.filter((e) => !e.big && !e.board && !RETIRED.has(e.id) && !e.followUp && e.weight >= 10 && !e.staff && !['burnout', 'tutor_poach', 'copied_seen'].includes(e.id) && !(e.when ?? []).some(([m]) => ['employed', 'staff', 'ownRoom', 'onNotice', 'thanks', 'campaigns'].includes(m))).map((e) => e.id);
+  const usual = EVENTS.filter((e) => !e.big && !e.board && !RETIRED.has(e.id) && !e.followUp && e.weight >= 10 && !e.staff && !['burnout', 'tutor_poach', 'copied_seen'].includes(e.id) && !(e.when ?? []).some(([m]) => ['employed', 'staff', 'ownRoom', 'onNotice', 'thanks', 'campaigns', 'times'].includes(m))).map((e) => e.id);
   expect(usual.filter((id) => !can.has(id))).toEqual([]); expect(usual.filter((id) => !seen.has(id)).length, 'events that never happened').toBeLessThan(4);
 }

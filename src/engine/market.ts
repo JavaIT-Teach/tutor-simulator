@@ -5,6 +5,8 @@ import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, cla
 import { addDays, daysBetween, monthOf } from './dates';
 import { contactOf } from './people';
 import { endLease } from './sites';
+import { centerHere } from './economy';
+import { centerPull } from './solo';
 
 export interface Channel { id: string; name: string; short: string; lean: number; tiers: number[]; days: number; hours: number; trust: number; /** What it costs to be seen by 1,000 people. */ thousand: number }
 export const CHANNELS = channelsJson.channels as Channel[];
@@ -35,6 +37,7 @@ export function pullParts(w: World, d: string): { label: string; add: number }[]
   return [
     { label: 'How many people look for English here', add: dist(w, d, 'density') ** 0.4 - 1 },
     { label: 'Other tutors and centers', add: (1 - dist(w, d, 'rivals')) * 0.2 - near.reduce((s, r) => s + r.strength / 100 * (r.price < w.business.price ? 0.16 : 0.08), 0) },
+    ...(centerHere(w, d) ? [{ label: 'A half-price center in a school', add: -num(w, 'center.pull') / 100 * centerPull(w, d) }] : []),
     { label: 'Your name here', add: (standing(w, d) - 50) * 0.008 },
   ];
 }
@@ -45,7 +48,7 @@ export function drawDistrict(w: World, near = w.business.base): string {
   let r = rand(w) * DISTRICTS.reduce((s, d) => s + weight(d.id), 0);
   return (DISTRICTS.find((d) => (r -= weight(d.id)) < 0) ?? DISTRICTS[0]!).id;
 }
-export const adultShare = (w: World, d: string) => clamp(0.45 + ([6, 7].includes(monthOf(w.date)) ? 0.2 : [8, 9, 10].includes(monthOf(w.date)) ? -0.1 : 0) + (dist(w, d, 'west') - 50) * 0.002, 0.1, 0.9);
+export const adultShare = (w: World, d: string) => clamp(0.45 + ([6, 7].includes(monthOf(w.date)) ? 0.2 : [8, 9, 10].includes(monthOf(w.date)) ? -0.1 : 0) + (dist(w, d, 'west') - 50) * 0.002 + centerPull(w, d) * 0.1, 0.1, 0.9);
 
 // ---------------- campaigns ----------------
 export function campaignFit(w: World, ch: Channel, d: string): number {

@@ -58,7 +58,7 @@ function Assumptions({ w, data, apply, go }: { w: World; data: WorldData; apply:
   const parsed = Number(v.replace(/\s/g, '').replace(',', '.')), ok = v.trim() !== '' && Number.isFinite(parsed) && parsed >= 0;
   return (
     <main><Back go={go} /><h1>Assumptions</h1>
-      <p className="muted">Every number the game runs on. Most are guesses. Replace them with real ones as you learn them.</p>
+      <p className="muted">Every number the game runs on. Most are guesses. Replace them with real ones as you learn them. Prices and pay are those of January 2027 and rise during the game.</p>
       {[...new Set(ASSUMPTIONS.map((a) => a.group))].map((g) => (
         <details key={g} className="panel fold"><summary>{g}</summary><ul className="list">{ASSUMPTIONS.filter((a) => a.group === g).map((a) => { const r = row(a.id); return (
           <li key={a.id}><button className="rowbtn" onClick={() => { setSel(a.id); setV(String(r.mine ?? r.value)); }}><span>{r.name}<small>{show(r.mine ?? r.value, r.unit)}</small></span><i className={`tag ${r.mine !== undefined ? 'mine' : r.label}`}>{r.mine !== undefined ? 'yours' : r.label}</i></button></li>); })}</ul></details>))}

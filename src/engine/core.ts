@@ -5,6 +5,7 @@ import holidaysJson from '../data/holidays.json';
 import calendarJson from '../data/calendar.json';
 import { paperCost } from './office';
 import { onTrack } from './results';
+import { growth, lineOf } from './economy';
 import type { Knob, Assumption, Cause, Crew, Dept, Fix, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
 import { addDays, daysBetween, monthOf, weekday } from './dates';
 
@@ -31,13 +32,15 @@ export function steps(a: string, b: string): number {
   const x = DISTRICTS.find((d) => d.id === a), y = DISTRICTS.find((d) => d.id === b);
   return x && y ? Math.abs(x.col - y.col) + Math.abs(x.row - y.row) : 0;
 }
-const defaults = new Map(ASSUMPTIONS.map((a) => [a.id, a.value]));
+const defaults = new Map(ASSUMPTIONS.map((a) => [a.id, a.value])), rising = new Map(ASSUMPTIONS.flatMap((a) => { const l = lineOf(a.id); return l ? [[a.id, l] as const] : []; }));
 
-/** Read one tunable number: the player's own figure first, then the weekly update, then the default. */
-export function num(w: Pick<World, 'overrides' | 'feed'>, id: string): number {
+/** Read one tunable number: the player's own figure first, then the weekly update, then the default. Prices are those of January 2027 and rise from there. */
+export function num(w: Pick<World, 'overrides' | 'feed'> & Partial<Pick<World, 'seed' | 'date' | 'real'>>, id: string): number {
   const d = defaults.get(id);
   if (d === undefined) throw new Error(`Unknown assumption: ${id}`);
-  return w.overrides[id] ?? w.feed.values[id] ?? d;
+  const v = w.overrides[id] ?? w.feed.values[id] ?? d, line = rising.get(id);
+  if (!line || !w.real) return v;
+  const up = v * growth(w)[line]; return v >= 1000 ? Math.round(up / 1000) * 1000 : up;
 }
 
 /** How much stronger or weaker something is right now. Several changes at once multiply, within limits. */
@@ -301,7 +304,8 @@ export function nextWeekday(d: ISODate, wd: number): ISODate {
 }
 
 // ---- outlook ----
-const livingNow = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
+/** Living costs in a month, in today's prices. */
+export const livingNow = (w: World) => Math.round(w.setup.monthlyExpenses * growth(w).prices * (w.frugal ? 0.8 : 1));
 const leases = (w: World) => (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
 export const monthlyPicture = (w: World) => ({ ...still(w, () => once(w, 'month', () => picture(w))) });
 function picture(w: World) {

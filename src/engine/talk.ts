@@ -4,6 +4,8 @@ import { activeStudents, addToFactor, canTeach, clamp, log, money, newId, num, p
 import { addDays, monthOf, showMonth } from './dates';
 import { memoryOf, payerLong, payerOf, remember } from './people';
 import { seat } from './auto';
+import { growth } from './economy';
+import { centerPull } from './solo';
 import { addCard, chargeFee, later, studentLeaves } from './sim';
 
 const round = (n: number) => Math.round(n / 10_000) * 10_000;
@@ -23,9 +25,11 @@ export function willingness(w: World, t: Talk): Cause[] {
     const gap = ((s.budget - t.price) / num(w, 'price.market')) * 90;
     if (t.topic === 'price') { add('Where people usually start', num(w, 'talk.start')); add(gap < 0 ? 'More than they hoped to pay' : 'Within what they can pay', clamp(gap, -50, 32)); }
     if (t.topic === 'raise') { add('Where price talks usually start', 34); add(gap < 0 ? 'More than they can easily pay' : 'They can afford it', clamp(gap, -45, 25)); add('How they feel about the lessons', (s.satisfaction - 62) * 1.1); if (t.delay) add('You gave them two months’ notice', 12); }
-    if (t.topic === 'stay') { add({ own: 'Their life has changed', summer: 'Summer plans', unhappy: 'They are not happy', price: 'The price rise' }[t.why ?? 'own'] ?? 'Their reasons', { own: 14, summer: 24, unhappy: 28, price: 34 }[t.why ?? 'own'] ?? 20); add('A lower price', clamp(((t.oldPrice! - t.price) / t.oldPrice!) * (mind.priority === 'price' || t.why === 'price' ? 130 : 60), 0, 30)); if (t.delay) add('A month off, with their place kept', t.why === 'summer' ? 30 : 14); }
+    if (t.topic === 'stay') { add({ own: 'Their life has changed', summer: 'Summer plans', unhappy: 'They are not happy', price: 'The price rise', center: 'The half-price center' }[t.why ?? 'own'] ?? 'Their reasons', { own: 14, summer: 24, unhappy: 28, price: 34, center: 20 }[t.why ?? 'own'] ?? 20); add('A lower price', clamp(((t.oldPrice! - t.price) / t.oldPrice!) * (mind.priority === 'price' || t.why === 'price' ? 130 : 60), 0, 30)); if (t.delay) add('A month off, with their place kept', t.why === 'summer' ? 30 : 14); }
     add('How much they trust you', (s.trust - 50) * 0.6);
   }
+  if (s && !s.adult && t.topic !== 'stay' && centerPull(w, s.district)) add('A half-price center near them', -12 * centerPull(w, s.district));
+  if (s && t.topic === 'price') { const soft = (growth(w).demand - 1) * 60; add(soft < 0 ? 'Families are careful with money this year' : 'People are spending more this year', clamp(soft, -10, 6)); }
   if (c) add('How well you know each other', c.stance);
   add('Your reputation', (w.business.reputation - 50) * (c ? 0.6 : 0.4));
   add('What they remember about you', memoryOf(w, mind));

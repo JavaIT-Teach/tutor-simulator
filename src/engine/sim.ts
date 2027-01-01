@@ -4,8 +4,7 @@ import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, W
 import {
   clone,  PARTS, PERIODS, period, payIn, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
-  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on,
-} from './core';
+  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on, livingNow } from './core';
 import { once } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent, stageOf } from './effects';
@@ -24,6 +23,8 @@ import { salesWeek } from './sales';
 import { tidy } from './tidy';
 import { answerArrives, courseGain, jobDay, jobMonth, jobWeek } from './job';
 import { projectDay } from './meeting';
+import { autumn, centerPull, holdPlace, isAhead, settle, soloDay, summerIs, wantsBack } from './solo';
+import { centerAge, growth, hardTimes } from './economy';
 import { solve } from './duty';
 import { agencyDay, brandMonth } from './chain';
 import { dealOn, drawFolk, drawName, meet, newMind, newParent, payerOf } from './people';
@@ -90,9 +91,9 @@ export function joinGroup(w: World, s: Student, groupId: number, causes: Cause[]
 }
 
 export function chargeFee(w: World, s: Student) {
-  const late = rand(w) > Math.min(0.99, s.reliability + signed(w));
+  const late = rand(w) > Math.min(0.99, s.reliability + signed(w) - hardTimes(w).late);
   const months = s.prepaid ?? 1; delete s.prepaid;
-  const e = owe(w, 'fees', s.price * months, `${s.name}, ${months > 1 ? `months ${s.feeCount + 1} to ${s.feeCount + months}` : `month ${s.feeCount + 1}`}`, { studentId: s.id });
+  const from = w.date, to = addMonths(s.joinedOn!, s.feeCount + months), e = owe(w, 'fees', s.price * months, `${s.name}, ${months > 1 ? `months ${s.feeCount + 1} to ${s.feeCount + months}` : `month ${s.feeCount + 1}`}`, { studentId: s.id, span: [from, to] });
   s.feeCount += months;
   s.nextFeeOn = addMonths(s.joinedOn!, s.feeCount);
   if (!late || months > 1) { e.paidOn = w.date; return; }
@@ -101,7 +102,8 @@ export function chargeFee(w: World, s: Student) {
 }
 
 export function studentLeaves(w: World, s: Student, causes: Cause[], detail: string) {
-  if (s.status === 'active') leavingFee(w, s);
+  if (s.status === 'active' && !isAhead(w, s) && s.nextFeeOn) leavingFee(w, s);
+  settle(w, s);
   s.status = 'left';
   const good = s.satisfaction >= 65;
   w.business.reputation = clamp(w.business.reputation + (s.satisfaction - 60) / 12);
@@ -230,6 +232,8 @@ function fire(w: World, d: Scheduled) {
     if (s && (s.status === 'active' || s.status === 'paused')) { s.price = Number(d.ctx.price); log(w, 'money', `${payerOf(s)}’s new price has started`, { detail: `${money(s.price)} a month.` }); }
     return;
   }
+  if (d.def === 'sys:autumn') { autumn(w, s); return; }
+  if (d.def === 'refund' && !s) return;
   if (d.def === 'sys:back') { if (s?.status === 'paused') { s.status = 'active'; log(w, 'students', `${s.name} is back after a month off`, { tone: 'good' }); } return; }
   // someone who left in the meantime cannot have a problem with you
   if (s && s.status !== 'active' && d.def !== 'trial' && d.def !== 'late') return;
@@ -259,7 +263,7 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
     { label: 'The tutor who sends you students', add: dealOn(w, 'tutor') ? num(w, 'deal.tutorRate') : 0 },
     { label: 'Your channel', add: canAdvertise(w) ? w.business.audience * num(w, 'demand.perFollower') : 0 },
   ];
-  const k = roomToGrow(w) * knob(w, 'demand') * num(w, `season.m${monthOf(w.date)}`) * (period(w.date)?.demand ?? 1) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base) * (on(w, 'dates') ? 0.94 : 1);
+  const k = roomToGrow(w) * knob(w, 'demand') * growth(w).demand * num(w, `season.m${monthOf(w.date)}`) * (period(w.date)?.demand ?? 1) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base) * (on(w, 'dates') ? 0.94 : 1);
   return { rate: parts.reduce((s, p) => s + p.add, 0) * k, parts };
 }
 
@@ -303,7 +307,7 @@ export function salaryFor(w: World, monthStart: ISODate): number {
 const onDay = (w: World, day: number) => dayOf(w.date) === Math.min(day, daysInMonth(yearOf(w.date), monthOf(w.date)));
 
 function monthlyMoney(w: World) {
-  const living = livingCharge(Math.round(w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1)), dayOf(w.date));
+  const living = livingCharge(livingNow(w), dayOf(w.date));
   if (living) post(w, 'living', -living, 'Living costs');
   if (dayOf(w.date) === 1) { crewDay(w); if (w.agency) post(w, 'office', -num(w, 'office.agency'), 'Consulting agency'); }
   if (w.business.lease && dayOf(w.date) === 1) post(w, 'room', -Math.round(w.business.lease.monthly * knob(w, 'rent')), 'Rent for your room');
@@ -319,19 +323,22 @@ function monthlyMoney(w: World) {
 export function leaveRisk(w: World, s: Student) {
   // few people stop shortly before their test
   // the first month is a test for everybody
-  const fresh = s.feeCount <= 1 && daysBetween(s.joinedOn!, w.date) < 45, own = knob(w, 'leave') * (fresh ? num(w, 'stay.firstLeave') * clamp(1 - (s.satisfaction - 65) * 0.03, 0.4, 1.8) : num(w, 'stay.baseLeave')) / 100 * (!fresh && s.aim && daysBetween(w.date, s.aim.by) < 120 ? 0.5 : 1);
-  const summer = [6, 7, 8].includes(monthOf(w.date)) ? num(w, 'stay.summerLeave') / 100 * (s.adult ? 0.5 : 1) : 0;
+  const fresh = (s.feeCount <= 1 || isAhead(w, s)) && daysBetween(s.joinedOn!, w.date) < 45, own = knob(w, 'leave') * hardTimes(w).leave * (fresh ? num(w, 'stay.firstLeave') * clamp(1 - (s.satisfaction - 65) * 0.03, 0.4, 1.8) : num(w, 'stay.baseLeave')) / 100 * (!fresh && s.aim && daysBetween(w.date, s.aim.by) < 120 ? 0.5 : 1);
+  const summer = [6, 7, 8].includes(monthOf(w.date)) ? num(w, 'stay.summerLeave') / 100 * (s.adult ? 0.5 : summerIs(w, 'course') ? 0.5 : 1) : 0;
+  const center = s.adult ? 0 : centerPull(w, s.district) * num(w, 'center.leave') / 100 * (s.mind.priority === 'price' ? 2 : 1) * (centerAge(w, s.district) < 183 ? 1 : 0.4);
   const unhappy = Math.max(0, 58 - s.satisfaction) * 0.018;
-  return { own, summer, unhappy };
+  return { own, summer, unhappy, center };
 }
 function fees(w: World) {
   for (const s of w.students) {
-    if (s.status !== 'active' || !s.nextFeeOn || s.nextFeeOn > w.date) continue;
+    if (s.status !== 'active' || !s.nextFeeOn) continue;
+    if (s.nextFeeOn > w.date) { wantsBack(w, s); continue; }
     const r = leaveRisk(w, s);
     const x = rand(w);
-    if (x < r.own + r.summer + r.unhappy) {
-      const why = x < r.own ? 'own' : x < r.own + r.summer ? 'summer' : 'unhappy';
-      const label = { own: s.feeCount <= 1 ? pick(w, ['They only wanted to try it', 'They tried two teachers and chose the other', 'It did not fit their week']) : pick(w, ['A change in their schedule', 'A move to another part of the city', 'Money is short at home']), summer: 'Summer plans', unhappy: 'They are not happy with the lessons' }[why];
+    if (x < r.own + r.summer + r.unhappy + r.center) {
+      const why = x < r.own ? 'own' : x < r.own + r.summer ? 'summer' : x < r.own + r.summer + r.unhappy ? 'unhappy' : 'center';
+      if (why === 'summer' && holdPlace(w, s)) continue;
+      const label = { own: s.feeCount <= 1 ? pick(w, ['They only wanted to try it', 'They tried two teachers and chose the other', 'It did not fit their week']) : pick(w, ['A change in their schedule', 'A move to another part of the city', 'Money is short at home']), summer: 'Summer plans', unhappy: 'They are not happy with the lessons', center: 'A half-price center opened near them' }[why];
       ask(w, 'leaving', { sid: s.id, why }, [{ label }, ...factorCauses(s, -1)]);
     } else chargeFee(w, s);
   }
@@ -369,6 +376,8 @@ function monthReview(w: World) {
     w.business.reputation = clamp(w.business.reputation + clamp((avg - 60) * 0.05, -2, 2) * Math.min(1, active.length / 5) * (avg > 60 ? Math.min(1, (100 - w.business.reputation) / 50) : 1));
   }
   for (const s of active) spread(w, s, (s.satisfaction - 62) * 0.03);
+  // a bad name fades when nothing feeds it
+  if (w.real && w.business.reputation < 38) w.business.reputation += (38 - w.business.reputation) * 0.08;
   const t = teamMonth(w);
   if (t.quits && !keep(w, t.quits, t.causes)) addCard(w, 'staffQuits', { wid: t.quits.id }, t.causes);
   brandMonth(w);
@@ -426,6 +435,7 @@ export function tick(w: World) {
   if (openGroups(w).some((g) => g.place === 'room' && g.lessons === 6) && !w.contacts.some((c) => c.kind === 'landlord')) meet(w, 'landlord', 0);
   if (dayOf(w.date) === 1) { monthReview(w); tidy(w); }
   if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room' && !g.at)) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
+  soloDay(w);
   campaignDay(w);
   if (chance(w, Math.min(0.6, enquiryRate(w).rate))) {
     const { parts } = enquiryRate(w);
@@ -490,7 +500,7 @@ function plan(w: World, days: number): Upcoming[] {
     const h = holiday(d);
     if (h) add(d, h, 'life');
     const day = dayOf(d), last = daysInMonth(yearOf(d), monthOf(d));
-    const living = livingCharge(Math.round(w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1)), day);
+    const living = livingCharge(livingNow(w), day);
     if (day === 1 && w.staff.length) add(d, 'Pay your team', 'cost');
     if (day === DEBT_DAY && w.debts.length) add(d, `Debts ${money(w.debts.reduce((n, x) => n + Math.min(x.left, x.monthly), 0))}`, 'cost');
     if (day === 1 && w.business.lease) add(d, `Rent for your room ${money(w.business.lease.monthly)}`, 'cost');

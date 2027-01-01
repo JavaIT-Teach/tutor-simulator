@@ -2,7 +2,7 @@ import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Result, Student, World } from './types';
 import {
   canTakeGroup, groupName, clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
-  SPACES, isSelf, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance,
+  SPACES, isSelf, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance,  livingNow,
 } from './core';
 import { addDays, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
@@ -24,6 +24,7 @@ import { delegate, helper } from './team';
 import { STUDY_CARDS } from './study';
 import { PRO_CARDS } from './pros';
 import { JOB_CARDS, noticeEnd } from './job';
+import { SOLO_CARDS, settle } from './solo';
 import { MEETING_CARDS, isMeeting, meet, meetingView } from './meeting';
 import { QUEST_CARDS } from './quest';
 import { books } from './finance';
@@ -56,6 +57,7 @@ function quoteOf(w: World, s: Student) {
 const CARDS: Record<string, Handler> = {
   ...OFFICE_CARDS,
   ...JOB_CARDS,
+  ...SOLO_CARDS,
   enquiry: {
     view(w, c) {
       const s = subjectOf(w, c)!;
@@ -190,7 +192,7 @@ const CARDS: Record<string, Handler> = {
       if (id === 'half') {
         const half = Math.round(e.amount / 2);
         e.amount -= half; e.paidOn = w.date; e.date = w.date;
-        const rest = owe(w, 'fees', half, `${s.name}, second half`, { studentId: s.id, dueOn: addDays(w.date, 14) });
+        const rest = owe(w, 'fees', half, `${s.name}, second half`, { studentId: s.id, dueOn: addDays(w.date, 14), ...(e.span && { span: e.span }) });
         w.scheduled = w.scheduled.filter((x) => x !== sched);
         later(w, 14, 'sys:pay', { eid: rest.id });
         s.trust = clamp(s.trust + 6); remember(w, s.mind, 'You let them pay in two parts', 6);
@@ -214,6 +216,7 @@ const CARDS: Record<string, Handler> = {
         price: `“We talked about it at home,” says ${payerOf(s)}. The new price did not go down well.`,
         own: `${payerOf(s)} explains that something has changed at home and lessons no longer fit.`,
         summer: 'School is out and nobody wants to sit in a classroom. They may stop until autumn.',
+        center: `${payerOf(s)} has seen the new center in the school. It costs half of what you ask.`,
         unhappy: 'They are choosing their words carefully. It is clear they have been thinking about this for a while.',
       }[String(c.ctx.why) as 'own'];
       return {
@@ -227,16 +230,16 @@ const CARDS: Record<string, Handler> = {
       };
     },
     resolve(w, c, id) {
-      const s = subjectOf(w, c)!, why = String(c.ctx.why) as 'own' | 'summer' | 'unhappy' | 'price';
+      const s = subjectOf(w, c)!, why = String(c.ctx.why) as 'own' | 'summer' | 'unhappy' | 'price' | 'center';
       if (id === 'talk') { openTalk(w, 'stay', { sid: s.id, price: s.price, oldPrice: s.price, why }, c.causes); return NOTHING; }
       const trust = { label: 'How much they trust you', add: (s.trust - 50) * 0.008 };
       if (id === 'bye') {
         s.trust = clamp(s.trust + 5);
-        if (chance(w, why === 'unhappy' ? 0.08 : 0.45)) later(w, randInt(w, 50, 160), 'sys:return', { sid: s.id }, [{ label: 'You parted on good terms' }]);
+        const fall = w.real && why === 'summer'; if (chance(w, why === 'unhappy' ? 0.08 : 0.45)) later(w, fall ? Math.max(5, daysBetween(w.date, `${w.date.slice(0, 4)}-09-01`) + randInt(w, 0, 20)) : randInt(w, 50, 160), 'sys:return', { sid: s.id }, [{ label: 'You parted on good terms' }]);
         studentLeaves(w, s, c.causes, 'You wished them well.');
         return { title: 'A good goodbye', text: `You send ${s.name} a short list of what to practise next. The door is open.`, causes: c.causes };
       }
-      const base = { offer: { own: 0.18, summer: 0.4, unhappy: 0.42, price: 0.6 }, hurry: { own: 0.12, summer: 0.3, unhappy: 0.22, price: 0.25 } }[id as 'offer'][why];
+      const base = { offer: { own: 0.18, summer: 0.4, unhappy: 0.42, price: 0.6, center: 0.5 }, hurry: { own: 0.12, summer: 0.3, unhappy: 0.22, price: 0.25, center: 0.1 } }[id as 'offer'][why];
       const r = roll(w, base, [trust, { label: 'What they remember about you', add: memoryOf(w, s.mind) * 0.01 }]);
       const causes = [...c.causes, ...r.causes];
       if (r.ok) {
@@ -544,7 +547,7 @@ const CARDS: Record<string, Handler> = {
 
 export const lowPrice = (p: number) => Math.round((p * 0.85) / 10_000) * 10_000;
 const SELL = [1_500_000, 1_000_000, 600_000, 200_000];
-const loanSize = (w: World) => Math.ceil((Math.max(0, -cash(w)) + w.setup.monthlyExpenses) / 500_000) * 500_000 || 500_000;
+const loanSize = (w: World) => Math.ceil((Math.max(0, -cash(w)) + livingNow(w)) / 500_000) * 500_000 || 500_000;
 
 Object.assign(DECK, CARDS);
 export function viewCard(w: World, c: Card): CardView {
@@ -668,10 +671,10 @@ export const moveGroup = (w0: World, gid: number, place: 'room' | 'online', at?:
 });
 export const closeGroup = (w0: World, gid: number) => act(w0, (w) => {
   for (const s of membersOf(w, gid)) {
-    // money paid ahead goes back, in whole months
+    // what they paid for and did not get goes back
     const ahead = s.nextFeeOn ? Math.floor(daysBetween(w.date, s.nextFeeOn) / 30) : 0;
     const paid = w.ledger.filter((e) => e.studentId === s.id).at(-1)?.paidOn;
-    if (ahead > 0 && (paid || s.earned)) post(w, 'fees', -ahead * s.price, `Refund to ${s.name}`);
+    if (!settle(w, s, 1, true) && ahead > 0 && (paid || s.earned)) post(w, 'fees', -ahead * s.price, `Refund to ${s.name}`);
     addToFactor(s, 'You closed their group', -15); studentLeaves(w, s, [{ label: 'You closed the group' }], 'Their group was closed.'); }
   closeEmpty(w);
 });

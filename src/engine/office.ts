@@ -1,7 +1,8 @@
 import supplies from '../data/supplies.json';
 import type { Card, CardView, Cause, Debt, Kit, Result, Staff, World } from './types';
-import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, isSelf, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
+import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, isSelf, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week, livingNow } from './core';
 import { addDays, addMonths, dayOf, daysBetween, monthOf, showDate, yearOf } from './dates';
+import { isAhead } from './solo';
 import { addCard, later, studentLeaves } from './sim';
 import { roll } from './effects';
 import { payerOf, remember } from './people';
@@ -78,7 +79,7 @@ export const taxBill = (w: World, turnover: number, month: number) => ({
   staff: month === 1 ? Math.round(num(w, 'tax.baseUnit') * num(w, 'law.staffSocial')) * w.staff.filter((s) => s.papers !== 'none').length : 0,
 });
 export function taxDay(w: World, from: string, to: string, name: string) {
-  const b = taxBill(w, totals(w, from, to).by.fees ?? 0, monthOf(w.date)), sum = b.turnover + b.social + b.staff;
+  const b = taxBill(w, Math.max(0, totals(w, from, to).by.fees ?? 0), monthOf(w.date)), sum = b.turnover + b.social + b.staff;
   if (!sum) return;
   if (papersBy(w) === 'me') {
     const tired = Math.max(0, 55 - w.me.energy) * 0.004, busy = week(w).rest < num(w, 'time.restNeed') ? 0.05 : 0;
@@ -148,17 +149,18 @@ function bank(w: World, causes: Cause[] = []): Result {
   log(w, 'money', `You borrowed ${money(n)} from a bank`, { detail: `${money(w.debts.at(-1)!.monthly)} a month from now on.`, major: true, causes });
   return { title: `The bank lends you ${money(n)}`, text: `You pay back ${money(w.debts.at(-1)!.monthly)} on day ${DEBT_DAY} of every month.`, causes: r.causes, tone: 'good' };
 }
-export const aheadBlock = (w: World) => !activeStudents(w).some((s) => !s.prepaid) ? 'No students to ask' : w.seen.ahead && daysBetween(w.seen.ahead, w.date) < 120 ? 'You asked them not long ago' : undefined;
+export const aheadBlock = (w: World) => !activeStudents(w).some((s) => !isAhead(w, s)) ? 'No students to ask' : w.seen.ahead && daysBetween(w.seen.ahead, w.date) < 120 ? 'You asked them not long ago' : undefined;
 /** Offer everybody 10% off for paying the next three months today. The money is earned later, so later is thinner. */
 function ahead(w: World, causes: Cause[] = []): Result {
   w.seen.ahead = w.date; let n = 0, sum = 0;
   for (const s of activeStudents(w)) {
-    if (s.prepaid || rand(w) > clamp(0.22 + (s.trust - 50) * 0.008 + (s.mind.priority === 'price' ? 0.18 : 0), 0.03, 0.75)) { s.trust = clamp(s.trust - 1.5); continue; }
-    const pay = Math.round(s.price * 3 * 0.9 / 10_000) * 10_000; post(w, 'fees', pay, `${s.name}, three months ahead`, { studentId: s.id });
+    if (isAhead(w, s)) continue;
+    if (rand(w) > clamp(0.22 + (s.trust - 50) * 0.008 + (s.mind.priority === 'price' ? 0.18 : 0), 0.03, 0.75)) { s.trust = clamp(s.trust - 1.5); continue; }
+    const pay = Math.round(s.price * 3 * 0.9 / 10_000) * 10_000; post(w, 'fees', pay, `${s.name}, three months ahead`, { studentId: s.id, span: [s.nextFeeOn!, addMonths(s.joinedOn!, s.feeCount + 3)] });
     s.feeCount += 3; s.nextFeeOn = addMonths(s.joinedOn!, s.feeCount); n++; sum += pay;
   }
   log(w, 'money', `${n} paid three months ahead`, { detail: n ? `${money(sum)} today, and nothing from them until then.` : 'Nobody took the offer.', causes });
-  return { title: n ? `${n} say yes` : 'Nobody takes it', text: n ? `${money(sum)} arrives today. Those months are now spent money.` : 'Three people ask if everything is all right.', causes };
+  return { title: n ? `${n} say yes` : 'Nobody takes it', text: n ? `${money(sum)} arrives today. You still owe those lessons.` : 'Three people ask if everything is all right.', causes };
 }
 export const kitValue = (w: World) => w.kit.reduce((n, k) => n + Math.max(0, resale(w, k)), 0);
 function sellKit(w: World): Result { const n = kitValue(w); post(w, 'supplies', n, 'Sold your teaching things'); w.kit = []; return { title: `You sell it all for ${money(n)}`, text: 'The shelf looks strange with nothing on it.', causes: [] }; }
@@ -283,7 +285,7 @@ export const OFFICE_CARDS: Record<string, Handler> = {
       if (id === 'small') { drop(w); return end('Small again', 'One bag, one notebook, and only the groups you teach yourself. It is lighter than you expected.'); }
       if (id === 'work') { drop(w); w.commitments = w.commitments.filter((x) => x.label !== 'Part-time work'); w.commitments.push({ id: newId(w), label: 'Full-time job', hours: 35, until: addDays(w.date, 120), weeklyPay: Math.round(num(w, 'job.backPay')) }); return end('A badge on a string', 'The coffee is free. You mark homework on the bus.'); }
       if (id === 'hand') { const n = practiceValue(w); for (const s of activeStudents(w)) { s.satisfaction = Math.max(s.satisfaction, 60); studentLeaves(w, s, [{ label: 'You handed your students over' }], 'They have a new tutor now.'); } drop(w); post(w, 'event', n, 'Another tutor took over your students'); w.me.energy = clamp(w.me.energy + 15); return end('An empty calendar', 'You introduce everyone to their new tutor, one by one. Two of them cry, and one of those is you.'); }
-      const need = Math.ceil((Math.max(0, -cash(w)) + w.setup.monthlyExpenses * 2) / 500_000) * 500_000; w.loan += need; post(w, 'loan', need, 'Borrowed from family'); w.me.family = clamp(w.me.family - 22);
+      const need = Math.ceil((Math.max(0, -cash(w)) + livingNow(w) * 2) / 500_000) * 500_000; w.loan += need; post(w, 'loan', need, 'Borrowed from family'); w.me.family = clamp(w.me.family - 22);
       return end('Everybody is at the table', `Nobody shouts, which is worse. They find ${money(need)}. Your uncle has opinions about spreadsheets.`);
     },
   },

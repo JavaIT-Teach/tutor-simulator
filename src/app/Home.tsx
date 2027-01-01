@@ -1,3 +1,4 @@
+import { owedLessons } from '../engine/solo';
 import { useEffect, useRef, useState } from 'react';
 import type { Card, Result, World } from '../engine/types';
 import { activeStudents, canTeach, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
@@ -131,7 +132,7 @@ function Goal({ w }: { w: World }) {
 const KIND = { money: 'coin', cost: 'coin', life: 'sun', key: 'goal' } as const;
 
 export function Home({ w, onChoose, go, running, told, more }: { told?: Result; more: () => void; w: World; onChoose: (card: number, id: string) => void; go: (t: string) => void; running: boolean }) {
-  const o = outlook(w), m = monthlyPicture(w), owed = unpaid(w).reduce((s, e) => s + e.amount, 0), c = curve(w);
+  const owe = owedLessons(w), o = outlook(w), m = monthlyPicture(w), owed = unpaid(w).reduce((s, e) => s + e.amount, 0), c = curve(w);
   const card = w.inbox[0];
   const next = upcoming(w, 45).filter((u, i, all) => u.kind !== 'cost' || all.findIndex((x) => x.kind === 'cost') === i).slice(0, 3);
   return (
@@ -142,6 +143,7 @@ export function Home({ w, onChoose, go, running, told, more }: { told?: Result; 
         : <div className="stage"><Strip w={w} /><Room w={w} moving={running} /><p className="clear">{isOff(w) ? `You are off until ${showDate(w.me.offUntil!)}.` : hintFor(w, go)}</p></div>}
       <section className="panel top">
         <div className="row"><p className="cash"><Money n={cash(w)} glide /><Change w={w} /></p><b className={`pill ${o.tone}`}>{o.word}</b></div>
+        {owe >= Math.max(1, cash(w)) * 0.1 && <p className="muted small"><Money n={owe} /> of it is for lessons you still owe.</p>}
         <Runway past={c.past} next={c.next} label={o.text} />
         <dl className="stats">
           <div><dt>A month</dt><dd className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} glide /></dd></div>

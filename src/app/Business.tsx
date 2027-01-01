@@ -3,6 +3,7 @@ import type { Result, World } from '../engine/types';
 import { activeStudents, cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
 import { correctCash, repay, setFrugal, setPrice } from '../engine/cards';
 import { showDate } from '../engine/dates';
+import { owedLessons } from '../engine/solo';
 import { Books } from './Pros';
 import { Debts, Papers, Things } from './Office';
 import { Money, NumField, Section, Sheet } from './ui';
@@ -14,11 +15,17 @@ export function Business({ w, apply, go, report }: { go: (t: string) => void; re
   const most = Math.max(1, ...lines.map(([, v]) => Math.abs(v)));
   const roomCost = b.lease?.monthly ?? roomCostPerMonth(w), need = Math.max(1, Math.ceil(roomCost / Math.max(1, b.price)));
   const ledger = w.ledger.filter((e) => e.paidOn && !e.void).sort((a, c) => (a.paidOn! < c.paidOn! ? 1 : a.paidOn! > c.paidOn! ? -1 : c.id - a.id));
+  const owe = owedLessons(w), mineShare = Math.max(0, Math.min(1, (cash(w) - owe) / Math.max(1, cash(w))));
   const open = (k: 'price' | 'cash') => { setN(k === 'price' ? b.price : Math.max(0, cash(w))); setEdit(k); };
   return (
     <main>
       <h1>Money</h1>
       {(w.staff.length > 0 || activeStudents(w).length >= 15) && <Section title="What to do about money"><Books w={w} go={go} report={report} /></Section>}
+      {owe > 0 && <Section title="Whose money is it?">
+        <div className="whose" role="img" aria-label={`${Math.round(mineShare * 100)}% of your cash is yours`}><i style={{ transform: `scaleX(${mineShare})` }} /></div>
+        <p className="row"><span>Yours</span><b className={cash(w) - owe < 0 ? 'bad' : 'good'}><Money n={cash(w) - owe} /></b></p>
+        <p className="row"><span>Lessons you still owe</span><b><Money n={owe} /></b></p>
+      </Section>}
       <Papers w={w} apply={apply} />
       <Section title="Price" aside={<button className="link" onClick={() => open('price')}>Change</button>}>
         <p><b><Money n={b.price} /></b> a month</p>

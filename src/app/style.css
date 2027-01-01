@@ -264,3 +264,4 @@ nav { display: grid; grid-template-columns: repeat(6, 1fr); } nav { margin-top: 
 .jobkey { display: flex; gap: 16px; color: var(--muted); } .jobkey i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--line); margin-right: 6px; vertical-align: -1px; }
 .actions.stack { display: grid; gap: 10px; }
 .jobs .row { align-items: start; } .jobs .row > .num { display: grid; justify-items: end; } .jobs .row > .num > small { display: block; } .jobs .row + .row { align-items: center; } .jobline > span > small { display: block; } .jobline .num, .jobline b { white-space: nowrap; }
+.whose { height: 14px; border-radius: 7px; background: #e0a81f; overflow: hidden; margin: 10px 0; } .whose i { display: block; height: 100%; background: var(--teal); transform-origin: left; transition: transform .5s; }

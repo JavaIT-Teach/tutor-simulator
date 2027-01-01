@@ -1,4 +1,10 @@
 [
+  {"id":"center.price","group":"Demand","name":"Price of a city center inside a school, compared with the usual price","value":50,"unit":"%","label":"verified","source":"https://www.spot.uz/ru/2026/12/30/school-centers","note":"Planned in 79 schools. Most pupils pay half and poor families pay nothing. No opening dates are known, so the game guesses them."},
+  {"id":"center.pull","group":"Demand","name":"New pupils lost when one opens in a district","value":22,"unit":"%","label":"guess"},
+  {"id":"center.leave","group":"Students","name":"Extra pupils who leave for it","value":5,"unit":"% a month","label":"guess","note":"More for families who watch the price, fewer after the first half year."},
+  {"id":"summer.hold","group":"Students","name":"Fee to keep a place over the summer","value":30,"unit":"% of one month","label":"guess"},
+  {"id":"summer.holdYes","group":"Students","name":"Families who agree to that fee","value":55,"unit":"%","label":"guess"},
+  {"id":"summer.course","group":"Students","name":"Materials for a summer course","value":900000,"unit":"sum","label":"guess"},
   {"id":"time.available","group":"Time and energy","name":"Usable hours in a week","value":84,"unit":"hours","label":"guess","note":"168 hours minus 56 for sleep and 28 for meals, washing and chores."},
   {"id":"time.restNeed","group":"Time and energy","name":"Rest needed each week","value":25,"unit":"hours","label":"guess","note":"Below this, energy falls."},
   {"id":"time.familyNeed","group":"Time and energy","name":"Family time that keeps things steady","value":10,"unit":"hours a week","label":"guess"},

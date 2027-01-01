@@ -55,6 +55,8 @@ export type MoneyCategory =
 export interface LedgerEntry {
   id: number; date: ISODate; category: MoneyCategory; amount: number; // whole sum; minus = money out
   note: string; dueOn: ISODate; paidOn?: ISODate; void?: boolean; studentId?: number; logId?: number;
+  /** The days this fee pays for. Lessons after today are still owed. */
+  span?: [ISODate, ISODate];
   /** Many old lines of one month, added up. */
   sum?: boolean;
 }
@@ -268,6 +270,10 @@ export interface World {
   fullTime?: boolean;
   /** Careers that began with the checked numbers of January 2027. */
   real?: boolean;
+  /** What you decided for the summer of this year. */
+  summer?: { year: number; plan: 'hold' | 'course' | 'keep' };
+  /** What you did about a half-price center, by district. */
+  centers?: Record<string, 'proof' | 'cut' | 'run'>;
   /** People who left long ago. Never changed, only added to. */
   past?: Student[];
   quest?: Quest; projects?: Project[]; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];

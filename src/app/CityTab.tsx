@@ -1,3 +1,5 @@
+import { centerHere } from '../engine/economy';
+import { centerPrice } from '../engine/solo';
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
 import { DISTRICTS, SPACES, activeStudents, allSites, managerOf, roomsAt, usedShare, siteOf, sitesOf, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
@@ -33,11 +35,12 @@ export function CityTab({ w, apply, report, go, start }: { start?: 'map' | 'ads'
       {page === 'ads' ? <Marketing w={w} apply={apply} report={report} advertise={() => setOpen('ads')} /> : page === 'chain' ? <Chain w={w} apply={apply} report={report} go={go} place={() => { setPage('map'); setSel(w.business.base); setOpen('place'); }} open={(d) => { if (d) setSel(d); setPage('map'); setOpen('new'); }} /> : <>
       <div className="chips" role="group" aria-label="What the height shows">{LENS.map(([id, t]) => <button key={id} aria-pressed={lens === id} onClick={() => setLens(id)}>{t}</button>)}</div>
       <City sel={sel} onSel={setSel} words={(d) => `${districtName(d)}, ${LENS.find(([l]) => l === lens)![1]} ${Math.round(spreadOut(lens, d) * 100)} out of 100, ${mine(d)} students`}
-        towers={DISTRICTS.map((d) => ({ id: d.id, v: spreadOut(lens, d.id), pins: mine(d.id), base: hereAlready(w, d.id), rival: w.rivals.some((r) => r.district === d.id), live: live.some((x) => x.district === d.id) }))} />
+        towers={DISTRICTS.map((d) => ({ id: d.id, v: spreadOut(lens, d.id), pins: mine(d.id), base: hereAlready(w, d.id), rival: centerHere(w, d.id) || w.rivals.some((r) => r.district === d.id), live: live.some((x) => x.district === d.id) }))} />
       <section className="panel" aria-live="polite">
         <header className="row"><h2>{here.name}</h2>{hereAlready(w, sel) && <i className="tag mine">you teach here</i>}</header>
         <p className="muted small">{here.look}</p>
         <div className="bars">{LENS.map(([l, t]) => <div key={l} role="img" aria-label={`${t}: ${Math.round(spreadOut(l, sel) * 100)} out of 100`}><span>{t}</span><i><b className={l === 'rent' || l === 'rivals' ? 'warm' : ''} style={{ transform: `scaleX(${spreadOut(l, sel)})` }} /></i></div>)}</div>
+        {centerHere(w, sel) && <p className="row small"><span><i className="cube" />City center in a school</span><b className={centerPrice(w) < w.business.price ? 'bad' : 'good'}><Money n={centerPrice(w)} /></b></p>}
         {rivals.map((r) => <p key={r.id} className="row small"><span><i className="cube" />{r.name}</span><b className={r.price < w.business.price ? 'bad' : 'good'}><Money n={r.price} /></b></p>)}
         <div className="actions"><button className="primary" onClick={() => setOpen('ads')}>Advertise</button>{!hereAlready(w, sel) && <button onClick={() => setOpen('new')}>Open here too</button>}{(sel === w.business.base || !hereAlready(w, sel)) && <button className="quiet" onClick={() => setOpen('place')}>{sel === w.business.base ? 'Change the room' : 'Move here'}</button>}</div>
       </section>

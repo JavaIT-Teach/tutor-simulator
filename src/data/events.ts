@@ -1,4 +1,5 @@
 import { MORE_EVENTS } from './events2';
+import { SOLO_EVENTS } from './events10';
 import { LIFE_EVENTS } from './events4';
 import { OFFICE_EVENTS } from './events6';
 import { TEAM_EVENTS } from './events5';
@@ -17,7 +18,9 @@ export type Metric =
   | 'students' | 'waiting' | 'roomGroups' | 'onlineGroups' | 'month' | 'daysIn' | 'canTeach' | 'canAdvertise'
   | 'onNotice' | 'employed' | 'familyPlan' | 'spare' | 'progress' | 'memory' | 'permit' | 'campaigns' | 'ownRoom' | 'standing' | 'thanks' | 'staff' | 'teachers' | 'assistants' | 'receipts' | 'debts' | 'copied' | 'registered' | 'reached' | 'missed' | 'stage' | 'branches'
   /** Real numbers of the business: rooms in use in the fullest and the emptiest branch, pay as a part of fees, students who reach their goal (all in percent), months of fees in cash, and the mood of the team. */
-  | 'use' | 'useLow' | 'wageShare' | 'pass' | 'cashMonths' | 'teamMood';
+  | 'use' | 'useLow' | 'wageShare' | 'pass' | 'cashMonths' | 'teamMood'
+  /** Groups in your home, groups in rooms by the hour, the part of your cash that is for lessons not taught yet (percent), and the city: -1 hard times, 1 good times. */
+  | 'homeGroups' | 'hourGroups' | 'owed' | 'times';
 
 export type Fx =
   | { op: 'cash'; amount: number; note: string }
@@ -361,4 +364,4 @@ const CORE: EventDef[] = [
   },
 ];
 
-export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS, ...LEADER_EVENTS, ...BIG_EVENTS, ...BOARD_EVENTS];
+export const EVENTS: EventDef[] = [...CORE, ...MORE_EVENTS, ...SOLO_EVENTS, ...MARKET_EVENTS, ...LIFE_EVENTS, ...TEAM_EVENTS, ...OFFICE_EVENTS, ...LEADER_EVENTS, ...BIG_EVENTS, ...BOARD_EVENTS];

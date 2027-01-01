@@ -1,8 +1,9 @@
 /** The road from a hired teacher to a chain, and what leaving the job would really mean. */
 import type { World } from './types';
-import { activeStudents, branches, canTeach, cash, clamp, groupMax, isRegistered, isTrader, managerOf, monthlyPicture, num, payIn, period, roomCostPerMonth, teachers, totals, usedShare, waiting, working } from './core';
+import { activeStudents, branches, canTeach, cash, clamp, groupMax, isRegistered, isTrader, livingNow as living, managerOf, monthlyPicture, num, payIn, period, roomCostPerMonth, teachers, totals, usedShare, waiting, working } from './core';
 import { addDays, monthOf } from './dates';
 import { enquiryRate } from './sim';
+import { freeCash } from './solo';
 
 export const STEPS = ['Hired', 'Job and own students', 'On your own', 'Own room or first teacher', 'Center', 'Second branch', 'Chain'] as const;
 export function stepNow(w: World): number {
@@ -18,10 +19,10 @@ export function stepNow(w: World): number {
 export interface Need { label: string; now: number; text: string }
 const need = (label: string, have: number, want: number, text?: string): Need => ({ label, now: clamp(want ? have / want : 1, 0, 1), text: text ?? `${Math.min(Math.round(have), 999)} of ${Math.round(want)}` });
 const yes = (label: string, ok: boolean): Need => ({ label, now: ok ? 1 : 0, text: ok ? 'Yes' : 'Not yet' });
-const living = (w: World) => w.setup.monthlyExpenses * (w.frugal ? 0.8 : 1);
 /** What your own students leave you in a month. */
 export const ownIncome = (w: World) => Math.max(0, monthlyPicture(w).business);
-const months = (w: World, cost: number) => Math.max(0, cash(w)) / Math.max(1, cost);
+/** Money for lessons you have not taught is not savings. */
+const months = (w: World, cost: number) => Math.max(0, freeCash(w)) / Math.max(1, cost);
 export function needs(w: World, step = stepNow(w)): Need[] {
   const n = activeStudents(w).length, saved = (m: number) => need(`Savings for ${m} months`, months(w, living(w)), m, `${Math.min(99, Math.round(months(w, living(w)) * 10) / 10)} of ${m}`);
   switch (step) {
@@ -53,7 +54,7 @@ function year(w: World, luck: number) {
   for (let i = 1; i <= 12; i++) {
     const m = (monthOf(w.date) + i - 1) % 12 + 1, leave = 0.04 + num(w, 'stay.baseLeave') / 100 + (m >= 6 && m <= 8 ? num(w, 'stay.summerLeave') / 130 : 0);
     n = Math.min(seats, n + fresh); const income = n * price * 0.9 * 0.99 - Math.ceil(n / size) * room - fixed; sum += income; left += income - living(w);
-    if (left < low) low = left; if (out === undefined && cash(w) + left < 0) out = i;
+    if (left < low) low = left; if (out === undefined && freeCash(w) + left < 0) out = i;
     n = Math.max(0, n * (1 - leave) - fresh * Math.max(0, num(w, 'stay.firstLeave') / 100 - leave)); known += hours * 4.3 * num(w, 'demand.followersPerHour');
     const day = num(w, 'demand.base') + hours * num(w, 'demand.perOutreachHour') + known * num(w, 'demand.perFollower') + n * 0.6 * num(w, 'demand.perHappyStudent');
     // a name grows slowly
@@ -63,7 +64,7 @@ function year(w: World, luck: number) {
 }
 export function leap(w: World): Leap {
   const pay = Array.from({ length: 12 }, (_, i) => payIn(w, i + 1)).reduce((a, b) => a + b, 0) / 12, slow = year(w, 0.7), fast = year(w, 1.7), own = monthlyPicture(w).business;
-  const ready = own >= living(w) && cash(w) >= living(w) * 3, can = cash(w) >= slow.burn;
+  const ready = own >= living(w) && freeCash(w) >= living(w) * 3, can = freeCash(w) >= slow.burn;
   return { now: Math.round(pay + own), low: Math.round(slow.month), high: Math.round(fast.month), burn: Math.round(slow.burn), out: slow.out, living: living(w), ...(ready ? { tone: 'good' as const, word: 'You can leave' } : can ? { tone: 'mid' as const, word: 'Possible, but thin' } : { tone: 'bad' as const, word: 'Too early' }) };
 }
 /** Fees you really received in the last 30 days. */

@@ -1,0 +1,17 @@
+{
+ "note": "Three ways the city can go from January 2027. A career gets one of them at the start and is never told which. Inflation and growth follow forecasts of the central bank and the IMF. Everything else, with the chances, is a guess.",
+ "sources": ["https://cbu.uz/upload/medialibrary/02e/hk5aykwe2amgruvkm9f7gsz5o56mw17t/Asosii__i_unalishlar_2027-2029.pdf", "https://www.uzdaily.uz/ru/mvf-povysil-prognoz-rosta-ekonomiki-uzbekistana-do-78/"],
+ "label": "guess",
+ "moods": {
+  "good": { "chance": 25, "prices": [5, 5, 5], "fees": [10, 9, 9], "rent": [7, 7, 7], "pay": [15, 14, 13], "demand": [9, 9, 9], "late": 0, "leave": 1 },
+  "mid": { "chance": 50, "prices": [5.7, 5.2, 5], "fees": [8, 7, 7], "rent": [11, 11, 11], "pay": [13, 12, 11], "demand": [5, 5, 5], "late": 0, "leave": 1 },
+  "bad": { "chance": 25, "prices": [8, 7.5, 6.5], "fees": [4, 5, 5], "rent": [13, 13, 13], "pay": [9, 8, 9], "demand": [-10, -2, 0], "late": 0.06, "leave": 1.15 }
+ },
+ "centres": {
+  "source": "https://www.spot.uz/ru/2026/12/30/school-centers",
+  "note": "The city plans learning centers in 79 schools, with half fees for most pupils. No opening dates are known, so these are guesses: first day, last day and how many of the 12 districts get one by then.",
+  "good": [["2028-02-01", "2029-09-15", 4]],
+  "mid": [["2027-09-15", "2028-09-15", 6], ["2028-11-01", "2030-09-15", 6]],
+  "bad": [["2027-09-06", "2027-11-22", 12]]
+ }
+}
