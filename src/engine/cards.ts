@@ -434,7 +434,7 @@ const CARDS: Record<string, Handler> = {
       return {
         dept: 'team', title: `${w.candidates.length} people want the job`, body: known ? 'You watched each of them work for a day.' : `You are choosing ${ROLES[role].a}. You have seen a short letter from each.`,
         choices: [
-          ...w.candidates.map((x) => ({ id: `hire:${x.id}`, who: x.id, label: x.name, hint: `${x.about} · ${money(x.wage)} ${per(x.role)}${known ? ` · ${x.role === 'assistant' ? 'With people' : x.role === 'teacher' ? 'Teaching' : 'At the job'}: ${trait(x.role === 'assistant' ? x.warm : x.skill)}` : ''}` })),
+          ...w.candidates.map((x) => ({ id: `hire:${x.id}`, who: x.id, label: x.name, hint: `${x.about} · ${money(x.wage)} ${per(x.role)}${known ? ` · ${x.role === 'assistant' ? 'With people' : x.role === 'teacher' || x.role === 'support' ? 'Teaching' : 'At the job'}: ${trait(x.role === 'assistant' ? x.warm : x.skill)}` : ''}` })),
           ...(known ? [] : [{ id: 'test', label: 'Pay each of them for a test day first', hint: `Costs ${money(test)}`, locked: cash(w) < test ? `You need ${money(test)}` : undefined }]),
           { id: 'none', label: 'Say no to everyone' },
         ],

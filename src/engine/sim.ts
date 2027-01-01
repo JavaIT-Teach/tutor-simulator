@@ -6,6 +6,7 @@ import {
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
   ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on, everyday, fullPrice, setRate } from './core';
 import { earlyDay } from './early';
+import { standIn, supportWeek } from './support';
 import { lift, lifeDay } from './life';
 import { once } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
@@ -14,7 +15,7 @@ import { adultShare, channel, drawDistrict, newRivals, pull, rivalsMove, running
 import { branchDay, branchMonth, handedOver, methodParts, methodWeek } from './grow';
 import { delegate, missed, monthlyReports, teacherParts } from './team';
 import { crisisCard, DEBT_DAY, inspect, kitParts, leavingFee, officeDay, signed, taxDay } from './office';
-import { goalsFor, learn, makeAim, record, resultsDay, testName } from './results';
+import { goalsFor, learn, study, makeAim, record, resultsDay, testName } from './results';
 import { applicants, teamMonth } from './staff';
 import { handled } from './auto';
 import { choose, crewDay, keep, leadersWeek } from './leaders';
@@ -155,22 +156,23 @@ const busy = (w: World, s: Student) => (summer(w) ? num(w, 'attend.summer') : !s
 function teach(w: World) {
   const wd = weekday(w.date);
   if (holiday(w.date)) return;
-  const market = num(w, 'price.market');
+  const market = num(w, 'price.market'), taken = new Set<string>();
   for (const g of openGroups(w)) {
     if (!lessonDays(g.pattern, w.setup.lessonsPerWeek).includes(wd)) continue;
     const members = membersOf(w, g.id).filter((s) => s.status === 'active');
     if (!members.length) continue;
     const who = g.teacher ? w.staff.find((x) => x.id === g.teacher) : undefined;
-    const away = g.teacher ? !who || (!!who.offUntil && who.offUntil >= w.date) : isOff(w), boss = away && g.place === 'room' && w.leave?.cover !== false ? managerOf(w, g.at) : undefined, sub = !!boss && !(boss.offUntil && boss.offUntil >= w.date);
+    const away = g.teacher ? !who || (!!who.offUntil && who.offUntil >= w.date) : isOff(w), helper = away ? standIn(w, g, taken) : undefined, boss = away && !helper && g.place === 'room' && w.leave?.cover !== false ? managerOf(w, g.at) : undefined, sub = !!boss && !(boss.offUntil && boss.offUntil >= w.date);
     if (sub) { post(w, 'wages', -num(w, 'staff.teacherLesson'), 'Substitute teacher'); handled(w, 'cover'); }
+    else if (helper) { /* paid by the month */ }
     else if (g.teacher && away) { for (const s of members) addToFactor(s, who ? 'Cancelled lessons' : 'Nobody to teach them', who ? -1.5 : -3); continue; }
     else if (away) { for (const s of members) addToFactor(s, 'Cancelled lessons', -1.5); continue; }
     if (g.place === 'room') { const x = siteOf(w, g.at); g.roomOwed += roomCostPerLesson(w, x.space, x.base); }
-    const common = lessonParts(w, g.id, sub), theirs = sub ? [{ label: 'A substitute teacher', points: 1 }] : who && teacherParts(who);
+    const common = lessonParts(w, g.id, sub || !!helper), theirs = helper ? [...teacherParts(helper), { label: 'Another teacher for the day', points: -3 }] : sub ? [{ label: 'A substitute teacher', points: 1 }] : who && teacherParts(who);
     const noise = (rand(w) - 0.5) * 12;
     g.lessons++;
     g.lastQuality = clamp(60 + noise + [...common, ...(theirs ?? [])].reduce((s, p) => s + p.points!, 0));
-    if (sub) { /* paid above */ } else if (who) { who.owed += who.wage; who.minutes += w.setup.lessonMinutes; who.skill = clamp(who.skill + 0.03, 0, 90); } else w.me.skill = clamp(w.me.skill + 0.01, 0, 92);
+    if (sub || helper) { /* paid above */ } else if (who) { who.owed += who.wage; who.minutes += w.setup.lessonMinutes; who.skill = clamp(who.skill + 0.03, 0, 90); } else w.me.skill = clamp(w.me.skill + 0.01, 0, 92);
     for (const s of members) {
       const far = g.place === 'room' ? farFrom(w, s, g.at) : 0;
       const came = chance(w, clamp((num(w, 'attend.base') + (on(w, 'calls') ? num(w, 'teach.calls') : 0) - busy(w, s)) / 100 - far * 0.015 + (s.satisfaction - 65) * 0.002, 0.3, 0.99));
@@ -281,6 +283,7 @@ function weekly(w: World) {
   studyWeek(w);
   methodWeek(w);
   prosWeek(w);
+  supportWeek(w, (s, quality, lessons) => study(w, s, quality, lessons));
   for (const s of w.staff) s.minutes = 0;
   const coach = w.plan.coach ?? 0; if (coach && w.staff.length) for (const s of w.staff) { const up = coach / w.staff.length * num(w, 'staff.coach') / 100; s.skill = clamp(s.skill + (100 - s.skill) * up, 0, 95); s.warm = clamp(s.warm + (100 - s.warm) * up, 0, 95); s.mood = clamp(s.mood + Math.min(1, coach / w.staff.length * 0.4)); }
   arrange(w);

@@ -26,6 +26,7 @@ const ABOUT: Record<Role, string[]> = {
   hr: ['Hired drivers for a taxi company', 'Six years at a bank', 'Staff manager in a private school', 'Two years at a job agency', 'Ran the team of a call center', 'Studied psychology'],
   finance: ['Counted money for a building company', 'Five years at a bank', 'Did the books of three cafés', 'Worked at the tax office', 'Finance at a chain of pharmacies', 'Studied economics'],
   head: ['Trained teachers for six years', 'Wrote a course for a big center', 'Examiner for speaking tests', 'Deputy head of a language school', 'Taught for fifteen years', 'Ran the IELTS department of a center'],
+  support: ['Last year of university', 'IELTS 7, no experience yet', 'Gave homework help for a year', 'Former student of a big center', 'Tutored younger cousins for years', 'Teaching assistant at a private school'],
   manager: ['Ran a language center for four years', 'Managed a clothes shop', 'Deputy head of a school', 'Looked after a sports club', 'Ran the front desk of a hotel', 'Managed a clinic'],
 };
 export const hiring = (w: World) => w.scheduled.find((s) => s.def === 'applicants') ?? w.inbox.find((c) => c.def === 'applicants');
@@ -71,6 +72,7 @@ export function goodbye(w: World, s: Staff, title: string, causes: Cause[] = [],
   if (s.owed + extra) post(w, 'wages', -(s.owed + extra), `Last pay for ${s.name}`);
   if (share) follow(w, s, share);
   w.staff = w.staff.filter((x) => x !== s);
+  for (const x of w.students) if (x.support === s.id) delete x.support;
   const mine = openGroups(w).filter((g) => g.teacher === s.id), left: string[] = [];
   for (const g of mine) {
     const next = w.staff.find((x) => x.role === 'teacher' && canTakeGroup(w, g.id, x.id));

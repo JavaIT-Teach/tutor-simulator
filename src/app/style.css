@@ -218,6 +218,7 @@ nav { display: grid; grid-template-columns: repeat(6, 1fr); } nav { margin-top: 
 .says { display: grid; gap: 8px; margin-top: 8px; } .says button { text-align: left; display: grid; } .says button[aria-pressed=true] { background: var(--soft); box-shadow: inset 0 0 0 2.5px var(--ink); }
 .where { width: 100%; min-height: 48px; margin-top: 6px; padding: 0 12px; font: inherit; color: inherit; background: var(--bg); border: 1.5px solid var(--ink); border-radius: 10px; }
 .results .list .row > span:not(.with), .marketing .list .row > span, .marketing .rowbtn > span { display: block; } .results .list .row > .num > small, .marketing .rowbtn > .num > small { display: block; font-weight: 400; } .choices span .num small { display: inline; }
+.list .row > .two, .row > .two { display: block; } .row > .two > small { display: block; }
 .marketing .list li .num > .num > small, .marketing .list small .num small { display: inline; }
 .list time { flex: none; white-space: nowrap; }
 /* advice before money is spent */

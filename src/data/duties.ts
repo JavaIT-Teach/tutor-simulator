@@ -23,11 +23,11 @@ export const DUTIES: Record<string, Duty> = {
   team_rival: { who: ['hr'], does: 'grow', slip: 'free' },
   lead_pay: { who: ['hr'], does: 'rule', slip: 'hush' },
   // lessons
-  homework_war: { who: ['teacher', 'head'], does: 'tiny', slip: 'tell' },
-  plateau: { who: ['teacher', 'head'], does: 'record', slip: 'wait' },
+  homework_war: { who: ['teacher', 'support', 'head'], does: 'tiny', slip: 'tell' },
+  plateau: { who: ['teacher', 'support', 'head'], does: 'record', slip: 'wait' },
   clash_in_group: { who: ['teacher', 'head'], does: 'role', slip: 'leave' },
   cheating: { who: ['teacher', 'head'], does: 'ask', slip: 'praise' },
-  exam_nerves: { who: ['teacher', 'head'], does: 'message', slip: 'sleep' },
+  exam_nerves: { who: ['teacher', 'support', 'head'], does: 'message', slip: 'sleep' },
   progress_complaint: { who: ['teacher', 'head'], does: 'evidence', slip: 'homework' },
   team_parent: { who: ['head', 'hr'], does: 'invite', slip: 'trust' },
   // parents and messages

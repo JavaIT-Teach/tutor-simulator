@@ -1,0 +1,36 @@
+import type { Student, World } from '../engine/types';
+import { endSupport, helpedBy, refer, supportFree, supportOf, supportPlaces, supports, unhelped } from '../engine/support';
+import { num } from '../engine/core';
+import { onTrack, testName } from '../engine/results';
+import { Section } from './ui';
+import { away } from './Results';
+
+type Apply = (w: World) => void;
+const first = (x: { name: string }) => x.name.split(' ')[0]!;
+const row = (w: World, s: Student) => <span className="two">{s.name}<small>{s.aim ? `${testName(s.aim.goal)} in ${away(w, s.aim.by)}` : 'No test'}</small></span>;
+
+/** Everybody who will miss their goal, with one button each and one for all. Without a support teacher it only says how many. */
+export function BehindNow({ w, apply, go }: { w: World; apply: Apply; go?: (t: string) => void }) {
+  const list = unhelped(w), free = supportPlaces(w), n = Math.min(free, list.length); if (!list.length) return null;
+  if (!supports(w).length) return go ? <button className="rowbtn" onClick={() => go('team')}><span>{list.length} {list.length === 1 ? 'student is' : 'students are'} behind<small>A support teacher helps them catch up.</small></span><i aria-hidden>›</i></button> : null;
+  return <Section title={`Behind, ${list.length}`}>
+    {!free && <p className="muted small">Your support teacher is full. Hire one more, or wait for a free place.</p>}
+    <ul className="list">{list.slice(0, 5).map((s) => <li key={s.id} className="row">{row(w, s)}<button disabled={!free} onClick={() => apply(refer(w, [s.id]))}>Send</button></li>)}</ul>
+    {n > 1 && <div className="actions"><button className="primary" onClick={() => apply(refer(w, list.slice(0, n).map((s) => s.id)))}>{n === list.length ? `Send all ${n}` : `Send the first ${n}`}</button></div>}
+  </Section>;
+}
+/** On the page of a support teacher: who they help now. */
+export function Helps({ w, id, apply }: { w: World; id: number; apply: Apply }) {
+  const list = helpedBy(w, id);
+  return <><h3>Helps {list.length} of {num(w, 'support.most')}</h3>
+    {list.length ? <ul className="list">{list.map((s) => <li key={s.id} className="row">{row(w, s)}<button className="quiet" onClick={() => apply(endSupport(w, s.id))}>Stop</button></li>)}</ul> : <p className="muted">Nobody yet. Send students who are behind.</p>}
+    <p className="muted small">Places open again when somebody catches up. Standing in for a teacher takes hours from this help.</p></>;
+}
+/** On the page of a student. */
+export function Extra({ w, s, apply, go }: { w: World; s: Student; apply: Apply; go: (t: string) => void }) {
+  const x = supportOf(w, s); if (s.status !== 'active') return null;
+  if (x) return <div className="row"><span className="two">Extra help from {first(x)}<small>{num(w, 'support.lessons')} a week, outside lessons</small></span><button className="quiet" onClick={() => apply(endSupport(w, s.id))}>Stop</button></div>;
+  if (onTrack(w, s)) return null;
+  const y = supportFree(w);
+  return <div className="actions">{y ? <button className="primary" onClick={() => apply(refer(w, [s.id]))}>Send to {first(y)} for extra help</button> : supports(w).length ? <button disabled>No free support place</button> : <button onClick={() => go('team')}>Hire a support teacher</button>}</div>;
+}

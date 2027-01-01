@@ -2,7 +2,7 @@
 import type { Card, CardView, Result, Role, World } from './types';
 import { hireAdvice, teacherNeed, type Advice } from './advice';
 import { agencyAdvice, agencyBlock, hireAgency } from './chain';
-import { startHours, ROLES, activeStudents, branches, clamp, districtName, inOffice, isRegistered, managerOf, money, monthlyPicture, num, per, siteOf, week } from './core';
+import { behind, startHours, ROLES, activeStudents, branches, clamp, districtName, inOffice, isRegistered, managerOf, money, monthlyPicture, num, per, siteOf, week } from './core';
 import { daysBetween } from './dates';
 import { couldFind } from './finance';
 import { setFiles } from './office';
@@ -13,7 +13,7 @@ import { siteMoney } from './sites';
 
 export type ProId = Role | 'accountant' | 'agency';
 export interface Pro { id: ProId; name: string; state: 'have' | 'now' | 'later'; /** What it takes, in a few words. */ note: string; /** How close you are, 0 to 1. */ near: number; at?: number }
-const ORDER: ProId[] = ['accountant', 'assistant', 'teacher', 'sales', 'manager', 'marketing', 'head', 'hr', 'finance', 'agency'];
+const ORDER: ProId[] = ['accountant', 'assistant', 'teacher', 'support', 'sales', 'manager', 'marketing', 'head', 'hr', 'finance', 'agency'];
 export const proName = (id: ProId) => (id === 'accountant' ? 'Accountant' : id === 'agency' ? 'Expansion agency' : ROLES[id].name);
 export const hoursOf = (w: World, r: Role) => (r === 'assistant' && !w.staff.some((s) => s.role === r) ? startHours(w) : undefined);
 /** The verdict on hiring one at the usual pay. */
@@ -30,13 +30,13 @@ function look(w: World, id: ProId, net = monthlyPicture(w).net): Pro {
   if (late) return { ...base, state: 'now', note: 'Your account rep works overtime. Hire one more', near: 1 };
   if (have) return { ...base, state: 'have', note: '', near: 1 };
   const a = usualAdvice(w, id, at), wage = offers(w, id, hoursOf(w, id))[1]!, now = a.tone === 'good' && !hireBlock({ ...w, scheduled: [], inbox: [] }, id, at);
-  const near = id === 'assistant' ? n / Math.max(1, Math.ceil((4 + num(w, 'time.perStaff')) / num(w, 'time.adminPerStudent'))) : id === 'manager' ? (branches(w).length ? Math.max(0, siteMoney(w, at).left) / (wage * 2) : 0) : id === 'finance' ? Math.min(net / (wage * 1.5), couldFind(w) / wage) : Math.max(0, net) / (wage * 2.5);
+  const near = id === 'assistant' ? n / Math.max(1, Math.ceil((4 + num(w, 'time.perStaff')) / num(w, 'time.adminPerStudent'))) : id === 'manager' ? (branches(w).length ? Math.max(0, siteMoney(w, at).left) / (wage * 2) : 0) : id === 'support' ? Math.min(behind(w) / 3, Math.max(0, net) / (wage * 2.5)) : id === 'finance' ? Math.min(net / (wage * 1.5), couldFind(w) / wage) : Math.max(0, net) / (wage * 2.5);
   return { ...base, state: now ? 'now' : 'later', note: now ? WHY[id](w, at) : a.key ?? 'Not yet', near: clamp(near, 0, now ? 1 : 0.95), ...(at && { at }) };
 }
 export const pros = (w: World): Pro[] => { const net = monthlyPicture(w).net; return ORDER.map((id) => look(w, id, net)); };
 const WHY: Record<Exclude<Role, 'teacher'>, (w: World, at?: number) => string> = {
   assistant: () => 'You still answer every message', marketing: () => 'You still do the marketing yourself', hr: (w) => `You look after ${w.staff.length} people alone`,
-  manager: (w, at) => `Nobody runs ${districtName(siteOf(w, at).base)}`, finance: () => 'Nobody checks where your money goes', sales: (w) => `${w.staff.filter((s) => s.role === 'assistant').length} account reps have no head`, head: () => 'Too many students miss their goals',
+  manager: (w, at) => `Nobody runs ${districtName(siteOf(w, at).base)}`, finance: () => 'Nobody checks where your money goes', sales: (w) => `${w.staff.filter((s) => s.role === 'assistant').length} account reps have no head`, head: () => 'Too many students miss their goals', support: (w) => `${behind(w)} students are behind`,
 };
 /** Who to think about next: those you need now, then the closest ones. */
 export const nextPros = (w: World) => pros(w).filter((p) => p.state !== 'have').sort((a, b) => Number(b.state === 'now') - Number(a.state === 'now') || b.near - a.near);

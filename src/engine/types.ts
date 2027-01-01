@@ -1,6 +1,6 @@
 import type { Challenge, Measure } from '../data/challenges';
 import type { SpaceId } from './core';
-export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head' | 'sales';
+export type Role = 'assistant' | 'teacher' | 'marketing' | 'hr' | 'manager' | 'finance' | 'head' | 'sales' | 'support';
 /** What the head of teaching runs all year. */
 export type Fix = 'extra' | 'mock' | 'calls' | 'dates';
 /** People who work in one branch: the day they started, or 'no' if you decided against them. */
@@ -128,6 +128,8 @@ export interface Student {
   earned?: number;
   /** The account representative who looks after them. */
   rep?: number;
+  /** The support teacher who helps them outside their lessons. */
+  support?: number;
   /** How often somebody called them again after they went cold. */
   called?: number;
   /** A teacher they do not get on with. */
@@ -262,7 +264,7 @@ export interface World {
   /** What the team did without you, for the last two months. */
   handled?: { on: ISODate; k: string; bad?: boolean; note?: string }[];
   /** Decisions the player took back from the team. Missing means the team may decide. */
-  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean; daily?: boolean; coach?: boolean; swap?: boolean; reps?: boolean; refer?: boolean };
+  leave?: { place?: boolean; tests?: boolean; enquiry?: boolean; trial?: boolean; leaving?: boolean; film?: boolean; ads?: boolean; hire?: boolean; quits?: boolean; cover?: boolean; crew?: boolean; goal?: boolean; debts?: boolean; daily?: boolean; coach?: boolean; swap?: boolean; reps?: boolean; refer?: boolean; support?: boolean; stand?: boolean };
   /** Fixes the player picked, and since when. */
   fixes?: Partial<Record<Fix, ISODate>>;
   /** What the marketing director may spend on adverts in a month. */

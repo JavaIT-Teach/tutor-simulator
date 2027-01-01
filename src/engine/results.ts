@@ -9,6 +9,7 @@ import { roll } from './effects';
 import { addCard, studentLeaves } from './sim';
 import { delegate, helper } from './team';
 import { planned } from './study';
+import { giveSupport, supportFree, supportOf, supportPlaces, supportQuality, supports } from './support';
 
 interface Goal { goal: string; short: string; who: string; ask: string; days?: number[]; day?: string; or?: string; atLeast?: number; step?: number; book?: boolean }
 const GOALS = goalsJson.goals as Goal[];
@@ -47,11 +48,12 @@ export function makeAim(w: World, s: Student, o: { keep?: boolean; again?: boole
 export function learn(w: World, s: Student, quality: number) {
   const a = s.aim; if (!a) return;
   a.sum += quality; a.n++;
-  const before = s.progress; study(w, s, quality, 1);
+  const before = s.progress; study(w, s, quality, 1, true);
   if (before < 100 && s.progress >= 100 && goalOf(a.goal).book && daysBetween(w.date, a.by) > 28 && !autoResult(w, 'ready', { sid: s.id })) addCard(w, 'ready', { sid: s.id });
 }
-function study(w: World, s: Student, quality: number, lessons: number) {
-  const a = s.aim!, add = gain(w, quality, english(s), s.flair) * (quality > 0 && lessons === 1 && on(w, 'extra') && !onTrack(w, s, false) ? 1 + num(w, 'teach.extra') / 100 : 1) * lessons / (a.want - a.start) * 100, to = s.progress + add;
+/** `own` is one of their usual lessons. */
+export function study(w: World, s: Student, quality: number, lessons: number, own = false) {
+  const a = s.aim!, add = gain(w, quality, english(s), s.flair) * (quality > 0 && own && on(w, 'extra') && !onTrack(w, s, false) ? 1 + num(w, 'teach.extra') / 100 : 1) * lessons / (a.want - a.start) * 100, to = s.progress + add;
   s.progress = Math.min(100, to); if (to > 100) a.extra = (a.extra ?? 0) + (to - 100) / 100 * (a.want - a.start);
   if (s.level < 3 && english(s) >= NEXT[s.level as 1 | 2]) {
     s.level = (s.level + 1) as 2 | 3;
@@ -60,12 +62,13 @@ function study(w: World, s: Student, quality: number, lessons: number) {
   }
 }
 /** Where they will be on the day if lessons go on as they are. */
-export function forecast(w: World, s: Student, extra = false): number {
+export function forecast(w: World, s: Student, extra = false, /** Count the help of a support teacher? */ help = true): number {
   const a = s.aim; if (!a) return english(s);
   const q = a.n > 5 ? a.sum / a.n : openGroups(w).find((x) => x.id === s.groupId)?.lastQuality ?? 65;
-  return english(s) + gain(w, q, english(s), a.n > 20 ? s.flair : 1) * (extra ? 1 + num(w, 'teach.extra') / 100 : 1) * (s.status === 'active' ? lessonsIn(w, daysBetween(w.date, a.by)) : 0);
+  const x = help ? supportOf(w, s) : undefined, more = x && s.status === 'active' ? gain(w, supportQuality(x), english(s), a.n > 20 ? s.flair : 1) * num(w, 'support.lessons') * Math.max(0, daysBetween(w.date, a.by)) / 7 : 0;
+  return english(s) + more + gain(w, q, english(s), a.n > 20 ? s.flair : 1) * (extra ? 1 + num(w, 'teach.extra') / 100 : 1) * (s.status === 'active' ? lessonsIn(w, daysBetween(w.date, a.by)) : 0);
 }
-export const onTrack = (w: World, s: Student, extra = false) => !s.aim || forecast(w, s, extra) >= s.aim.want - 0.05;
+export const onTrack = (w: World, s: Student, extra = false, help = true) => !s.aim || forecast(w, s, extra, help) >= s.aim.want - 0.05;
 
 // ---------------- in words ----------------
 const half = (n: number) => (Math.round(n * 2) / 2).toFixed(1);
@@ -164,12 +167,14 @@ export const RESULT_CARDS: Record<string, { view(w: World, c: Card): CardView; r
       const s = subject(w, c), a = s.aim, pay = extraCost(w, s); if (!a) return { dept: 'teaching', title: s.name, body: '', choices: [{ id: 'wait', label: 'Carry on' }] };
       return { dept: 'teaching', title: `${s.name} is behind, with a month to go`, body: `The ${goalOf(a.goal).ask} is on ${showDate(a.by)}. At this pace they will probably fall short.`, stats: [['Now', nowText(s)], ['Needs', needs(a)], ['Lessons left', String(Math.round(lessonsIn(w, daysBetween(w.date, a.by))))]],
         choices: [
+          ...(supports(w).length && !supportOf(w, s) ? [{ id: 'support', label: 'Send them to your support teacher', hint: `${supportPlaces(w)} free places`, locked: supportFree(w) ? undefined : 'No free place' }] : []),
           { id: 'extra', label: 'Give six extra lessons for free', hint: pay ? `Costs ${money(pay)}` : 'Takes 3 h a week for a month', ...(pay > cash(w) && { locked: 'Not enough cash' }) },
           ...(goalOf(a.goal).book ? [{ id: 'later', label: 'Suggest moving the date by two months', hint: 'They may refuse' }] : []),
           { id: 'tell', label: `Tell ${payerOf(s)} the truth now` }, { id: 'wait', label: 'Say nothing and keep teaching' }] };
     },
     resolve(w, c, id) {
       const s = subject(w, c), a = s.aim; if (!a) return NONE;
+      if (id === 'support') { const x = supportFree(w), ok = giveSupport(w, s); return ok ? { title: 'Extra help starts', text: `${x!.name.split(' ')[0]} helps ${s.name} every week, outside the usual lessons.`, causes: [], tone: 'good' } : NONE; }
       if (id === 'extra') {
         const pay = extraCost(w, s); if (pay) post(w, 'wages', -pay, `Extra lessons for ${s.name}`); else w.commitments.push({ id: newId(w), label: `Extra lessons for ${s.name}`, hours: 3, until: addDays(w.date, 28), weeklyPay: 0 });
         study(w, s, 78, 11); addToFactor(s, 'You gave extra lessons', 5); remember(w, s.mind, 'You gave extra lessons before the test', 6);

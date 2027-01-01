@@ -13,6 +13,7 @@ import { assign, teacherOf } from '../engine/staff';
 import { wantsTeacher } from '../engine/sales';
 import { payerOf } from '../engine/people';
 import { daysBetween, showDate } from '../engine/dates';
+import { Extra } from './Support';
 import { NewGroup } from './NewGroup';
 import { Climb, Results, away } from './Results';
 import { levelOf, testName } from '../engine/results';
@@ -47,7 +48,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
       <div className="row head"><h1>People</h1><button disabled={!ready} onClick={() => setFresh(true)}><Icon name="plus" size={19} />New group</button></div>
       <div className="tabs2" role="group" aria-label="Page"><button aria-pressed={page === 'groups'} onClick={() => setPage('groups')}><Icon name="people" size={18} />Groups</button><button aria-pressed={page === 'results'} onClick={() => setPage('results')}><Icon name="goal" size={18} />Results</button></div>
       {fresh && <NewGroup w={w} onClose={() => setFresh(false)} report={report} />}
-      {page === 'results' ? <Results w={w} report={report} go={go} /> : <>
+      {page === 'results' ? <Results w={w} apply={apply} report={report} go={go} /> : <>
       {!groups.length && !list.length && <p className="muted">No students yet. Advertise in City.</p>}
       {groups.slice(0, shown).map((x) => {
         const m = membersOf(w, x.id), sum = groupMoney(w, x), left = sum.left;
@@ -76,6 +77,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
         <p>{mood(s)}. {districtName(s.district)}. {s.adult ? 'Adult' : 'School pupil'}, {levelOf(s)}, here for {s.goal}.{s.parent && ` You deal with ${s.parent.name}, the ${s.parent.relation}.`}</p>
         {rep && <p className="muted small">Account rep: {rep.name}{wantsTeacher(w, s) && '. Looks for another teacher for them'}</p>}
         <Climb w={w} s={s} />
+        <Extra w={w} s={s} apply={apply} go={go} />
         <p className="muted">{s.mind.known ? `${LEARNED[s.mind.priority].note}.` : `You do not know yet what matters most to ${payerOf(s)}.`}</p>
         <dl className="stats"><div><dt>{s.off ? 'Pays online' : 'Pays'}</dt><dd><Money n={s.price} /></dd></div><div><dt>{s.aim ? testName(s.aim.goal) : 'Goal'}</dt><dd className="num">{s.aim ? away(w, s.aim.by) : `${Math.round(s.progress)}%`}</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
         {s.status === 'active' && !ask && <div className="actions">

@@ -6,6 +6,7 @@ import { PARTS, still, allSites, freeSpot, log, membersOf } from './core';
 import { addDays } from './dates';
 import { suggested, type NewGroup } from './places';
 import { RESULT_CARDS } from './results';
+import { supportFree, supportOf } from './support';
 import { addCard, newCard } from './sim';
 
 export const handled = (w: World, k: string, bad = false, note?: string) => { (w.handled ??= []).push({ on: w.date, k, ...(bad && { bad }), ...(note && { note }) }); if (w.handled.length > 300) w.handled = w.handled.filter((x) => x.on > addDays(w.date, -60)); };
@@ -15,7 +16,7 @@ export function autoResult(w: World, def: 'soon' | 'ready', ctx: Card['ctx']): b
   if (w.leave?.tests === false) return false;
   const s = w.students.find((x) => x.id === ctx.sid), t = w.staff.find((x) => x.role === 'teacher' && x.id === w.groups.find((g) => g.id === s?.groupId)?.teacher);
   if (!s || !t || !membersOf(w, s.groupId!).length) return false;
-  const r = RESULT_CARDS[def]!.resolve(w, newCard(w, def, ctx, []), { soon: 'tell', ready: 'keep' }[def]);
+  const r = RESULT_CARDS[def]!.resolve(w, newCard(w, def, ctx, []), { soon: supportFree(w) && !supportOf(w, s) ? 'support' : 'tell', ready: 'keep' }[def]);
   log(w, 'team', `${t.name.split(' ')[0]} spoke with ${s.name} about the test`, { detail: r.title, causes: r.causes }); handled(w, 'tests', r.tone === 'bad'); return true;
 }
 /** Somebody wants to join. The account rep finds a place, or keeps them on the list and asks you about everybody at once. */

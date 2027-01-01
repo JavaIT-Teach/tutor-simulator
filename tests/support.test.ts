@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { addDays } from '../src/engine/dates';
+import { activeStudents, behind, num, openGroups, ROLES } from '../src/engine/core';
+import { hireAdvice } from '../src/engine/advice';
+import { decide, setLeave, viewCard } from '../src/engine/cards';
+import { RESULT_CARDS, forecast, makeAim, onTrack } from '../src/engine/results';
+import { applicants, goodbye, lookFor, offers } from '../src/engine/staff';
+import { exportSave, importSave } from '../src/engine/save';
+import { joinGroup, newCard, newLead, nextDay } from '../src/engine/sim';
+import { endSupport, helpedBy, refer, supportFree, supportPlaces, unhelped } from '../src/engine/support';
+import type { Staff, World } from '../src/engine/types';
+import { world } from './helpers';
+
+const team = (w: World, role: Staff['role'], o: Partial<Staff> = {}): Staff => { const s: Staff = { id: w.nextId++, name: `${role} Person`, role, from: w.date, wage: offers(w, role)[1]!, owed: 0, skill: 70, warm: 70, loyal: 60, mood: 70, minutes: 0, about: '', papers: 'full', ...o }; w.staff.push(s); return s; };
+const school = (groups = 2, late = true): World => {
+  const w = world({ hasJob: false, savings: 300_000_000 }, 5); w.business.registeredOn = w.date;
+  for (let i = 0; i < groups; i++) {
+    w.groups.push({ id: 900 + i, slot: 0, pattern: i % 2 ? 'B' : 'A', part: i < 2 ? 'evening' : 'afternoon', place: 'online', openedOn: w.date, roomOwed: 0, lessons: 0 });
+    for (let k = 0; k < 5; k++) { const s = newLead(w, 'test'); s.status = 'waiting'; s.reliability = 1; joinGroup(w, s, 900 + i); s.trust = 80; s.satisfaction = 80; makeAim(w, s); s.aim!.by = addDays(w.date, 120); if (late) s.aim!.want = forecast(w, s) + 0.15; }
+  }
+  w.inbox = []; w.scheduled = []; return w;
+};
+const play = (w0: World, days: number) => { let w = w0; for (let i = 0; i < days; i++) { w = nextDay(w); w.inbox = []; } return w; };
+
+describe('a support teacher', () => {
+  it('is hired like everybody else, and paid by the month', () => {
+    const w = school(); expect(lookFor(w, 'support', offers(w, 'support')[1]!).scheduled[0]!.ctx.role).toBe('support');
+    applicants(w, 'support', offers(w, 'support')[1]!); expect(w.candidates).toHaveLength(3); expect(ROLES.support.pay).toBe('staff.supportMonth');
+  });
+  it('makes sense once several students are behind', () => {
+    const late = school(), fine = school(2, false); for (const s of fine.students) s.aim!.want = s.aim!.start + 0.2;
+    expect(behind(late)).toBe(10); expect(hireAdvice(fine, 'support', 4_500_000).key).toMatch(/behind/); expect(hireAdvice(late, 'support', 100_000).tone).not.toBe('bad');
+    team(late, 'support'); expect(hireAdvice(late, 'support', 100_000).word).toBe('Not yet');
+  });
+  it('takes the students you send, up to the limit', () => {
+    let w = school(4); const x = team(w, 'support'); expect(unhelped(w)).toHaveLength(20);
+    w = refer(w, unhelped(w).map((s) => s.id)); expect(helpedBy(w, x.id)).toHaveLength(num(w, 'support.most')); expect(supportFree(w)).toBeUndefined();
+    w = endSupport(w, helpedBy(w, x.id)[0]!.id); expect(supportPlaces(w)).toBe(1);
+  });
+  it('does nothing when there is nobody to send them to', () => { const w = school(), n = refer(w, [w.students[0]!.id]); expect(n.students[0]!.support).toBeUndefined(); });
+  it('lifts the forecast, and what people really learn', () => {
+    const run = (help: boolean) => { let w = school(1); team(w, 'support'); if (help) { const s = w.students[0]!, was = forecast(w, s); w = refer(w, w.students.map((x) => x.id)); expect(forecast(w, w.students[0]!)).toBeGreaterThan(was + 0.05); } w = play(w, 28); return w.students.reduce((n, s) => n + s.progress, 0); };
+    expect(run(true)).toBeGreaterThan(run(false));
+  });
+  it('gives the place to somebody else when a student has caught up', () => {
+    let w = school(1); team(w, 'support'); w = refer(w, [w.students[0]!.id]); w.students[0]!.aim!.want = w.students[0]!.aim!.start + 0.2; w.students[0]!.progress = 90;
+    w = play(w, 8); expect(w.students[0]!.support).toBeUndefined(); expect(w.log.some((l) => l.title.endsWith('caught up'))).toBe(true);
+  });
+  it('is one of the answers a month before the test', () => {
+    const w = school(), s = w.students[0]!, c = newCard(w, 'soon', { sid: s.id }, []); w.inbox = [c];
+    expect(viewCard(w, c).choices.some((x) => x.id === 'support')).toBe(false);
+    const x = team(w, 'support'); expect(RESULT_CARDS.soon!.view(w, c).choices[0]!.id).toBe('support');
+    expect(decide(w, c.id, 'support').world.students[0]!.support).toBe(x.id);
+  });
+  it('the head of teaching sends people too, unless you keep that', () => {
+    const run = (may: boolean) => { let w = school(1); const x = team(w, 'support'); team(w, 'head'); w = setLeave(w, { support: may }); return helpedBy(play(w, 8), x.id).length; };
+    expect(run(true)).toBeGreaterThan(0); expect(run(false)).toBe(0);
+  });
+  it('their students are free again when they leave', () => { let w = school(1); const x = team(w, 'support'); w = refer(w, w.students.map((s) => s.id)); goodbye(w, w.staff.find((s) => s.id === x.id)!, 'gone'); expect(w.students.every((s) => !s.support)).toBe(true); });
+  it('is there after a save', () => { let w = school(1); team(w, 'support'); w = refer(w, w.students.map((s) => s.id)); expect(importSave(exportSave(w)).students.map((s) => s.support)).toEqual(w.students.map((s) => s.support)); });
+});
+
+describe('standing in for a teacher', () => {
+  const lessons = (o: { help: boolean; who: 'ill' | 'gone' | 'me'; may?: boolean }) => {
+    let w = school(1), id: number | undefined; if (o.help) id = team(w, 'support').id;
+    if (o.who === 'me') w.me.offUntil = addDays(w.date, 30); else openGroups(w)[0]!.teacher = o.who === 'gone' ? -1 : team(w, 'teacher', { offUntil: addDays(w.date, 30) }).id;
+    if (o.may === false) w = setLeave(w, { stand: false }); w = play(w, 14); return { n: w.groups[0]!.lessons, w, id };
+  };
+  it('a lesson is not lost when a teacher is ill, has left, or is you', () => { for (const who of ['ill', 'gone', 'me'] as const) { expect(lessons({ help: false, who }).n, who).toBe(0); expect(lessons({ help: true, who }).n, who).toBeGreaterThan(3); } });
+  it('costs nothing extra and is written down once', () => { const { w } = lessons({ help: true, who: 'ill' }); expect(w.ledger.some((e) => e.note === 'Substitute teacher')).toBe(false); expect(w.log.filter((l) => l.title.includes('stands in'))).toHaveLength(1); expect(w.handled!.some((h) => h.k === 'stand')).toBe(true); });
+  it('not if you say no', () => expect(lessons({ help: true, who: 'ill', may: false }).n).toBe(0));
+  it('one person teaches one group at a time', () => {
+    const w = school(2); w.groups[1]!.pattern = 'A'; for (const g of w.groups) g.teacher = -1; team(w, 'support');
+    const n = play(w, 7).groups.map((g) => g.lessons).sort(); expect(n[0]).toBe(0); expect(n[1]).toBeGreaterThan(1);
+  });
+  it('leaves less time for those who are behind', () => {
+    const run = (away: boolean) => { let w = school(1); const x = team(w, 'support', { minutes: away ? 29 * 60 : 0 }); w = refer(w, [w.students[0]!.id]); const s = w.students[0]!; s.missed = 0; w.groups[0]!.pattern = 'A'; void x; for (const g of w.groups) g.closedOn = w.date; return play(w, 7).students[0]!.progress; };
+    expect(run(true)).toBeLessThan(run(false));
+  });
+  it('still on track counts', () => { const w = school(1); expect(activeStudents(w).every((s) => !onTrack(w, s))).toBe(true); });
+});
