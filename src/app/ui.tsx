@@ -106,6 +106,17 @@ export function NumField({ label, note, value, onChange, unit }: { label: string
     </label>
   );
 }
+/** Hours, where half an hour counts. */
+export function HoursField({ label, value, onChange }: { label: string; value: number | undefined; onChange: (n: number | undefined) => void }) {
+  const [text, setText] = useState(value === undefined ? '' : String(value));
+  return <label className="field"><span>{label}</span><span className="input"><input inputMode="decimal" autoComplete="off" value={text}
+    onChange={(e) => { const t = e.target.value.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 5); setText(t); onChange(Number(t) || undefined); }} /><em>hours</em></span></label>;
+}
+/** An amount typed in the money you look at. It is always kept in sum. */
+export function AmountField({ label, value, onChange }: { label: string; value: number | undefined; onChange: (n: number | undefined) => void }) {
+  const { cur, rate } = useContext(Cur), usd = cur === 'USD', [n, setN] = useState(value === undefined ? undefined : usd ? Math.round(value / rate.uzsPerUsd) : value);
+  return <NumField label={label} unit={usd ? '$' : 'sum'} value={n} onChange={(x) => { setN(x); onChange(x === undefined ? undefined : usd ? Math.round(x * rate.uzsPerUsd / 1000) * 1000 : x); }} />;
+}
 export function Pick<V extends string | number>({ label, note, value, options, onChange }: { label: string; note?: string; value: V | undefined; options: [V, string][]; onChange: (v: V) => void }) {
   return (
     <fieldset className="field"><legend>{label}</legend>

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { Part, World } from '../engine/types';
 import { PARTS, lessonDays, myGroups, num, partBusy, payIn, working } from '../engine/core';
 import { giveNotice, noticeEnd } from '../engine/cards';
-import { WORKPLACES, applyBlock, applyFor, askBoss, bossBlock, courseBlock, jobOdds, lookBlock, takeCourse, typicalPay, workplace } from '../engine/job';
+import { WORKPLACES, applyBlock, applyFor, askBoss, bossBlock, correctJob, courseBlock, jobOdds, lookBlock, takeCourse, typicalPay, workplace } from '../engine/job';
 import { STEPS, leap, needs, stepNow } from '../engine/path';
 import { monthOf, showDate } from '../engine/dates';
-import { Money, Section, Sheet } from './ui';
+import { AmountField, HoursField, Money, Section, Sheet } from './ui';
 
 /** The seven steps from a job to a chain, and what the next one needs. */
 export function Path({ w }: { w: World }) {
@@ -56,8 +56,16 @@ function Jobs({ w, apply, close }: { w: World; apply: (w: World) => void; close:
   </Sheet>;
 }
 
+function Fix({ w, apply, close }: { w: World; apply: (w: World) => void; close: () => void }) {
+  const [pay, setPay] = useState<number | undefined>(w.job.salary), [hours, setHours] = useState<number | undefined>(w.setup.jobHours), ok = !!pay && !!hours && hours >= 1 && hours <= 70;
+  return <Sheet title="Your pay and hours" onClose={close}>
+    <h2>Your pay and hours</h2>
+    <AmountField label="Salary a month, after tax" value={pay} onChange={setPay} /><HoursField label="Hours a week" value={hours} onChange={setHours} />
+    <div className="actions"><button className="primary" disabled={!ok} onClick={() => { apply(correctJob(w, pay!, hours!)); close(); }}>Save</button></div>
+  </Sheet>;
+}
 export function Work({ w, apply, go }: { w: World; apply: (w: World) => void; go: (t: string) => void }) {
-  const [open, setOpen] = useState<'leave' | 'jobs'>(), at = w.job.status, pay = payIn(w, monthOf(w.date)), boss = bossBlock(w), course = courseBlock(w);
+  const [open, setOpen] = useState<'leave' | 'jobs' | 'fix'>(), at = w.job.status, pay = payIn(w, monthOf(w.date)), boss = bossBlock(w), course = courseBlock(w);
   return <Section title="Your job">
     {working(w) ? <>
       <p className="row jobline"><span>{w.job.kind ? workplace(w.job.kind).name : 'Your workplace'}<small>{w.setup.jobHours} hours a week</small></span><b><Money n={pay} /></b></p>
@@ -68,10 +76,12 @@ export function Work({ w, apply, go }: { w: World; apply: (w: World) => void; go
     {w.job.next && <p>You start at a new place on <b>{showDate(w.job.next.on, true)}</b>.</p>}
     <div className="actions stack">
       {at === 'employed' && <button disabled={!!boss} onClick={() => { apply(askBoss(w)); go('home'); }}>{boss ?? 'Talk to your boss'}</button>}
+      {working(w) && <button onClick={() => setOpen('fix')}>Correct my pay and hours</button>}
       <button onClick={() => setOpen('jobs')}>{working(w) ? 'Look for another job' : 'Go back to a job'}</button>
       <button disabled={!!course} onClick={() => apply(takeCourse(w))}>{course ?? <>Take a teaching course, <Money n={num(w, 'job.course')} /></>}</button>
       {at === 'employed' && <button className="primary" onClick={() => setOpen('leave')}>Should I leave?</button>}
     </div>
+    {open === 'fix' && <Fix w={w} apply={apply} close={() => setOpen(undefined)} />}
     {open === 'leave' && <Leave w={w} apply={apply} close={() => setOpen(undefined)} />}
     {open === 'jobs' && <Jobs w={w} apply={apply} close={() => setOpen(undefined)} />}
   </Section>;

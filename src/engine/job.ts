@@ -24,11 +24,18 @@ export const bossBlock = (w: World) => w.job.status !== 'employed' ? 'You are le
 export const askBoss = (w0: World) => act(w0, (w) => { if (!bossBlock(w)) addCard(w, 'bossTalk'); });
 /** The part of the day you would get back: the evening first, because that is when most people can study. */
 const freePart = (w: World): Part | undefined => (w.setup.busyParts.length < 2 ? undefined : (['evening', 'afternoon', 'morning'] as Part[]).find((p) => w.setup.busyParts.includes(p)));
-const MORE = { hours: 6, pay: 0.15 }, LESS = 0.3;
+const LESS = 0.3, half = (n: number) => Math.round(n * 2) / 2;
+/** One more group at work: its hours, and the same pay an hour as the rest of your week. */
+export const oneMoreGroup = (w: World) => { const hours = num(w, 'job.groupHours'); return { hours, pay: round(w.job.salary * hours / Math.max(hours, w.setup.jobHours)) }; };
+/** You typed it wrong, or your contract changed. */
+export const correctJob = (w0: World, salary: number, hours: number) => act(w0, (w) => {
+  if (!working(w) || !(salary > 0) || !(hours >= 1 && hours <= 70)) return;
+  w.job.salary = w.setup.salary = Math.round(salary); w.setup.jobHours = half(hours);
+});
 function bossView(w: World, c: Card): CardView {
-  const part = freePart(w), choices: ChoiceView[] = [];
+  const part = freePart(w), g = oneMoreGroup(w), choices: ChoiceView[] = [];
   if (!first(c)) choices.push({ id: 'raise', label: 'Ask for 10% more pay', hint: 'They may say no', locked: w.job.raisedOn && daysBetween(w.job.raisedOn, w.date) < 300 ? 'You had a raise this year' : undefined });
-  choices.push({ id: 'more', label: 'Take one more group', hint: `${MORE.hours} more hours · Pays ${money(round(w.job.salary * MORE.pay))} more`, locked: w.setup.jobHours + MORE.hours > 56 ? 'Your week is full' : undefined });
+  choices.push({ id: 'more', label: 'Take one more group', hint: `${g.hours} more hours · Pays ${money(g.pay)} more`, locked: w.setup.jobHours + g.hours > 56 ? 'Your week is full' : undefined });
   choices.push({ id: 'less', label: part ? `Ask for free ${part}s` : 'Ask for free evenings', hint: `Pays ${money(round(w.job.salary * LESS))} less · They may say no`, locked: part ? undefined : 'You only work one part of the day' });
   choices.push({ id: 'ok', label: first(c) ? 'Keep my timetable' : 'Nothing today' });
   return { dept: 'job', title: first(c) ? 'The new term' : 'Time with your boss', body: first(c) ? 'Your boss plans the timetable. What do you want?' : 'The door is open. What do you ask for?',
@@ -39,8 +46,8 @@ function bossAnswer(w: World, c: Card, id: string): Result {
   if (id === 'ok') return { title: '', text: '', causes: [] };
   const liked = { label: 'How your boss sees you', add: (w.job.goodwill - 50) * 0.01 };
   if (id === 'more') {
-    const more = round(w.job.salary * MORE.pay); w.job.salary += more; w.setup.jobHours += MORE.hours; w.job.goodwill = clamp(w.job.goodwill + 6);
-    log(w, 'job', 'You took one more group at work', { detail: `${money(more)} more a month, ${MORE.hours} more hours a week.`, causes: c.causes });
+    const { hours, pay: more } = oneMoreGroup(w); w.job.salary += more; w.setup.jobHours += hours; w.job.goodwill = clamp(w.job.goodwill + 6);
+    log(w, 'job', 'You took one more group at work', { detail: `${money(more)} more a month, ${hours} more hours a week.`, causes: c.causes });
     return { title: 'One more group', text: 'Your boss writes your name in before you finish the sentence.', causes: [] };
   }
   if (id === 'raise') {
@@ -51,7 +58,7 @@ function bossAnswer(w: World, c: Card, id: string): Result {
   }
   const part = freePart(w)!, r = roll(w, first(c) ? 0.6 : 0.5, [liked]);
   if (!r.ok) { w.job.goodwill = clamp(w.job.goodwill - 4); return { title: `Your ${part}s stay full`, text: '“That is when the children come. I need you then.”', causes: r.causes, tone: 'bad' }; }
-  w.setup.busyParts = w.setup.busyParts.filter((p) => p !== part); w.setup.jobHours = Math.max(8, Math.round(w.setup.jobHours * (1 - LESS))); w.job.salary -= round(w.job.salary * LESS);
+  w.setup.busyParts = w.setup.busyParts.filter((p) => p !== part); w.setup.jobHours = Math.max(8, half(w.setup.jobHours * (1 - LESS))); w.job.salary -= round(w.job.salary * LESS);
   log(w, 'job', `Your ${part}s are free now`, { detail: `Work pays ${money(w.job.salary)} a month.`, causes: r.causes, major: true });
   return { title: `Your ${part}s are free`, text: `Work pays ${money(w.job.salary)} now.`, causes: r.causes, tone: 'good' };
 }

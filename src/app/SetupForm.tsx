@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { World, Part, PrivateWork, Setup, StudentsRule } from '../engine/types';
 import { validDate } from '../engine/dates';
 import { Place, Recover } from './Rescue';
-import { NumField, Pick } from './ui';
+import { HoursField, NumField, Pick } from './ui';
 
 type Draft = Partial<Setup>;
 export const FIRST_DAY = '2027-01-01';
@@ -56,7 +56,7 @@ export function SetupForm({ start, again, load, onDone, onCancel }: { start?: Se
       {!start && <Pick label="Do you have a job now?" value={d.hasJob ? 'y' : 'n'} options={[['y', 'Yes'], ['n', 'No']]} onChange={(v) => set({ hasJob: v === 'y' })} />}
       {d.hasJob && <>
         <NumField label="Salary a month, after tax" unit="sum" value={d.salary} onChange={(n) => set({ salary: n })} />
-        <NumField label="Hours a week, with travel" value={d.jobHours} onChange={(n) => set({ jobHours: n })} />
+        <HoursField label="Hours a week, with travel" value={d.jobHours} onChange={(n) => set({ jobHours: n })} />
         <fieldset className="field"><legend>When does it keep you busy?</legend>
           <div className="picks">{(['morning', 'afternoon', 'evening'] as Part[]).map((p) => <button type="button" key={p} aria-pressed={d.busyParts!.includes(p)} onClick={() => togglePart(p)}>{p[0]!.toUpperCase() + p.slice(1)}s</button>)}</div>
         </fieldset>

@@ -1,9 +1,10 @@
+import { exportSave, importSave } from '../src/engine/save';
 import { describe, expect, it } from 'vitest';
 import type { World } from '../src/engine/types';
 import { canTeach, cash, holiday, isTrader, monthlyPicture, payIn, period } from '../src/engine/core';
 import { decide, giveNotice, movePlace, placeBlock, register, upgrade, viewCard } from '../src/engine/cards';
 import { addCard, enquiryRate, joinGroup, leaveRisk, newLead, newWorld, runToNext, salaryFor, tick } from '../src/engine/sim';
-import { WORKPLACES, applyBlock, applyFor, askBoss, bossBlock, courseBlock, jobWeek, takeCourse } from '../src/engine/job';
+import { WORKPLACES, applyBlock, applyFor, askBoss, bossBlock, courseBlock, jobWeek, takeCourse, correctJob, oneMoreGroup } from '../src/engine/job';
 import { STEPS, leap, needs, stepNow } from '../src/engine/path';
 import { hireBlock } from '../src/engine/staff';
 import { taxBill } from '../src/engine/office';
@@ -16,7 +17,11 @@ describe('the hired year', () => {
   it('begins with a job, lessons at home and a talk about the timetable', () => {
     const w = newWorld({ ...SETUP, busyParts: ['afternoon', 'evening'] }, 3); expect(w.real).toBe(true); expect(w.business.space).toBe('home'); expect(stepNow(w)).toBe(0);
     const x = runToNext(w); expect(x.date).toBe('2027-01-03'); expect(x.inbox[0]!.def).toBe('newTerm');
-    const more = decide(x, x.inbox[0]!.id, 'more').world; expect(more.setup.jobHours).toBe(46); expect(more.job.salary).toBeGreaterThan(x.job.salary); expect(x.setup.jobHours).toBe(40);
+    const more = decide(x, x.inbox[0]!.id, 'more').world; expect(more.setup.jobHours).toBe(44.5); expect(more.job.salary).toBeGreaterThan(x.job.salary); expect(x.setup.jobHours).toBe(40);
+  });
+  it('one more group takes 4.5 hours and pays the same an hour', () => {
+    const w = correctJob(newWorld(SETUP, 1), 9_000_000, 36.5); expect([w.job.salary, w.setup.jobHours]).toEqual([9_000_000, 36.5]); expect(oneMoreGroup(w)).toEqual({ hours: 4.5, pay: 1_100_000 }); addCard(w, 'newTerm'); expect(viewCard(w, w.inbox[0]!).choices[0]!.hint).toContain('4.5 more hours');
+    expect(decide(w, w.inbox[0]!.id, 'more').world.setup.jobHours).toBe(41); expect(correctJob(w, 0, 40).job.salary).toBe(9_000_000); expect(correctJob(w, 5_000_000, 405).setup.jobHours).toBe(36.5); expect(importSave(exportSave(w)).setup.jobHours).toBe(36.5);
   });
   it('a free evening costs pay and opens the evening', () => {
     let won = 0; for (let i = 0; i < 20; i++) { const w = newWorld({ ...SETUP, busyParts: ['afternoon', 'evening'] }, i); addCard(w, 'bossTalk'); const x = decide(w, w.inbox[0]!.id, 'less').world; if (x.setup.busyParts.includes('evening')) { expect(x.job.salary).toBe(w.job.salary); continue; } won++; expect(x.job.salary).toBeLessThan(w.job.salary); expect(x.setup.jobHours).toBe(28); }
