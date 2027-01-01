@@ -30,7 +30,7 @@ import { MEETING_CARDS, isMeeting, meet, meetingView } from './meeting';
 import { QUEST_CARDS } from './quest';
 import { books } from './finance';
 import { doFinding } from './finance-do';
-import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves } from './sim';
+import { addCard, chargeFee, closeEmpty, joinGroup, later, lessonQuality, studentLeaves, roomToGrow } from './sim';
 
 const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 const NOTHING: Result = { title: '', text: '', causes: [] };
@@ -320,8 +320,8 @@ const CARDS: Record<string, Handler> = {
       if (id === 'story') { out = askShare(w, o); if (o.share === 'yes' && canAdvertise(w)) { const p = publish(w, o); out = { ...p, text: `${p.text} You can use it in paid adverts too.`, causes: out.causes }; } }
       else if (id === 'friends') {
         const r = roll(w, 0.6, [trust, mem, ...helper(w, c)]);
-        if (r.ok) for (let i = 0; i < 2; i++) later(w, randInt(w, 3, 40), 'enquiry', { trust: 20, source: `${s.name}, who reached their goal` }, cause);
-        out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? '“My sister. And her neighbour.”' : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
+        if (r.ok) for (let i = 0; i < 2; i++) if (!w.real || chance(w, roomToGrow(w) * num(w, 'demand.names') / 100)) later(w, randInt(w, 3, 40), 'enquiry', { trust: 20, source: `${s.name}, who reached their goal` }, cause);
+        out = { title: r.ok ? 'Two names' : 'They will think', text: r.ok ? `“My sister. And her neighbour.”${w.real ? ' Not everybody calls.' : ''}` : '“I will ask around.” Perhaps they will.', causes: r.causes, tone: r.ok ? 'good' : undefined };
       } else if (id === 'bye') {
         post(w, 'event', -120_000, 'Cake');
         remember(w, s.mind, 'You celebrated with them', 9);

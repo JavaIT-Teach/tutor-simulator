@@ -251,10 +251,12 @@ export function enquiry(w: World, source: string, trust: number, causes: Cause[]
 
 /** Happy people talk, but many of them know the same people, so each one adds a little less. */
 const talkers = (w: World) => { const n = activeStudents(w).filter((s) => s.satisfaction >= 70).length, k = num(w, 'demand.circle'); return k * (1 - Math.exp(-n / k)); };
+/** Most followers live far away, or only watch. Past a point new ones bring almost nobody. */
+const reached = (w: World) => { const a = w.business.audience, k = num(w, 'demand.channel'); return w.real ? k * (1 - Math.exp(-a / k)) : a; };
 /** Other places people can see working: at least one group meets there. */
 const livelySites = (w: World) => sitesOf(w).filter((x) => openGroups(w).some((g) => g.place === 'room' && g.at === x.id));
 /** Every branch draws people from its own part of the city. Past that number, new ones are harder and harder to find: 1 is easy, 0.5 is half as many. */
-export const roomToGrow = (w: World) => 1 / (1 + (activeStudents(w).length / (num(w, 'demand.reach') * (1 + Math.max(1, branches(w).length)))) ** 2.5);
+export const roomToGrow = (w: World) => 1 / (1 + (activeStudents(w).length / (num(w, w.real ? 'demand.reachReal' : 'demand.reach') * (1 + Math.max(1, branches(w).length)))) ** 2.5);
 export function enquiryRate(w: World): { rate: number; parts: { label: string; add: number }[] } {
   const parts = [
     { label: 'People asking around', add: num(w, 'demand.base') },
@@ -264,7 +266,7 @@ export function enquiryRate(w: World): { rate: number; parts: { label: string; a
     { label: 'Results people talk about', add: Math.min(0.06, Math.max(0, record(w).met - (record(w).all - record(w).met) * 0.7) * num(w, 'demand.perResult')) },
     { label: 'The school that recommends you', add: dealOn(w, 'school') ? num(w, 'deal.schoolRate') : 0 },
     { label: 'The tutor who sends you students', add: dealOn(w, 'tutor') ? num(w, 'deal.tutorRate') : 0 },
-    { label: 'Your channel', add: canAdvertise(w) ? w.business.audience * num(w, 'demand.perFollower') : 0 },
+    { label: 'Your channel', add: canAdvertise(w) ? reached(w) * num(w, 'demand.perFollower') : 0 },
   ];
   const k = roomToGrow(w) * knob(w, 'demand') * growth(w).demand * num(w, `season.m${monthOf(w.date)}`) * (period(w.date)?.demand ?? 1) * (0.2 + w.business.reputation * 0.016) * pull(w, w.business.base) * (on(w, 'dates') ? 0.94 : 1);
   return { rate: parts.reduce((s, p) => s + p.add, 0) * k, parts };
@@ -383,6 +385,9 @@ function monthReview(w: World) {
   for (const s of active) spread(w, s, (s.satisfaction - 62) * 0.03);
   // a bad name fades when nothing feeds it
   if (w.real && w.business.reputation < 38) w.business.reputation += (38 - w.business.reputation) * 0.08;
+  // and a good one has to be earned again and again
+  if (w.real && w.business.reputation > 55) w.business.reputation -= (w.business.reputation - 55) * num(w, 'name.fade') / 100;
+  if (w.real) w.nameWas = w.business.reputation;
   const t = teamMonth(w);
   if (t.quits && !keep(w, t.quits, t.causes)) addCard(w, 'staffQuits', { wid: t.quits.id }, t.causes);
   brandMonth(w);
@@ -407,6 +412,10 @@ function campaignDay(w: World) {
     log(w, 'market', `${channel(c.channel).name} ended in ${districtName(c.district)}`, { detail: `${got.length} asked and ${got.filter((s) => s.joinedOn).length} joined so far. It cost ${money(c.budget)}.` });
   }
 }
+
+/** A name grows slowly, and the better it is, the slower. Losing it has no limit. */
+export const nameLimit = (w: World, was: number) => was + num(w, 'name.month') * Math.min(1, (100 - was) / 50);
+function nameDay(w: World) { if (!w.real) return; w.nameWas ??= w.business.reputation; w.business.reputation = Math.min(w.business.reputation, Math.max(nameLimit(w, w.nameWas), 0)); }
 
 /** Move the world forward by exactly one day. Changes `w` in place. */
 export function tick(w: World) {
@@ -443,6 +452,7 @@ export function tick(w: World) {
   if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room' && !g.at)) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
   soloDay(w);
   branchDay(w);
+  nameDay(w);
   campaignDay(w);
   if (chance(w, Math.min(0.6, enquiryRate(w).rate))) {
     const { parts } = enquiryRate(w);

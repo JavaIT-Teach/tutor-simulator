@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Role, Staff, Student, World } from '../src/engine/types';
-import { activeStudents, branches, cash, managerOf, monthlyPicture, num, openGroups, ownSetup, sitesOf, week } from '../src/engine/core';
+import { activeStudents, branches, cash, chance, managerOf, monthlyPicture, num, openGroups, ownSetup, sitesOf, week } from '../src/engine/core';
 import { decide, giveNotice, viewCard } from '../src/engine/cards';
-import { addCard, joinGroup, lessonParts, newLead, tick } from '../src/engine/sim';
+import { addCard, enquiryRate, joinGroup, lessonParts, newLead, roomToGrow, tick } from '../src/engine/sim';
 import { books, ending, endings, mayFollow, openCompany, sellPrice, setWriting, settleDown } from '../src/engine/grow';
 import { owedLessons } from '../src/engine/solo';
 import { paid, taxBill } from '../src/engine/office';
@@ -98,4 +98,16 @@ describe('ways to settle', () => {
 });
 it('events of a center can happen', () => {
   const w = own(solo()); person(w, 'teacher'); person(w, 'teacher'); for (let i = 0; i < 9; i++) group(w, 7, { slot: i, teacher: w.staff[0]!.id }); w.business.reputation = 70; const ids = () => eventOptions(w).map((o) => o.def.id); expect(ids()).toEqual(expect.arrayContaining(['good_teacher', 'two_answers', 'investor'])); w.method = 75; expect(ids()).toContain('manual_out'); expect(ids()).not.toContain('two_answers');
+});
+describe('a center fills slowly', () => {
+  it('a name can rise only a little in a month, and falls at once', () => {
+    const w = solo(); w.business.reputation = 50; w.inbox = []; tick(w); w.business.reputation = 90; w.inbox = []; tick(w); expect(w.business.reputation).toBeLessThanOrEqual(52.5); w.business.reputation = 20; w.inbox = []; tick(w); expect(w.business.reputation).toBeLessThan(25);
+    const o = world({ hasJob: false }); o.inbox = []; tick(o); o.business.reputation = 90; tick(o); expect(o.business.reputation).toBeGreaterThan(85);
+  });
+  it('a great name fades when nothing feeds it', () => { const w = solo(); w.business.reputation = 95; w.nameWas = 95; until(w, '2028-01-02'); expect(w.business.reputation).toBeLessThan(85); expect(w.business.reputation).toBeGreaterThan(55); });
+  it('a full branch draws fewer people, and a second branch opens new ground', () => {
+    const w = own(solo()); for (let i = 0; i < 15; i++) group(w, 10, { slot: i }); const full = roomToGrow(w); expect(full).toBeLessThan(0.4); expect(roomToGrow({ ...w, real: false })).toBeGreaterThan(full); branch(w, 'sergeli'); expect(roomToGrow(w)).toBeGreaterThan(full * 1.4);
+  });
+  it('a channel levels off', () => { const add = (n: number, real = true) => { const w = real ? solo() : world({ hasJob: false }); w.business.registeredOn = w.date; w.business.audience = n; return enquiryRate(w).parts.find((p) => p.label === 'Your channel')!.add; }; expect(add(300) / add(300, false)).toBeGreaterThan(0.85); expect(add(6000)).toBeLessThan(add(3000) * 1.2); expect(add(6000, false)).toBeCloseTo(add(3000, false) * 2); });
+  it('a successful student’s friends do not all call', () => { let n = 0; for (let i = 0; i < 300; i++) if (chance({ rng: i * 7919 } as World, roomToGrow(solo()) * num(solo(), 'demand.names') / 100)) n++; expect(n / 300).toBeGreaterThan(0.4); expect(n / 300).toBeLessThan(0.75); });
 });

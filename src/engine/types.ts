@@ -278,6 +278,8 @@ export interface World {
   method?: number; writing?: boolean;
   /** Months in a row that a branch lost money, by branch. 0 is the first one. */
   red?: Record<string, number>;
+  /** Your name at the start of this month. It can only rise a little from there. */
+  nameWas?: number;
   /** Since when you chose to stay small. */
   small?: ISODate;
   /** Parts of the career you finished. It always goes on. */
