@@ -4,7 +4,8 @@ import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, W
 import {
   clone,  PARTS, PERIODS, period, payIn, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
-  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on, everyday } from './core';
+  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on, everyday, fullPrice, setRate } from './core';
+import { earlyDay } from './early';
 import { lift, lifeDay } from './life';
 import { once } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
@@ -72,7 +73,7 @@ export function newLead(w: World, source: string, trust = 0, o: { via?: string; 
     id: newId(w), name: drawName(w, folk, new Set(w.students.filter((x) => x.status !== 'left').map((x) => x.name))), adult, goal: pick(w, goalsFor(adult)),
     // pupils come after school, adults after work
     level: pick(w, [1, 2, 2, 3] as const), part: pick(w, (adult ? ['morning', 'afternoon', 'evening', 'evening', 'evening'] : ['morning', 'afternoon', 'afternoon', 'afternoon', 'evening']) as Part[]),
-    status: 'lead', askedOn: w.date, budget, onlineOk: chance(w, 0.5),
+    status: 'lead', askedOn: w.date, budget, onlineOk: chance(w, w.real ? num(w, adult ? 'online.adults' : 'online.pupils') / 100 : 0.5),
     reliability: clamp(1 - num(w, 'pay.lateShare') / 100 + (rand(w) - 0.5) * 0.3, 0.05, 1),
     trust: clamp(45 + trust + (standing(w, district) - 50) * 0.2 + (standing(w, adult ? 'adults' : 'pupils') - 50) * 0.1 + randInt(w, -8, 8)), satisfaction: 65,
     price: w.business.price, feeCount: 0, progress: randInt(w, 0, 25), mind: newMind(w, careful), district, via: o.via ?? viaOf(source), ...(o.campaign && { campaign: o.campaign }), source, factors: {}, attended: 0, missed: 0,
@@ -84,7 +85,7 @@ export function newLead(w: World, source: string, trust = 0, o: { via?: string; 
 }
 
 export function joinGroup(w: World, s: Student, groupId: number, causes: Cause[] = []) {
-  s.status = 'active'; s.groupId = groupId; s.joinedOn = w.date;
+  s.status = 'active'; s.groupId = groupId; s.joinedOn = w.date; setRate(w, s, !!w.groups.find((g) => g.id === groupId)?.start);
   makeAim(w, s);
   if (w.law.agreement !== 'none') s.trust = clamp(s.trust + (w.law.agreement === 'short' ? 2 : -5)); s.feeCount = 0; delete s.waitingSince;
   log(w, 'students', `${s.name} joined`, { detail: `${money(s.price)} a month. Came from: ${s.source}.`, causes, major: true, tone: 'good' });
@@ -95,7 +96,7 @@ export function joinGroup(w: World, s: Student, groupId: number, causes: Cause[]
 export function chargeFee(w: World, s: Student) {
   const late = rand(w) > Math.min(0.99, s.reliability + signed(w) - hardTimes(w).late);
   const months = s.prepaid ?? 1; delete s.prepaid;
-  const from = w.date, to = addMonths(s.joinedOn!, s.feeCount + months), e = owe(w, 'fees', s.price * months, `${s.name}, ${months > 1 ? `months ${s.feeCount + 1} to ${s.feeCount + months}` : `month ${s.feeCount + 1}`}`, { studentId: s.id, span: [from, to] });
+  const from = w.date, to = addMonths(s.joinedOn!, s.feeCount + months), e = owe(w, 'fees', s.price + fullPrice(s) * (months - 1), `${s.name}, ${months > 1 ? `months ${s.feeCount + 1} to ${s.feeCount + months}` : `month ${s.feeCount + 1}`}`, { studentId: s.id, span: [from, to] });
   s.feeCount += months;
   s.nextFeeOn = addMonths(s.joinedOn!, s.feeCount);
   if (!late || months > 1) { e.paidOn = w.date; return; }
@@ -112,7 +113,7 @@ export function studentLeaves(w: World, s: Student, causes: Cause[], detail: str
   spread(w, s, (s.satisfaction - 60) / 6);
   for (const e of w.ledger) if (e.studentId === s.id && !e.paidOn) e.void = true;
   log(w, 'students', `${s.name} left`, { detail, causes, major: true, tone: good ? undefined : 'bad' });
-  closeEmpty(w);
+  setRate(w, s, false); closeEmpty(w);
 }
 export function closeEmpty(w: World) {
   for (const g of openGroups(w)) {
@@ -233,7 +234,7 @@ function fire(w: World, d: Scheduled) {
   if (d.def === 'sys:inspect') { inspect(w, d.causes); return; }
   if (d.def === 'collector' && !w.debts.some((x) => x.id === d.ctx.did && x.missed)) return;
   if (d.def === 'sys:price') {
-    if (s && (s.status === 'active' || s.status === 'paused')) { s.price = Number(d.ctx.price); log(w, 'money', `${payerOf(s)}’s new price has started`, { detail: `${money(s.price)} a month.` }); }
+    if (s && (s.status === 'active' || s.status === 'paused')) { s.price = Math.round(Number(d.ctx.price) * (1 - (s.off ?? 0) / 100)); log(w, 'money', `${payerOf(s)}’s new price has started`, { detail: `${money(s.price)} a month.` }); }
     return;
   }
   if (d.def === 'sys:autumn') { autumn(w, s); return; }
@@ -453,6 +454,7 @@ export function tick(w: World) {
   if (dayOf(w.date) === 1) { monthReview(w); tidy(w); }
   if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room' && !g.at)) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
   soloDay(w);
+  earlyDay(w);
   branchDay(w);
   nameDay(w);
   campaignDay(w);
@@ -511,6 +513,7 @@ function plan(w: World, days: number): Upcoming[] {
   if (w.me.offUntil) add(addDays(w.me.offUntil, 1), 'Back to work', 'life');
   if (w.business.lease) add(w.business.lease.until, 'You can leave your room freely', 'key');
   for (const x of sitesOf(w)) if (x.lease) add(x.lease.until, `You can leave ${districtName(x.base)} freely`, 'key');
+  for (const g of openGroups(w)) if (g.start?.by) add(g.start.by, 'You promised a class', 'key');
   if (w.business.roomDiscount) add(w.business.roomDiscount.until, 'Room discount ends', 'cost');
   for (const s of w.students) if (s.status === 'active') add(s.nextFeeOn, `${s.name} pays ${money(s.price)}`, 'money');
   for (const s of w.scheduled) if (s.def === 'trial') add(s.on, `Trial lesson: ${w.students.find((x) => x.id === s.ctx.sid)?.name ?? ''}`, 'key');

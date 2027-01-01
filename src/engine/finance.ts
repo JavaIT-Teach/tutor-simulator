@@ -10,7 +10,7 @@ import { siteMoney } from './sites';
 export interface Finding { id: string; tone: 'good' | 'mid' | 'bad'; text: string; /** Money a month, or once. A rough figure for sorting. */ worth: number; go: string; act?: { label: string; hint: string } }
 export const round = (n: number) => Math.round(n / 10_000) * 10_000;
 /** Groups that pay much less than a new student would. */
-export const cheap = (w: World) => openGroups(w).filter((g) => { const m = membersOf(w, g.id).filter((s) => s.status === 'active' && (!s.talkedOn || daysBetween(s.talkedOn, w.date) > 90)); return m.length > 0 && m.reduce((n, s) => n + s.price, 0) / m.length < w.business.price * (g.place === 'online' ? num(w, 'price.online') / 100 : 1) * 0.88; });
+export const cheap = (w: World) => openGroups(w).filter((g) => { if (g.start) return false; const m = membersOf(w, g.id).filter((s) => s.status === 'active' && (!s.talkedOn || daysBetween(s.talkedOn, w.date) > 90)); return m.length > 0 && m.reduce((n, s) => n + s.price, 0) / m.length < w.business.price * (g.place === 'online' ? num(w, 'price.online') / 100 : 1) * 0.88; });
 export function findings(w: World): Finding[] {
   const out: Finding[] = [], m = monthlyPicture(w), spend = m.room + m.tax + m.wages + m.office + m.living + m.debts, price = w.business.price, seats = freeSeats(w), wait = waiting(w).length;
   const add = (id: string, tone: Finding['tone'], worth: number, go: string, text: string, act?: Finding['act']) => out.push({ id, tone, worth, go, text, ...(act && { act }) });

@@ -1,6 +1,6 @@
 import { CONTACTS, CONTACT_MOVES, GUARDED, LEARNED, OPENERS, PERSON_MOVES, type Move } from '../data/talk';
 import type { Card, CardView, Cause, ChoiceView, Contact, Result, Talk, Topic, World } from './types';
-import { activeStudents, addToFactor, canTeach, clamp, log, money, newId, num, post, rand, randInt } from './core';
+import { activeStudents, addToFactor, canTeach, clamp, log, money, newId, num, post, rand, randInt, fullPrice } from './core';
 import { addDays, monthOf, showMonth } from './dates';
 import { memoryOf, payerLong, payerOf, remember } from './people';
 import { seat } from './auto';
@@ -193,7 +193,7 @@ function deal(w: World, t: Talk, why: Cause[]): Result {
     return { title: `${name} said yes`, text: `${money(t.price)} a month${t.prepay ? ', three months paid at the start' : ''}. ${s!.groupId ? `${s!.name} has a place in a group already.` : w.inbox.some((c) => c.def === 'place' && c.ctx.sid === s!.id) ? `Now find ${s!.name} a place.` : `${s!.name} is on your waiting list.`}`, causes: why, tone: 'good' };
   }
   if (t.topic === 'raise') {
-    if (t.delay) later(w, 60, 'sys:price', { sid: s!.id, price: t.price }); else s!.price = t.price;
+    if (t.delay) later(w, 60, 'sys:price', { sid: s!.id, price: fullPrice({ ...s!, price: t.price }) }); else s!.price = t.price;
     addToFactor(s!, 'A higher price', -2);
     log(w, 'money', `${name} agreed to ${money(t.price)} a month`, { detail: `It was ${money(t.oldPrice!)}.${t.delay ? ' It starts in two months.' : ''}`, causes: why, tone: 'good' });
     return { title: 'Agreed', text: t.delay ? `The new price starts in two months. ${name} thanks you for the notice.` : `${name} will pay ${money(t.price)} from the next payment.`, causes: why, tone: 'good' };

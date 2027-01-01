@@ -249,6 +249,15 @@ export const sitesOf = (w: World) => w.sites ?? [];
 export const siteOf = (w: World, at?: number): { base: string; space: SpaceId; lease?: Lease; crew?: Crew; rooms?: number } => (at ? sitesOf(w).find((x) => x.id === at) : undefined) ?? w.business;
 /** Every place you teach. Undefined is the first one. */
 export const allSites = (w: World): (number | undefined)[] => [undefined, ...sitesOf(w).map((x) => x.id)];
+/** From this many students an online start moves to class. Less if your place holds fewer. */
+export const earlyAt = (w: World) => Math.min(num(w, 'rule.room'), Math.max(...allSites(w).map((at) => groupMax(w, 'room', at))));
+/** What they pay in class. */
+export const fullPrice = (s: Student) => (s.off ? Math.round(s.price / (1 - s.off / 100) / 10) * 10 : s.price);
+/** What they pay while their group is online and waits for a class. */
+export const earlyPrice = (w: World, s: Student) => Math.round(fullPrice(s) * (1 - Math.min(90, num(w, 'early.off')) / 100));
+export function setRate(w: World, s: Student, early: boolean) {
+  if (early && !s.off) { s.price = earlyPrice(w, s); s.off = Math.min(90, num(w, 'early.off')); } else if (!early && s.off) { s.price = fullPrice(s); delete s.off; }
+}
 /** Steps between somebody's home and a place. Next door does not count. */
 export const farFrom = (w: World, s: Student, at?: number) => Math.max(0, steps(s.district, siteOf(w, at).base) - 1);
 /** "In a room", or the name of the district when you have several places. */

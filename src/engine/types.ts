@@ -107,7 +107,7 @@ export interface Student {
   // hidden from the player
   budget: number; onlineOk: boolean; reliability: number;
   trust: number; satisfaction: number;
-  price: number; groupId?: number; joinedOn?: ISODate; nextFeeOn?: ISODate; feeCount: number; waitingSince?: ISODate;
+  price: number; /** Percent off while their group is online and waits for a class. `price` already has it. */ off?: number; groupId?: number; joinedOn?: ISODate; nextFeeOn?: ISODate; feeCount: number; waitingSince?: ISODate;
   mind: Mind; parent?: { name: string; relation: 'mother' | 'father' };
   progress: number; aim?: Aim;
   /** How fast they learn. 1 is usual. Hidden. */
@@ -147,6 +147,8 @@ export interface Group {
   slot?: number;
   /** Which other place its room is in. Missing means your first place. */
   at?: number;
+  /** It began online at a lower price and moves to class later. `by` is the day you promised, `more` means you asked for more time. */
+  start?: { by?: ISODate; more?: boolean; later?: ISODate };
   /** When it last changed between a room and online. */
   movedOn?: ISODate;
   /** Who teaches it: a member of staff, -1 for nobody, or nothing for you. */
@@ -284,6 +286,8 @@ export interface World {
   red?: Record<string, number>;
   /** Your name at the start of this month. It can only rise a little from there. */
   nameWas?: number;
+  /** The last time you promised a class and did not move. */
+  brokeOn?: ISODate;
   life?: LifeItem[];
   bought?: { id: number; name: string; cost: number; good: Good; on: ISODate; gain: number }[];
   /** Since when you chose to stay small. */

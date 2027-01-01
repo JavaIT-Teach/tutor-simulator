@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Part, Pattern, Result, World } from '../engine/types';
-import { PARTS, allSites, roomWord, groupMax, groupName, patternName, slotsIn, spotTaken, startTime, teachers, type Spot } from '../engine/core';
+import { PARTS, allSites, roomWord, groupMax, groupName, patternName, slotsIn, spotTaken, startTime, teachers, type Spot, num } from '../engine/core';
 import { openGroup, starters, suggested, type NewGroup as Plan } from '../engine/places';
 import { levelName } from '../engine/cards';
 import { groupAdvice } from '../engine/advice';
@@ -23,7 +23,7 @@ export function NewGroup({ w, onClose, report }: { w: World; onClose: () => void
       <h2>New group</h2>
       {team.length > 0 && <><h3>Who teaches?</h3><div className="picks">{[undefined, ...team.map((t) => t.id)].map((t) => <button key={t ?? 0} aria-pressed={teacher === t} onClick={() => { setTeacher(t); setOwn(undefined); }}>{t ? team.find((x) => x.id === t)!.name.split(' ')[0] : 'You'}</button>)}</div></>}
       <h3>Where?</h3>
-      <div className="picks">{[...allSites(w).map((x) => ['room', x] as const), ['online', undefined] as const].map(([p, x]) => <button key={`${p}${x ?? ''}`} aria-pressed={place === p && at === x} onClick={() => { setPlace(p); setAt(x); setOwn(undefined); }}>{p === 'room' ? roomWord(w, x) : 'Online'}</button>)}</div>
+      <div className="picks">{[...allSites(w).map((x) => ['room', x] as const), ['online', undefined] as const].map(([p, x]) => <button key={`${p}${x ?? ''}`} aria-pressed={place === p && at === x} onClick={() => { setPlace(p); setAt(x); setOwn(undefined); }}>{p === 'room' ? roomWord(w, x) : w.real ? `Start online, ${num(w, 'early.off')}% off` : 'Online'}</button>)}</div>
       <h3>When?</h3>
       {(['A', 'B'] as Pattern[]).map((pattern) => <div key={pattern} className="times" role="group" aria-label={patternName(pattern, w.setup.lessonsPerWeek)}>
         <b>{patternName(pattern, w.setup.lessonsPerWeek)}</b>

@@ -1,7 +1,7 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
 import { repNeed } from './sales';
-import { once, still, startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week, ownSetup, livingNow } from './core';
+import { once, still, startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week, ownSetup, livingNow, earlyAt, earlyPrice, fullPrice } from './core';
 import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
 import { roomAdvice, roomBlock, siteMoney } from './sites';
@@ -19,7 +19,9 @@ const cashLine = (w: World, net: number) => { const m = lasts(w, net); return m 
 // ---------------- groups ----------------
 /** What one group brings and costs in a month, before tax. */
 export function groupMoney(w: World, g: Pick<Group, 'place' | 'teacher' | 'at'> & { id?: number }, extra: Student[] = []) {
-  const m = [...(g.id === undefined ? [] : membersOf(w, g.id).filter((s) => s.status === 'active')), ...extra], fees = m.reduce((t, s) => t + s.price, 0);
+  const m = [...(g.id === undefined ? [] : membersOf(w, g.id).filter((s) => s.status === 'active')), ...extra], was = g.id === undefined ? undefined : w.groups.find((x) => x.id === g.id);
+  // online, a small group pays less until it moves to class
+  const early = g.place === 'online' && (was?.place === 'online' ? !!was.start : !!w.real && m.length < earlyAt(w)), fees = m.reduce((t, s) => t + (early ? earlyPrice(w, s) : fullPrice(s)), 0);
   const room = g.place === 'room' ? roomCostAt(w, g.at) : 0, t = w.staff.find((s) => s.id === g.teacher), pay = t ? t.wage * lessonsAMonth(w) : 0, each = m.length ? fees / m.length : w.business.price;
   return { fees, room, pay, left: Math.round(fees - room - pay), count: m.length, need: Math.max(1, Math.ceil((room + pay) / Math.max(1, each))) };
 }

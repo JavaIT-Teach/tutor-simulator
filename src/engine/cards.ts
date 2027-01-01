@@ -2,7 +2,7 @@ import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Result, Student, World } from './types';
 import {
   canTakeGroup, groupName, clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
-  SPACES, isSelf, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance,  livingNow,
+  SPACES, isSelf, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance, livingNow, fullPrice,
 } from './core';
 import { addDays, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
@@ -25,6 +25,7 @@ import { STUDY_CARDS } from './study';
 import { PRO_CARDS } from './pros';
 import { JOB_CARDS, noticeEnd } from './job';
 import { SOLO_CARDS, settle } from './solo';
+import { EARLY_CARDS } from './early';
 import { GROW_CARDS, handCost, handOver, mayFollow } from './grow';
 import { MEETING_CARDS, isMeeting, meet, meetingView } from './meeting';
 import { QUEST_CARDS } from './quest';
@@ -46,9 +47,9 @@ function lost(w: World, s: Student, causes: Cause[], detail: string) {
   s.status = 'left';
   log(w, 'students', `${s.name} did not join`, { detail, causes });
 }
-const facts = (_: World, s: Student): [string, string][] => [
+const facts = (w: World, s: Student): [string, string][] => [
   ['level', LEVEL[s.level]], ['goal', s.goal], ['clock', `${s.part}s`], ['pin', districtName(s.district)], ['people', s.parent ? `${s.parent.relation}: ${s.parent.name}` : 'adult'],
-  ['home', s.onlineOk ? 'online is fine' : 'in person only'],
+  ['home', s.onlineOk ? 'online is fine' : w.real ? 'prefers a class' : 'in person only'],
 ];
 function quoteOf(w: World, s: Student) {
   const r = s.budget / num(w, 'price.market');
@@ -59,7 +60,7 @@ const CARDS: Record<string, Handler> = {
   ...OFFICE_CARDS,
   ...JOB_CARDS,
   ...SOLO_CARDS,
-  ...GROW_CARDS,
+  ...GROW_CARDS, ...EARLY_CARDS,
   enquiry: {
     view(w, c) {
       const s = subjectOf(w, c)!;
@@ -150,7 +151,7 @@ const CARDS: Record<string, Handler> = {
       const s = subjectOf(w, c)!;
       if (id === 'wait') return { title: 'On the waiting list', text: `${s.name} will wait for now. Each week some people give up.`, causes: [] };
       const p = placesFor(w, s).find((x) => x.id === id)!, part = p.part, place = p.place;
-      const odds = placeOdds(w, s, part, place, p.at);
+      const odds = placeOdds(w, s, part, place, p.at, w.groups.find((g) => g.id === p.gid));
       let causes: Cause[] = [];
       if (odds) {
         const r = roll(w, 0.78, odds);
@@ -167,6 +168,7 @@ const CARDS: Record<string, Handler> = {
       const income = membersOf(w, gid).reduce((t, x) => t + x.price, 0), at = w.groups.find((g) => g.id === gid)!.at, room = roomCostAt(w, at);
       const text = place === 'room' && siteOf(w, at).space !== 'own'
         ? `${n} in the group now. It brings in ${money(income)} a month and the room costs about ${money(room)}.`
+        : w.groups.find((g) => g.id === gid)!.start ? `They pay ${money(s.price)} now, and ${money(fullPrice(s))} in class.`
         : `${n} in the group now, with no extra cost for the room.`;
       return { title: `${s.name} starts`, text, causes, tone: 'good' };
     },

@@ -2,6 +2,7 @@ import { startTransition, useEffect, useState } from 'react';
 import type { Result, Student, World } from '../engine/types';
 import { CONTACTS, LEARNED } from '../data/talk';
 import { districtName, activeStudents, allSites, roomWord, siteOf, sitesOf, roomBusy, canTakeGroup, canTeach, cash, teachers, factorCauses, isRegistered, membersOf, openGroups, groupMax, groupName, money, waiting } from '../engine/core';
+import { earlyNote } from '../engine/early';
 import { askRaise, canCheckIn, checkIn, closeGroup, levelName, meetContact, meetingBlock, moveGroup, placeNow, raiseGroup } from '../engine/cards';
 import { lessonParts, lessonQuality } from '../engine/sim';
 import { teacherParts } from '../engine/team';
@@ -53,6 +54,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
         return (
           <Section key={x.id} title={name(x)} aside={<button className="link" onClick={() => setGid(x.id)}>Details</button>}>
             <p className="muted small">{cap(x.part)}, {x.place === 'room' ? roomWord(w, x.at).replace('In', 'in') : 'online'}{x.teacher ? ` · ${teacherOf(w, x)?.name.split(' ')[0] ?? 'No teacher'}` : ''} · <b className={left < 0 ? 'bad' : 'good'}>{left > 0 && '+'}<Money n={left} /></b> a month</p>
+            {x.start && <p className="muted small">{earlyNote(w, x)}</p>}
             {left < 0 && <button className="link warnline" onClick={() => setGid(x.id)}><Icon name="warn" size={16} />Has {sum.count}, needs {sum.need}</button>}
             <div className="faces">{m.map((q) => <button key={q.id} onClick={() => setSid(q.id)} aria-label={`${q.name}, ${levelName(q.level)}, ${q.status === 'paused' ? 'paused' : mood(q)}, ${Math.round(q.progress)}% of the way to their goal`}><Figure id={q.id} ring={q.progress} tone={moodTone(q)} off={q.status === 'paused'} size={62} /><span>{q.name}</span><small>{levelOf(q)}</small></button>)}</div>
           </Section>
@@ -75,7 +77,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
         {rep && <p className="muted small">Account rep: {rep.name}{wantsTeacher(w, s) && '. Looks for another teacher for them'}</p>}
         <Climb w={w} s={s} />
         <p className="muted">{s.mind.known ? `${LEARNED[s.mind.priority].note}.` : `You do not know yet what matters most to ${payerOf(s)}.`}</p>
-        <dl className="stats"><div><dt>Pays</dt><dd><Money n={s.price} /></dd></div><div><dt>{s.aim ? testName(s.aim.goal) : 'Goal'}</dt><dd className="num">{s.aim ? away(w, s.aim.by) : `${Math.round(s.progress)}%`}</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
+        <dl className="stats"><div><dt>{s.off ? 'Pays online' : 'Pays'}</dt><dd><Money n={s.price} /></dd></div><div><dt>{s.aim ? testName(s.aim.goal) : 'Goal'}</dt><dd className="num">{s.aim ? away(w, s.aim.by) : `${Math.round(s.progress)}%`}</dd></div><div><dt>Came to</dt><dd className="num">{s.attended} of {s.attended + s.missed}</dd></div></dl>
         {s.status === 'active' && !ask && <div className="actions">
           <button disabled={!canCheckIn(w, s)} onClick={() => { close(); report(checkIn(w, s.id)); }}>Catch up{!canCheckIn(w, s) && ', later'}</button>
           <button disabled={busy || !canCheckIn(w, s)} onClick={() => setAsk('raise')}>Ask for more</button>
@@ -110,6 +112,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
         <h2>{name(g)}</h2>
         <p>{g.teacher === -1 ? <b className="bad">Nobody teaches this group. Lessons are being cancelled.</b> : g.teacher ? `${teacherOf(w, g)?.name} teaches it. ${g.lastQuality ? `The last lesson was worth about ${Math.round(g.lastQuality)} out of 100.` : 'No lesson yet.'}` : `Lessons run at about ${Math.round(lessonQuality(w, g.id))} out of 100 with your current week.`}</p>
         {g.teacher !== -1 && <Causes list={[...lessonParts(w, g.id), ...(teacherOf(w, g) ? teacherParts(teacherOf(w, g)!) : [])].map((p) => ({ ...p, points: Math.round(p.points!) }))} />}
+        {g.start && <p>{earlyNote(w, g)}. Then they pay the full price.</p>}
         <dl className="stats"><div><dt>They pay</dt><dd><Money n={money1!.fees} /></dd></div><div><dt>Room{money1!.pay > 0 && ' and teacher'}</dt><dd><Money n={money1!.room + money1!.pay} /></dd></div><div><dt>Left for you</dt><dd className={money1!.left < 0 ? 'bad' : 'good'}><Money n={money1!.left} /></dd></div></dl>
         {money1!.left < 0 && !ask && <div className="fixes"><h3>What would help</h3>
           {mergeTargets(w, g).map((x) => <button key={x.to.id} disabled={mergeLocked(w, g)} onClick={() => { close(); report(mergeInto(w, g.id, x.to.id)); }}><b>Join it with {name(x.to)}</b><small>{mergeLocked(w, g) ? 'You asked them not long ago. Wait two weeks' : <>You ask {x.n === 1 ? 'one person' : `${x.n} people`}{x.saves > 0 && <>, and save <Money n={x.saves} /> a month</>}{x.worry.length > 0 && `. For them: ${x.worry.join(', ')}`}</>}</small></button>)}

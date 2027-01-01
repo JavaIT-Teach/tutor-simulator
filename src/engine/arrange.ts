@@ -48,8 +48,8 @@ const suits = (s: Student, m: Student[]) => m.every((x) => Math.abs(x.level - s.
 /** Offer someone from the waiting list a free chair in a running group. */
 export function offerSeat(w: World, s: Student, causes: Cause[] = []): boolean {
   const x = mayPlace(w) && !lately(w, s) ? repFor(w, s) : undefined; if (!x) return false;
-  const p = placesFor(w, s).find((k) => k.gid && k.part === s.part && (k.place === 'room' || s.onlineOk) && suits(s, membersOf(w, k.gid)) && k.fit >= 10); if (!p) return false;
-  const odds = placeOdds(w, s, p.part, p.place, p.at);
+  const p = placesFor(w, s).find((k) => k.gid && k.part === s.part && (k.place === 'room' || s.onlineOk || !!w.groups.find((g) => g.id === k.gid)?.start) && suits(s, membersOf(w, k.gid)) && k.fit >= 10); if (!p) return false;
+  const odds = placeOdds(w, s, p.part, p.place, p.at, w.groups.find((g) => g.id === p.gid));
   if (odds) { const r = roll(w, 0.8, odds); if (!r.ok) { s.movedAsk = w.date; log(w, 'students', `${s.name} waits for another group`, { detail: `${first(x)} offered a place, and they said no.`, causes: r.causes }); return false; } causes = [...causes, ...r.causes]; }
   joinGroup(w, s, p.gid!, [...causes, { label: `${first(x)} chose the group: ${p.why || 'it had a free place'}` }]);
   handled(w, 'place'); return true;
@@ -71,7 +71,8 @@ function settle(w: World, by: string) {
     // somebody has to teach it
     if (g.teacher === -1) { if (canTakeGroup(w, g.id) && iCan(w)) give(w, g, undefined, by); else { const t = helper(w, g); if (t) give(w, g, t.id, by); } }
     const to = rightPlace(w, n, g.place, g.at), room = to === 'room' && g.place !== 'room' ? roomFor(w, g) : undefined;
-    if (to !== g.place && since(w, g.movedOn) >= 28 && (to === 'online' || room)) {
+    // an online start keeps its own promise, see early.ts
+    if (!g.start && to !== g.place && since(w, g.movedOn) >= 28 && (to === 'online' || room)) {
       setGroupPlace(w, g, to, by, room?.at); handled(w, to, false, `${groupName(w, g)}: ${to === 'room' ? `now ${roomWord(w, g.at).replace('In', 'in')}` : 'now online'}, ${n} ${n === 1 ? 'student' : 'students'}`);
     }
     if (!g.teacher && n >= teacherFrom(w)) { const t = helper(w, g); if (t) give(w, g, t.id, by); }
@@ -94,7 +95,7 @@ function fillRoom(w: World, by: string): boolean {
     const more = waiting(w).filter((s) => !lately(w, s) && s.part === g.part && suits(s, m)).filter((s, _i, l) => suits(s, l)).slice(0, max - m.length), n = m.length + more.length;
     if (!more.length || n > max || rightPlace(w, n) !== 'room') continue;
     const to = roomFor(w, g, more); if (!to) continue;
-    setGroupPlace(w, g, 'room', by, to.at); handled(w, 'room', false, `${groupName(w, g)}: now ${roomWord(w, g.at).replace('In', 'in')}, with ${more.length} more`);
+    setGroupPlace(w, g, 'room', by, to.at); handled(w, 'room', false, `${groupName(w, g)}: now ${roomWord(w, g.at).replace('In', 'in')}, with ${more.length} more`); if (g.closedOn) return true;
     for (const s of more) { joinGroup(w, s, g.id, [{ label: `${by} filled a room` }]); handled(w, 'place'); }
     return true;
   }
@@ -105,7 +106,7 @@ const bestNew = (w: World) => still(w, () => findNew(w));
 function findNew(w: World): { g: NewGroup; ids: number[]; tired: boolean } | undefined {
   const found: { g: NewGroup; ids: number[]; tired: boolean; left: number }[] = [];
   for (const who of crowds(w)) for (const [place, at] of [...allSites(w).map((x) => ['room', x] as const), ['online', undefined] as const]) {
-    const l = who.filter((s) => place === 'room' || s.onlineOk).slice(0, groupMax(w, place, at)), part = who[0]!.part;
+    const l = who.filter((s) => place === 'room' || s.onlineOk || w.real).slice(0, groupMax(w, place, at)), part = who[0]!.part;
     if (!l.length || (place === 'online' && l.length < 2 && since(w, l[0]!.waitingSince) < 21) || rightPlace(w, l.length, place, at) !== place) continue;
     const mine = freeSpot(w, part, undefined, place, at), full = l.length >= teacherFrom(w), can = iCan(w);
     const ts = teachers(w).filter((t) => freeSpot(w, part, t.id, place, at) && openGroups(w).filter((x) => x.teacher === t.id).length < 5);
