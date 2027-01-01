@@ -90,7 +90,7 @@ function NewPlace({ w, from, go, close, report, advertise }: { w: World; from: s
     </> : <>
       <h3>Where?</h3><select className="where" aria-label="District" value={d} onChange={(e) => setD(e.target.value)}>{free.map((x) => <option key={x.id} value={x.id}>{x.name}, {lives(x.id)} of your people</option>)}</select>
       <h3>What kind?</h3>
-      <div className="picks">{SPACES.filter((s) => s.id !== 'classroom').sort((a) => (a.id === 'own' ? -1 : 0)).map((s) => <button key={s.id} aria-pressed={kind === s.id} onClick={() => setKind(s.id)}>{s.name}</button>)}</div>
+      <div className="picks">{SPACES.filter((s) => s.id !== 'classroom' && s.id !== 'home').sort((a) => (a.id === 'own' ? -1 : 0)).map((s) => <button key={s.id} aria-pressed={kind === s.id} onClick={() => setKind(s.id)}>{s.name}</button>)}</div>
       <p className="muted small">{SPACES.find((s) => s.id === kind)!.short}. {kind === 'own' ? 'One rent for all groups.' : 'You pay for each group.'}</p>
       <Verdict a={siteAdvice(w, kind, d)} />
       <div className="actions"><button className="primary" disabled={!!block} onClick={() => { close(); report(openSite(w, kind, d)); }}>{block ?? (cost ? <>Open for <Money n={cost} /></> : 'Open it')}</button></div>

@@ -11,9 +11,10 @@ import { hireAgency, setBrand, stopAgency } from '../src/engine/chain';
 import { setAdBudget, setCrew } from '../src/engine/leaders';
 import { DISTRICTS, branches, managerOf, activeStudents, canTeach, cash, freeSpot, isRegistered, openGroups, rand, daysIn, sitesOf } from '../src/engine/core';
 import { CHANNELS, campaignBlock } from '../src/engine/market';
-import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, raiseGroup, register, setLeave, setPlan, viewCard } from '../src/engine/cards';
+import { SPACES, launch, movePlace, placeBlock, setThanks, askRaise, canCheckIn, checkIn, decide, giveNotice, meetContact, meetingBlock, raiseGroup, register, upgrade, setLeave, setPlan, viewCard } from '../src/engine/cards';
 import { EVENTS } from '../src/data/events';
 import { askMove, openGroup, placesFor, starters } from '../src/engine/places';
+import { WORKPLACES, applyBlock, applyFor, askBoss, takeCourse } from '../src/engine/job';
 import { assign, hireBlock, letGo, lookFor, offers, payMore } from '../src/engine/staff';
 import { KINDS, aheadBlock, bankBlock, buyKit, findMoney, payOff, sendNotice, setAgreement, setFiles, setPaper, setReceipts } from '../src/engine/office';
 import type { Setup, World } from '../src/engine/types';
@@ -23,7 +24,7 @@ export const SETUP: Setup = {
   name: '', startDate: '2027-01-01', yearsTeaching: 3, monthlyExpenses: 5_000_001, savings: 8_000_000, hasJob: true, salary: 6_000_000, jobHours: 40,
   busyParts: ['morning', 'afternoon'], noticeAmount: 14, noticeUnit: 'days', privateWork: 'noPaidWork', employerStudents: 'banned', price: 700_000, lessonMinutes: 90, lessonsPerWeek: 3,
 };
-export const world = (o: Partial<Setup> = {}, seed = 7): World => newWorld({ ...SETUP, ...o }, seed);
+export const world = (o: Partial<Setup> = {}, seed = 7): World => { const w = newWorld({ ...SETUP, ...o }, seed); w.business.space = 'cowork'; w.scheduled = []; return w; };
 
 /** Play by picking a random open choice, using a random source separate from the game's own. */
 export function autoplay(w: World, days: number, seed: number, check?: (w: World) => void): World {
@@ -39,7 +40,11 @@ export function autoplay(w: World, days: number, seed: number, check?: (w: World
       w = decide(w, c.id, open[Math.floor(rand(r) * open.length)]!.id).world;
     } else {
       if (w.job.status === 'employed' && rand(r) < (seed % 4 ? 0.03 : 0.003)) w = giveNotice(w);
-      if (!w.business.registeredOn && rand(r) < 0.1) w = register(w);
+      if (!w.business.registeredOn && rand(r) < 0.1) w = register(w, seed % 3 ? 'self' : 'sole');
+      if (rand(r) < 0.02) w = upgrade(w);
+      if (rand(r) < 0.03) { const j = WORKPLACES[Math.floor(rand(r) * 4)]!.id; if (!applyBlock(w, j)) w = applyFor(w, j); }
+      if (rand(r) < 0.02) w = askBoss(w);
+      if (rand(r) < 0.01) w = takeCourse(w);
       if (rand(r) < 0.05) w = setPlan(w, { prep: Math.floor(rand(r) * 15), outreach: Math.floor(rand(r) * 15), family: Math.floor(rand(r) * 15) });
       if (rand(r) < 0.06) { const ch = CHANNELS[Math.floor(rand(r) * CHANNELS.length)]!, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id, b = ch.tiers[Math.floor(rand(r) * 3)]!; if (!campaignBlock(w, ch, d, b)) w = launch(w, ch.id, d, b); }
       if (rand(r) < 0.02) { const sp = SPACES[Math.floor(rand(r) * 4)]!.id, d = DISTRICTS[Math.floor(rand(r) * 12)]!.id; if (!placeBlock(w, sp, d)) w = movePlace(w, sp, d); }

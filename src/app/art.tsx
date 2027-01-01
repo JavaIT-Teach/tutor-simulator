@@ -59,6 +59,7 @@ export function Figure({ id, ring, tone, size = 56, off, face }: { /** A picture
 
 // ---------------- the room ----------------
 const LOOK = {
+  home: { floor: '#cfa679', wall: '#dfe9f2', side: '#cbdae7', desk: '#fff8ea' },
   cowork: { floor: '#d9dfd6', wall: '#f3f5f0', side: '#e3e9e0', desk: '#ffffff' },
   cafe: { floor: '#b98a5e', wall: '#f4ead9', side: '#e8dac3', desk: '#8a5a36' },
   classroom: { floor: '#dcc08b', wall: '#f2f3e6', side: '#e2e6d0', desk: '#cf9c56' },

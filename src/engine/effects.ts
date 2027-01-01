@@ -139,7 +139,7 @@ export function applyFx(w: World, fx: Fx[], card: Card, logId: number) {
       case 'off': { const until = addDays(w.date, f.days); if (!w.me.offUntil || w.me.offUntil < until) w.me.offUntil = until; break; }
       case 'commit': w.commitments.push({ id: newId(w), label: f.label, hours: f.hours, until: addDays(w.date, f.days), weeklyPay: scaled(w, f.weeklyPay) }); break;
       case 'salary': w.job.salary = Math.round((w.job.salary * f.times) / 1000) * 1000; break;
-      case 'cancelNotice': if (w.job.status === 'notice') { w.job = { status: 'employed', salary: w.job.salary, goodwill: w.job.goodwill }; } break;
+      case 'cancelNotice': if (w.job.status === 'notice') { const j = { ...w.job, status: 'employed' as const }; delete j.noticeGivenOn; delete j.endsOn; delete j.next; w.job = j; } break;
       case 'shortenNotice':
         if (w.job.endsOn) w.job.endsOn = addDays(w.date, Math.max(3, Math.round(daysBetween(w.date, w.job.endsOn) * f.times))); break;
       case 'roomDiscount':

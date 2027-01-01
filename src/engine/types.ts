@@ -208,10 +208,17 @@ export interface World {
   feed: { updatedOn: ISODate; values: Record<string, number>; events: EventDef[]; rewrites?: Rewrite[]; challenges?: Challenge[] };
   me: { energy: number; health: number; family: number; skill: number; offUntil?: ISODate };
   plan: { prep: number; outreach: number; family: number; /** Hours a week you spend training your team. */ coach?: number };
-  job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate };
+  job: { status: 'employed' | 'notice' | 'left'; salary: number; goodwill: number; noticeGivenOn?: ISODate; endsOn?: ISODate;
+    /** The kind of workplace, from jobs.json. */ kind?: string; /** First day there, when it is not the job you began with. */ from?: ISODate;
+    /** Paid by group, so summer pays less. */ byGroup?: boolean; askedOn?: ISODate; raisedOn?: ISODate; lookedOn?: ISODate; warnedOn?: ISODate;
+    /** A job you accepted and have not started. */ next?: { kind: string; salary: number; on: ISODate; parts: Part[]; /** They forbid private lessons, so nobody new may start. */ strict: boolean } };
   business: {
     price: number; reputation: number; audience: number; curriculum: number;
     registeredOn?: ISODate; registerDoneOn?: ISODate;
+    /** Self-employed is free and simple, but without staff or your own rented room. Missing means sole trader. */
+    form?: 'self' | 'sole'; upgradeOn?: ISODate;
+    /** The district you live in, once you teach at home. */
+    home?: string;
     /** Where your room lessons happen. */
     base: string; space: SpaceId;
     lease?: Lease;
@@ -259,6 +266,8 @@ export interface World {
   sales?: 'find' | 'both' | 'keep';
   /** Account representatives without own hours work full-time. Missing in games from before that. */
   fullTime?: boolean;
+  /** Careers that began with the checked numbers of January 2027. */
+  real?: boolean;
   /** People who left long ago. Never changed, only added to. */
   past?: Student[];
   quest?: Quest; projects?: Project[]; quests?: { id: string; title: string; on: ISODate; won: boolean; goal: string }[];

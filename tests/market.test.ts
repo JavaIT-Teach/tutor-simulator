@@ -74,7 +74,7 @@ describe('campaigns', () => {
 
 describe('where you teach', () => {
   it('your own room: deposit, rent every month, no cost per lesson, deposit back after six months', () => {
-    const w0 = free(); const rent = ownRent(w0, 'chilanzar'), first = moveCost(w0, 'own', 'chilanzar'); let w = movePlace(w0, 'own', 'chilanzar');
+    const w0 = free(); w0.business.registeredOn = w0.date; const rent = ownRent(w0, 'chilanzar'), first = moveCost(w0, 'own', 'chilanzar'); let w = movePlace(w0, 'own', 'chilanzar');
     expect(first).toBe(rent * 2 + 5_000_000); expect(cash(w)).toBe(60_000_000 - first); expect(roomCostPerLesson(w)).toBe(0); expect(monthlyPicture(w).room).toBe(rent);
     days(w, 31); expect(w.ledger.filter((e) => e.note === 'Rent for your room')).toHaveLength(1);
     const early = cash(w); expect(cash(movePlace(w, 'cowork', 'mirzo'))).toBe(early);
@@ -110,7 +110,7 @@ describe('rivals', () => {
 it('events about a room, adverts, thank-yous and winter do turn up', () => {
   const seen = new Set<string>();
   for (const start of ['2027-01-10', '2027-03-05', '2027-07-01', '2027-09-05']) {
-    let w = world({ hasJob: false, savings: 90_000_000, startDate: start }); for (let i = 0; i < 5; i++) seat(w, 'mirzo');
+    let w = world({ hasJob: false, savings: 90_000_000, startDate: start }); w.business.registeredOn = w.date; for (let i = 0; i < 5; i++) seat(w, 'mirzo');
     w = setThanks(launch(movePlace(w, 'own', 'mirzo'), 'telegram', 'mirzo', 500_000), 70_000); w.date = addDays(w.date, 1);
     for (let i = 0; i < 4000; i++) seen.add(drawEvent(w)?.def ?? '');
   }

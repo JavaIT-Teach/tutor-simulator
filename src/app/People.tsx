@@ -59,7 +59,7 @@ export function People({ w, apply, home, report, go, start }: { start?: 'groups'
         );
       })}
       {list.length > 0 && <Section title={`Waiting list, ${list.length}`}>
-        {!ready && <p className="muted small">{canTeach(w) ? 'Register as a sole trader before you place them.' : 'You can place them once your job ends.'}</p>}
+        {!ready && <p className="muted small">{canTeach(w) ? 'Register in Money before you place them.' : 'Your contract does not allow private lessons.'}</p>}
         <ul className="list">{list.map((q) => <li key={q.id} className="row"><span>{q.name} <small>{levelName(q.level)}, {q.part}s, {daysBetween(q.waitingSince!, w.date)} days</small></span>
           <button className="quiet" disabled={!ready} onClick={() => { apply(placeNow(w, q.id)); home(); }}>Place</button></li>)}</ul>
       </Section>}

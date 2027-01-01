@@ -2,9 +2,9 @@ import peopleJson from '../data/people.json';
 import type { Card, CardView, Cause, ChoiceView, Result, Student, World } from './types';
 import {
   canTakeGroup, groupName, clone,  activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, factorCauses, isRegistered, log, membersOf, money, newId, num, openGroups,
-  SPACES, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance,
+  SPACES, isSelf, districtName, type SpaceId, owe, partBusy, post, randInt, roomCostAt, roomCostPerMonth, siteOf, totals, waiting, working, monthlyPicture, chance,
 } from './core';
-import { addDays, addMonths, daysBetween, showDate, showMonth } from './dates';
+import { addDays, daysBetween, showDate, showMonth } from './dates';
 import { CONTACTS, GUARDED, LEARNED } from '../data/talk';
 import { memoryOf, payerOf, remember } from './people';
 import { adResult, campaignBlock, channel, liftDistrict, placeBlock, setPlace, startCampaign } from './market';
@@ -23,6 +23,7 @@ import { DECK } from './deck';
 import { delegate, helper } from './team';
 import { STUDY_CARDS } from './study';
 import { PRO_CARDS } from './pros';
+import { JOB_CARDS, noticeEnd } from './job';
 import { MEETING_CARDS, isMeeting, meet, meetingView } from './meeting';
 import { QUEST_CARDS } from './quest';
 import { books } from './finance';
@@ -54,6 +55,7 @@ function quoteOf(w: World, s: Student) {
 }
 const CARDS: Record<string, Handler> = {
   ...OFFICE_CARDS,
+  ...JOB_CARDS,
   enquiry: {
     view(w, c) {
       const s = subjectOf(w, c)!;
@@ -131,7 +133,7 @@ const CARDS: Record<string, Handler> = {
   place: {
     view(w, c) {
       const s = subjectOf(w, c)!;
-      const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register as a sole trader first (Money tab)' : undefined;
+      const lock = !canTeach(w) ? 'Your contract does not allow private work yet' : !isRegistered(w) ? 'Register first (Money tab)' : undefined;
       const list = placesFor(w, s), top = recommended(list);
       const choices: ChoiceView[] = list.map((p) => ({ id: p.id, label: p.label, hint: p.hint + (p.sure ? '' : ' · They may refuse'), locked: lock, ...(p === top && !lock && { best: p.why }) }));
       const none = noNewGroup(w, s.part), others = w.students.filter((x) => x.id !== s.id && x.status === 'waiting' && x.part === s.part).length;
@@ -534,7 +536,7 @@ const CARDS: Record<string, Handler> = {
   registered: {
     view(w) {
       const n = waiting(w).length;
-      return { dept: 'legal', title: 'You are registered', body: `You can now take paying students${canTeach(w) ? '' : ' once your contract allows it'}. Social tax is due every month from now on, with or without students.${n ? ` ${n} on your waiting list: place them from People.` : ''}`, choices: [{ id: 'ok', label: 'Good' }] };
+      return { dept: 'legal', title: 'You are registered', body: `You can now take paying students${canTeach(w) ? '' : ' once your contract allows it'}. ${isSelf(w) ? 'You pay 1% of your fees.' : 'Social tax is due every month from now on, with or without students.'}${n ? ` ${n} on your waiting list: place them from People.` : ''}`, choices: [{ id: 'ok', label: 'Good' }] };
     },
     resolve: () => ({ title: '', text: '', causes: [] }),
   },
@@ -576,20 +578,28 @@ export function decide(w0: World, cardId: number, choiceId: string): { world: Wo
 type Act = (w: World) => void;
 const act = (w0: World, f: Act): World => { const w = clone(w0); f(w); return w; };
 
-export function noticeEnd(w: World): string {
-  const { noticeAmount: n, noticeUnit } = w.setup;
-  return noticeUnit === 'months' ? addMonths(w.date, n) : addDays(w.date, n);
-}
+export { noticeEnd };
 export const giveNotice = (w0: World) => act(w0, (w) => {
   if (w.job.status !== 'employed') return;
+  w.scheduled = w.scheduled.filter((x) => x.def !== 'newTerm');
   w.job = { ...w.job, status: 'notice', noticeGivenOn: w.date, endsOn: noticeEnd(w) };
   log(w, 'job', 'You gave notice', { detail: `Last day: ${showDate(w.job.endsOn!, true)}.`, major: true });
 });
-export const register = (w0: World) => act(w0, (w) => {
+/** Self-employed is free. A sole trader pays, and may hire and rent. */
+export const register = (w0: World, form: 'self' | 'sole' = 'sole') => act(w0, (w) => {
   if (w.business.registeredOn || w.business.registerDoneOn) return;
+  w.business.form = form;
+  if (form === 'self') { w.business.registerDoneOn = addDays(w.date, 1); log(w, 'legal', 'You signed up as self-employed', { detail: 'In the tax app. It is free.' }); return; }
   post(w, 'setup', -num(w, 'reg.fee'), 'Sole trader registration');
   w.business.registerDoneOn = addDays(w.date, Math.max(1, num(w, 'reg.days')));
   log(w, 'legal', 'You applied to register as a sole trader');
+});
+/** From self-employed to sole trader. Lessons go on meanwhile. */
+export const upgrade = (w0: World) => act(w0, (w) => {
+  if (!isSelf(w) || !w.business.registeredOn || w.business.upgradeOn || cash(w) < num(w, 'reg.fee')) return;
+  post(w, 'setup', -num(w, 'reg.fee'), 'Sole trader registration');
+  w.business.upgradeOn = addDays(w.date, Math.max(1, num(w, 'reg.days')));
+  log(w, 'legal', 'You applied to become a sole trader');
 });
 export const setLeave = (w0: World, o: NonNullable<World['leave']>) => act(w0, (w) => { w.leave = { ...w.leave, ...o }; });
 export const setPlan = (w0: World, plan: World['plan']) => act(w0, (w) => { w.plan = { ...plan }; });

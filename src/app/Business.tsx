@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
-import { cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
+import { activeStudents, cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
 import { correctCash, repay, setFrugal, setPrice } from '../engine/cards';
 import { showDate } from '../engine/dates';
 import { Books } from './Pros';
@@ -18,12 +18,12 @@ export function Business({ w, apply, go, report }: { go: (t: string) => void; re
   return (
     <main>
       <h1>Money</h1>
-      <Section title="What to do about money"><Books w={w} go={go} report={report} /></Section>
+      {(w.staff.length > 0 || activeStudents(w).length >= 15) && <Section title="What to do about money"><Books w={w} go={go} report={report} /></Section>}
       <Papers w={w} apply={apply} />
       <Section title="Price" aside={<button className="link" onClick={() => open('price')}>Change</button>}>
         <p><b><Money n={b.price} /></b> a month</p>
-        <div className="seats" role="img" aria-label={`${need} of ${Math.max(need, num(w, 'group.max'))} seats pay for the room`}>{Array.from({ length: Math.max(need, num(w, 'group.max')) }, (_, i) => <i key={i} className={i < need ? 'pay' : ''} />)}</div>
-        <p className="muted small">{need} of {Math.max(need, num(w, 'group.max'))} seats pay for the room</p>
+        {roomCost > 0 ? <><div className="seats" role="img" aria-label={`${need} of ${Math.max(need, num(w, 'group.max'))} seats pay for the room`}>{Array.from({ length: Math.max(need, num(w, 'group.max')) }, (_, i) => <i key={i} className={i < need ? 'pay' : ''} />)}</div>
+        <p className="muted small">{need} of {Math.max(need, num(w, 'group.max'))} seats pay for the room</p></> : <p className="muted small">No room to pay for. It is all yours, before tax.</p>}
       </Section>
       <Section title="A usual month">
         <ul className="list flow">{lines.map(([k, v]) => <li key={k}><div className="row"><span>{k}</span><Money n={v} /></div><i className={v < 0 ? 'out' : 'in'} style={{ transform: `scaleX(${Math.abs(v) / most})` }} /></li>)}

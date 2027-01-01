@@ -1,0 +1,9 @@
+{
+ "note": "Four kinds of workplace for an English teacher. Pay is in assumptions.json (job.*). Hours, skill needed and contract rules are guesses, apart from the afternoon hours at the big chain, which come from one advert.",
+ "jobs": [
+  { "id": "school", "name": "State school", "short": "Mornings. Evenings stay free", "pay": "job.school", "hours": 30, "parts": ["morning"], "private": "allowed", "students": "allowed", "skill": 50, "byGroup": false },
+  { "id": "small", "name": "Small center", "short": "Evenings. Low pay, few rules", "pay": "job.small", "hours": 30, "parts": ["evening"], "private": "allowed", "students": "banned", "skill": 45, "byGroup": true },
+  { "id": "center", "name": "Ordinary center", "short": "Afternoons and evenings. No private lessons", "pay": "job.center", "hours": 40, "parts": ["afternoon", "evening"], "private": "noPaidWork", "students": "banned", "skill": 55, "byGroup": true },
+  { "id": "chain", "name": "Big chain", "short": "Best pay. Six full days, strict contract", "pay": "job.chain", "hours": 50, "parts": ["afternoon", "evening"], "private": "noWorkNoAds", "students": "banned", "skill": 72, "byGroup": true }
+ ]
+}

@@ -2,10 +2,11 @@ import assumptionsJson from '../data/assumptions.json';
 import districtsJson from '../data/districts.json';
 import spacesJson from '../data/spaces.json';
 import holidaysJson from '../data/holidays.json';
+import calendarJson from '../data/calendar.json';
 import { paperCost } from './office';
 import { onTrack } from './results';
 import type { Knob, Assumption, Cause, Crew, Dept, Fix, Group, ISODate, Job, Lease, LedgerEntry, LogEntry, MoneyCategory, Part, Pattern, Role, Student, World } from './types';
-import { addDays, daysBetween, weekday } from './dates';
+import { addDays, daysBetween, monthOf, weekday } from './dates';
 
 const FIELDS: Record<string, [string, string]> = {
   density: ['How many people look for English', 'x normal'], income: ['What families can pay', 'x normal'], sens: ['How much price matters', 'x normal'],
@@ -14,7 +15,7 @@ const FIELDS: Record<string, [string, string]> = {
 export type DistrictKey = 'density' | 'income' | 'sens' | 'rent' | 'rivals' | 'west';
 export interface District { id: string; name: string; col: number; row: number; look: string }
 export const DISTRICTS = districtsJson.districts as District[];
-export type SpaceId = 'cowork' | 'cafe' | 'classroom' | 'own';
+export type SpaceId = 'home' | 'cowork' | 'cafe' | 'classroom' | 'own';
 export interface Space { id: SpaceId; name: string; short: string; max: number; points: number; why: string }
 export const SPACES = spacesJson.spaces as Space[];
 export const ASSUMPTIONS: Assumption[] = [
@@ -132,6 +133,9 @@ export function totals(w: World, from: ISODate, to: ISODate) {
 export function holiday(d: ISODate): string | undefined {
   return holidaysJson.fixed.find((h) => h.md === d.slice(5))?.name ?? holidaysJson.moving.find((h) => h.date === d)?.name;
 }
+/** A longer time when the city is different, like Ramadan. */
+export const PERIODS = calendarJson.periods;
+export const period = (d: ISODate) => PERIODS.find((p) => p.from <= d && d <= p.to);
 export function lessonDays(pattern: Pattern, perWeek: number): number[] {
   const all = pattern === 'A' ? [1, 3, 5] : [2, 4, 6];
   return perWeek >= 3 ? all : all.slice(0, 2);
@@ -142,9 +146,14 @@ export const PARTS: Part[] = ['morning', 'afternoon', 'evening'];
 
 // ---- standing facts about the world ----
 export const working = (w: World) => w.job.status !== 'left';
-export const canTeach = (w: World) => !working(w) || w.setup.privateWork === 'allowed' || !!w.permitOn;
+export const canTeach = (w: World) => !w.job.next?.strict && (!working(w) || w.setup.privateWork === 'allowed' || !!w.permitOn);
 export const canAdvertise = (w: World) => !working(w) || w.setup.privateWork !== 'noWorkNoAds' || !!w.permitOn;
 export const isRegistered = (w: World) => !!w.business.registeredOn;
+export const isSelf = (w: World) => w.business.form === 'self';
+/** Only a sole trader may hire people or rent a place of their own. */
+export const isTrader = (w: World) => isRegistered(w) && !isSelf(w);
+/** What the job pays in this month. Groups close in summer. */
+export const payIn = (w: World, month: number) => Math.round(w.job.salary * (w.job.byGroup && month >= 6 && month <= 8 ? 1 - num(w, 'job.summerCut') / 100 : 1));
 // a list that was kept is handed out as a copy, so nobody can disturb it
 export const activeStudents = (w: World) => once(w, 'active', () => w.students.filter((s) => s.status === 'active')).slice();
 export const waiting = (w: World) => w.students.filter((s) => s.status === 'waiting');
@@ -153,7 +162,7 @@ export const openGroups = (w: World) => openNow(w).slice();
 const inGroup = (s: Student) => s.status === 'active' || s.status === 'paused';
 function byGroup(w: World) { const m = new Map<number, Student[]>(); for (const s of w.students) if (s.groupId !== undefined && inGroup(s)) { const l = m.get(s.groupId); if (l) l.push(s); else m.set(s.groupId, [s]); } return m; }
 export const membersOf = (w: World, gid: number) => (answers.has(w) ? once(w, 'members', () => byGroup(w)).get(gid)?.slice() ?? [] : w.students.filter((s) => s.groupId === gid && inGroup(s)));
-export const partBusy = (w: World, part: Part) => working(w) && w.setup.busyParts.includes(part);
+export const partBusy = (w: World, part: Part) => (working(w) && w.setup.busyParts.includes(part)) || !!w.job.next?.parts.includes(part);
 export const isOff = (w: World) => !!w.me.offUntil && w.date <= w.me.offUntil;
 
 /** How many lessons fit into one morning, afternoon or evening. */
@@ -165,7 +174,7 @@ export const groupName = (w: World, g: Pick<Group, 'pattern' | 'part' | 'slot'>)
 
 export interface Spot { pattern: Pattern; part: Part; slot: number }
 /** How many groups can meet in one place at the same time. By the hour there is always one more room. */
-export const roomsAt = (w: World, at?: number) => { const x = siteOf(w, at); return x.space === 'own' ? x.rooms ?? 1 : x.space === 'classroom' ? 1 : Infinity; };
+export const roomsAt = (w: World, at?: number) => { const x = siteOf(w, at); return x.space === 'own' ? x.rooms ?? 1 : x.space === 'classroom' || x.space === 'home' ? 1 : Infinity; };
 /** Every group that meets at this time, anywhere. */
 const timeOf = (g: { part: Part; pattern: Pattern; slot?: number }) => `${g.part}${g.pattern}${g.slot ?? 0}`;
 const meeting = (w: World, spot: Spot): readonly Group[] => (answers.has(w)
@@ -245,7 +254,7 @@ export const groupMax = (w: World, place: 'room' | 'online', at?: number) => Mat
 /** Cost of one lesson where you teach now. Your own room costs nothing extra per lesson. */
 export function roomCostPerLesson(w: World, space: SpaceId = w.business.space, district = w.business.base): number {
   const rent = dist(w, district, 'rent');
-  if (space === 'own') return 0;
+  if (space === 'own' || space === 'home') return 0;
   if (space === 'cafe') return Math.round(num(w, 'space.cafeLesson') * rent);
   if (space === 'classroom') return Math.round((w.setup.lessonMinutes / 60) * num(w, 'space.classroomHour') * rent);
   const step = num(w, 'room.billingStep');
@@ -262,7 +271,7 @@ export const roomCostAt = (w: World, at?: number) => { const x = siteOf(w, at); 
 // ---- the week ----
 export function lessonHours(w: World): number {
   return myGroups(w).reduce((h, g) =>
-    h + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') : 0)) / 60, 0);
+    h + w.setup.lessonsPerWeek * (w.setup.lessonMinutes + (g.place === 'room' ? num(w, 'time.lessonOverhead') * (siteOf(w, g.at).space === 'home' ? 0.3 : 1) : 0)) / 60, 0);
 }
 const OFFICE = ['late', 'absent', 'progress', 'leaving'] as const;
 export const JOBS: Record<Job, Role> = { enquiry: 'assistant', late: 'assistant', absent: 'assistant', progress: 'assistant', leaving: 'assistant', goal: 'assistant', trial: 'teacher' };
@@ -298,10 +307,10 @@ export const monthlyPicture = (w: World) => ({ ...still(w, () => once(w, 'month'
 function picture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0) + (knob(w, 'rent') - 1) * leases(w);
-  const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits') : 0;
+  const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * (isSelf(w) ? num(w, 'tax.selfSocial') / 12 : num(w, 'tax.socialUnits')) : 0;
   const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) * knob(w, 'wages') + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0) + (inOffice(w, 'head') ? measureCost(w) : 0);
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
-  const salary = working(w) ? w.job.salary : 0;
+  const salary = working(w) ? payIn(w, monthOf(w.date)) : 0;
   const living = livingNow(w), debts = w.debts.reduce((s, d) => s + Math.min(d.left, d.monthly), 0);
   const office = (isRegistered(w) && papersBy(w) === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w) + (w.agency ? num(w, 'office.agency') : 0);
   return { fees, room, tax, wages, office, debts, side, salary, living, business: Math.round(fees - room - tax - wages - office), net: Math.round(fees + side + salary - room - tax - wages - office - debts - living) };

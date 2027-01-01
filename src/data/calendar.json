@@ -1,0 +1,8 @@
+{
+ "note": "Times when the city behaves differently. Dates of the winter school holiday and Ramadan 2027 come from the press; religious dates can move by a day. How much demand changes is a guess.",
+ "periods": [
+  { "from": "2027-01-01", "to": "2027-01-17", "name": "Long school holiday", "demand": 0.7, "evening": 0, "label": "verified", "source": "https://www.spot.uz/ru/2026/12/17/winter-holidays/" },
+  { "from": "2027-02-08", "to": "2027-03-08", "name": "Ramadan", "demand": 0.8, "evening": 10, "label": "verified", "source": "https://kun.uz/ru/news/2026/12/24/polnyy-kalendar-prazdnichnykh-i-vykhodnykh-dney-na-2027-god-65131" },
+  { "from": "2028-01-28", "to": "2028-02-25", "name": "Ramadan", "demand": 0.8, "evening": 10, "label": "guess" }
+ ]
+}

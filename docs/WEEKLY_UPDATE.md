@@ -16,6 +16,7 @@ Instructions for the scheduled run. Each run starts with no memory, so everythin
 - Never write personal details in the repo: no names, emails, phone numbers, workplaces, savings or plans. This covers commit messages too. The repo is public.
 - Never invent a source, a number or a date. If you did not read it, do not cite it.
 - Never change an assumption whose id starts with `rule.`. Those are the owner's own rules for groups.
+- Since January 2027 careers start on 1 January 2027 as a hired teacher, often for a whole game year. So every week at least 4 new events must fit somebody who still has a job (`employed`), and they must come from that job: the boss, colleagues, pay, the timetable, pupils at work, or hiding and planning the next step. Do not describe the job as something the player has already left.
 - The player's own figures and saves live on their phone. You cannot see how far they are, so write for every stage. The game itself picks what fits (see “Stages”). You cannot see saves, and world data never replaces them. Do not try to work around that.
 - These wait for the owner's approval: anything needing a code change, any `tax.*`, `reg.*` or `law.*` value, any event with `"dept": "legal"`, and anything `check-update` refuses.
 - Anything you make up yourself has `"source": "AI review"` and `"label": "guess"`. Never give invented story a real link.

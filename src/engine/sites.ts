@@ -1,6 +1,6 @@
 /** More than one place to teach. The first place lives in `business`; every other one is a Site with its own district, room and rent. */
 import type { Card, CardView, Lease, Result, World } from './types';
-import { DISTRICTS, activeStudents, crewCost, managerOf, canTeach, cash, clone, districtName, groupMax, isRegistered, log, membersOf, money, monthlyPicture, newId, num, openGroups, ownRent, post, inOffice, week, roomBusy, roomsAt, clashes, usedShare, allSites, roomCostPerMonth, siteOf, sitesOf, steps, waiting, type SpaceId } from './core';
+import { DISTRICTS, activeStudents, crewCost, managerOf, canTeach, cash, clone, districtName, groupMax, isRegistered, isTrader, log, membersOf, money, monthlyPicture, newId, num, openGroups, ownRent, post, inOffice, week, roomBusy, roomsAt, clashes, usedShare, allSites, roomCostPerMonth, siteOf, sitesOf, steps, waiting, type SpaceId } from './core';
 import { groupMoney, type Advice } from './advice';
 import { addDays } from './dates';
 import { setGroupPlace } from './places';
@@ -20,7 +20,8 @@ export function siteBlock(w: World, space: SpaceId, d: string): string | undefin
   if (!has.student) return 'You need a student first';
   if (!has.assistant) return 'You need an account rep first';
   if (!DISTRICTS.some((x) => x.id === d) || hereAlready(w, d)) return 'You teach here already';
-  if (space === 'classroom') return 'Only for your first place';
+  if (space === 'classroom' || space === 'home') return 'Only for your first place';
+  if (space === 'own' && !isTrader(w)) return 'Become a sole trader first';
   if (cash(w) < siteCost(w, space, d)) return 'Not enough cash';
   return undefined;
 }

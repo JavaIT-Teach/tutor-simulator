@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Card, Result, World } from '../engine/types';
-import { activeStudents, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
+import { activeStudents, canTeach, daysIn, cash, cashRunsOut, holiday, isOff, monthlyPicture, unpaid } from '../engine/core';
 import { addDays, daysBetween, dayOf, showDate, weekday } from '../engine/dates';
 import { upcoming } from '../engine/sim';
 import { adResult, nextRoi, percent, roi } from '../engine/market';
@@ -161,7 +161,7 @@ export function Home({ w, onChoose, go, running, told, more }: { told?: Result; 
 
 function hintFor(w: World, go: (t: string) => void) {
   const link = (tab: string, t: string) => <button className="link" onClick={() => go(tab)}>{t}</button>;
-  if (w.job.status === 'employed') return <>Ready to leave? {link('you', 'Give notice')}.</>;
+  if (w.job.status === 'employed' && (!canTeach(w) || w.business.registeredOn)) return <>{link('you', 'Your job and your plan')}</>;
   if (!w.business.registeredOn && !w.business.registerDoneOn) return <>Next step: {link('business', 'register')}.</>;
   const post = w.scheduled.find((x) => x.def === 'applicants');
   if (post) return <>People answer your job post by {showDate(post.on)}.</>;

@@ -31,10 +31,10 @@ describe('goals', () => {
     }
   });
   it('are met much more often by a good teacher than by a weak one', () => {
-    const rate = (prep: number, skill: number) => { let met = 0; for (let i = 0; i < 60; i++) { const w = free(i), s = seat(w); until(w, s, prep, skill); met += outcomes(w)[0]!.met ? 1 : 0; } return met / 60; };
+    const rate = (prep: number, skill: number) => { let met = 0; for (let i = 0; i < 150; i++) { const w = free(i), s = seat(w); until(w, s, prep, skill); met += outcomes(w)[0]!.met ? 1 : 0; } return met / 150; };
     const good = rate(8, 85), usual = rate(4, 62), weak = rate(0, 40);
     expect(good).toBeGreaterThan(0.8); expect(usual).toBeGreaterThan(0.45); expect(usual).toBeLessThan(0.97); expect(weak).toBeLessThan(0.25);
-  });
+  }, 30_000);
   it('move people up a level on the way', () => {
     const w = free(), s = seat(w, 'an IELTS exam', { level: 2 }); s.aim!.by = addDays(w.date, 400); s.aim!.want = 7; const from = english(s);
     until(w, s, 8, 88); expect(s.level).toBe(3); expect(outcomes(w)[0]!.got).toBeGreaterThan(from); expect(w.log.some((l) => l.title.endsWith('is B2 now'))).toBe(true); expect(s.aim!.hist.length).toBeGreaterThan(8);

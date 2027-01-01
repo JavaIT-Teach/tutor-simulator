@@ -21,7 +21,7 @@ export const teacherFrom = (w: World) => num(w, 'rule.teacher');
 const roomMax = (w: World) => Math.max(...allSites(w).map((at) => groupMax(w, 'room', at)));
 /** The place a group of this size should have. A room you rent by the month is paid anyway, so nobody is sent home from it. */
 export function rightPlace(w: World, n: number, now?: 'room' | 'online', at?: number): 'room' | 'online' {
-  if (n < roomFrom(w)) return now === 'room' && siteOf(w, at).space === 'own' ? 'room' : 'online';
+  if (n < roomFrom(w)) return now === 'room' && ['own', 'home'].includes(siteOf(w, at).space) ? 'room' : 'online';
   return n <= (now === 'room' ? groupMax(w, 'room', at) : roomMax(w)) ? 'room' : 'online';
 }
 /** Do you still have the energy to teach one more group yourself? */

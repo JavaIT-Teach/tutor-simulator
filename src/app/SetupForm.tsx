@@ -1,21 +1,20 @@
 import { useState } from 'react';
 import type { World, Part, PrivateWork, Setup, StudentsRule } from '../engine/types';
-import { ASSUMPTIONS } from '../engine/core';
 import { validDate } from '../engine/dates';
 import { Place, Recover } from './Rescue';
 import { NumField, Pick } from './ui';
 
 type Draft = Partial<Setup>;
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+export const FIRST_DAY = '2027-01-01';
 const blank = (): Draft => ({
-  name: '', startDate: today(), yearsTeaching: 2, hasJob: true, jobHours: 40, busyParts: ['afternoon', 'evening'], noticeAmount: 14, noticeUnit: 'days',
-  price: ASSUMPTIONS.find((a) => a.id === 'price.market')!.value, lessonMinutes: 90, lessonsPerWeek: 3,
+  name: '', startDate: FIRST_DAY, yearsTeaching: 2, hasJob: true, jobHours: 40, busyParts: ['afternoon', 'evening'], noticeAmount: 14, noticeUnit: 'days',
+  price: 500_000, lessonMinutes: 90, lessonsPerWeek: 3,
 });
 /** Round, invented figures for people who want to look around first. */
-const EXAMPLE: Draft = { monthlyExpenses: 5_000_000, savings: 12_000_000, salary: 7_000_000, privateWork: 'noPaidWork', employerStudents: 'banned' };
+const EXAMPLE: Draft = { monthlyExpenses: 6_000_000, savings: 15_000_000, salary: 8_500_000, privateWork: 'noPaidWork', employerStudents: 'banned' };
 
-export function SetupForm({ start, load, onDone, onCancel }: { start?: Setup; load?: (w: World) => void; onDone: (s: Setup) => void; onCancel?: () => void }) {
-  const [d, setD] = useState<Draft>(() => start ?? blank());
+export function SetupForm({ start, again, load, onDone, onCancel }: { start?: Setup; /** Figures from an earlier career, for a new one. */ again?: Setup; load?: (w: World) => void; onDone: (s: Setup) => void; onCancel?: () => void }) {
+  const [d, setD] = useState<Draft>(() => start ?? (again ? { ...blank(), ...again, startDate: FIRST_DAY, hasJob: true, price: blank().price } : blank()));
   const [tried, setTried] = useState(false);
   const set = (x: Draft) => setD((o) => ({ ...o, ...x }));
   const missing: string[] = [];
@@ -39,12 +38,12 @@ export function SetupForm({ start, load, onDone, onCancel }: { start?: Setup; lo
   const togglePart = (p: Part) => set({ busyParts: d.busyParts!.includes(p) ? d.busyParts!.filter((x) => x !== p) : [...d.busyParts!, p] });
   return (
     <main className="setup">
-      <h1>{start ? 'Your setup' : 'Run your own tutoring practice'}</h1>
-      <p className="muted">{start ? 'Change anything that was wrong or is new. Your career carries on.' : 'You teach English in Tashkent. Decide when to leave your job, who to teach and what to charge.'}</p>
+      <h1>{start ? 'Your setup' : again ? 'A new start, 1 January 2027' : 'Run your own tutoring practice'}</h1>
+      <p className="muted">{start ? 'Change anything that was wrong or is new. Your career carries on.' : again ? 'You are a hired teacher again. Your old career is kept as a copy. Check your figures.' : 'You are a hired English teacher in Tashkent. What you build next is up to you.'}</p>
       <p className="note">What you type stays on this phone. The game does not send it anywhere.</p>
       {!start && <Place />}
-      {load && <details className="panel fold"><summary>Continue an earlier career</summary><Recover load={load} /></details>}
-      {!start && <button className="quiet" onClick={() => set(EXAMPLE)}>Fill in example figures</button>}
+      {load && !again && <details className="panel fold"><summary>Continue an earlier career</summary><Recover load={load} /></details>}
+      {!start && !again && <button className="quiet" onClick={() => set(EXAMPLE)}>Fill in example figures</button>}
 
       <h2>You</h2>
       <label className="field"><span>Name (optional)</span><span className="input"><input value={d.name ?? ''} maxLength={30} autoComplete="off" onChange={(e) => set({ name: e.target.value })} /></span></label>
@@ -68,14 +67,14 @@ export function SetupForm({ start, load, onDone, onCancel }: { start?: Setup; lo
       </>}
 
       <h2>Your lessons</h2>
-      <NumField label="Price for one student, a month" unit="sum" value={d.price} onChange={(n) => set({ price: n })} />
+      <NumField label="Price for one student, a month" unit="sum" value={d.price} onChange={(n) => set({ price: n })} note="Ordinary centers ask 600,000 to 750,000. New teachers usually ask less." />
       <NumField label="Lesson length" unit="minutes" value={d.lessonMinutes} onChange={(n) => set({ lessonMinutes: n })} />
       <Pick label="Lessons a week" value={d.lessonsPerWeek} options={[[2, 'Two'], [3, 'Three']]} onChange={(v) => set({ lessonsPerWeek: v as 2 | 3 })} />
 
       {tried && missing.length > 0 && <p className="error" role="alert">Still needed: {missing.join(', ')}.</p>}
       <div className="actions">
         <button className="primary" onClick={submit}>{start ? 'Save changes' : 'Start day one'}</button>
-        {onCancel && <button className="quiet" onClick={onCancel}>Cancel</button>}
+        {onCancel && <button className="quiet" onClick={onCancel}>{again ? 'Keep playing the old career' : 'Cancel'}</button>}
       </div>
     </main>
   );

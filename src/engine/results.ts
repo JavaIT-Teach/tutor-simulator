@@ -35,7 +35,7 @@ function dateFor(w: World, g: Goal): ISODate {
 export function makeAim(w: World, s: Student, o: { keep?: boolean; again?: boolean } = {}) {
   const g = goalOf(s.goal), old = s.aim, [lo, hi] = goalsJson.starts[s.level] as [number, number], now = old ? english(s) : lo + rand(w) * (hi - lo);
   s.flair ??= 0.82 + rand(w) * 0.36;
-  const by = o.again ? addDays(w.date, randInt(w, 60, 110)) : dateFor(w, g), hoped = Math.max(0.3, gain(w, 70, now) * lessonsIn(w, daysBetween(w.date, by)) * (0.78 + rand(w) * 0.5) * (on(w, 'dates') ? 0.85 : 1));
+  const by = o.again ? addDays(w.date, randInt(w, 60, 110)) : dateFor(w, g), hoped = Math.max(0.3, gain(w, 70, now) * lessonsIn(w, daysBetween(w.date, by)) * (0.84 + rand(w) * 0.5) * (on(w, 'dates') ? 0.85 : 1));
   const done = o.keep ? Math.min(85, s.progress) / 100 : 0, start = o.again ? old!.start : now - hoped / (1 - done) * done;
   let want = o.again ? old!.want : now + hoped;
   if (g.step && !o.again) want = on(w, 'dates') ? Math.max(Math.ceil((now + 0.1) / g.step) * g.step, Math.floor(want / g.step) * g.step) : Math.max(Math.ceil((now + 0.3) / g.step) * g.step, Math.round(want / g.step) * g.step);
@@ -92,7 +92,7 @@ export function gotText(o: Pick<Outcome, 'goal' | 'got' | 'want' | 'met'>): stri
 export const outcomes = (w: World) => w.results ?? [];
 /** Take the test today. Everything that decided it is written down. */
 export function sit(w: World, s: Student, gone = false): Outcome {
-  const a = s.aim!, g = goalOf(a.goal), chance = (rand(w) + rand(w) - 1) * 0.45, luck = chance < 0 && on(w, 'mock') ? chance / 2 : chance, raw = english(s) + luck, got = g.step ? Math.round(raw / g.step) * g.step : raw, met = got >= a.want - 0.001;
+  const a = s.aim!, g = goalOf(a.goal), chance = (rand(w) + rand(w) - 1) * 0.25, luck = chance < 0 && on(w, 'mock') ? chance / 2 : chance, raw = english(s) + luck, got = g.step ? Math.round(raw / g.step) * g.step : raw, met = got >= a.want - 0.001;
   const group = w.groups.find((x) => x.id === s.groupId), who = group?.teacher && group.teacher > 0 ? w.staff.find((x) => x.id === group.teacher) : undefined;
   const o: Outcome = { id: newId(w), sid: s.id, name: s.name, goal: a.goal, start: a.hist[0]?.[1] ?? a.start, want: a.want, got, met, date: w.date, months: Math.max(1, Math.round(daysBetween(s.joinedOn ?? a.from, w.date) / 30.4)), ...(who && { teacher: who.id }), ...(gone && { gone }) };
   (w.results ??= []).push(o);

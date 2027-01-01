@@ -1,6 +1,6 @@
 import peopleJson from '../data/people.json';
 import type { Cause, Group, Role, Staff, World } from './types';
-import { ROLES, knob, inOffice, managerOf, per, siteOf, canTakeGroup, clamp, clone, isRegistered, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
+import { ROLES, knob, inOffice, managerOf, per, siteOf, canTakeGroup, clamp, clone, isTrader, log, money, newId, num, openGroups, membersOf, groupName, pick, post, rand, randInt, addToFactor } from './core';
 import { dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
 import { mayPlace } from './auto';
 import { giveFaces } from './faces';
@@ -28,7 +28,7 @@ const ABOUT: Record<Role, string[]> = {
 export const hiring = (w: World) => w.scheduled.find((s) => s.def === 'applicants') ?? w.inbox.find((c) => c.def === 'applicants');
 /** Alone you can look after eight people. With an HR director only money, rooms and students set the limit. */
 export const mostStaff = (w: World) => (inOffice(w, 'hr') ? Infinity : 8);
-export const hireBlock = (w: World, role?: Role, at?: number): string | undefined => (!isRegistered(w) ? 'Register as a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= mostStaff(w) + (role === 'hr' ? 1 : 0) ? 'Eight people is all you can look after. An HR director can take more' : (role === 'hr' || role === 'marketing' || role === 'finance' || role === 'head' || role === 'sales') && w.staff.some((s) => s.role === role) ? 'You have one already' : role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at)) ? (managerOf(w, at) ? 'This branch has a manager' : 'You need your own room first') : undefined);
+export const hireBlock = (w: World, role?: Role, at?: number): string | undefined => (!isTrader(w) ? 'Become a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= mostStaff(w) + (role === 'hr' ? 1 : 0) ? 'Eight people is all you can look after. An HR director can take more' : (role === 'hr' || role === 'marketing' || role === 'finance' || role === 'head' || role === 'sales') && w.staff.some((s) => s.role === role) ? 'You have one already' : role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at)) ? (managerOf(w, at) ? 'This branch has a manager' : 'You need your own room first') : undefined);
 export const lookFor = (w0: World, role: Role, wage: number, hours?: number, at?: number): World => {
   if (hireBlock(w0, role, at)) return w0;
   const w = clone(w0), k = wage / usual(w, role, hours);

@@ -9,6 +9,7 @@ A phone-first simulator of leaving a job to run a private English tutoring pract
 - `public/world/world.json`: exchange rate and real-world news, refreshed weekly. See `docs/WEEKLY_UPDATE.md`.
 - `public/faces`: AI-generated pictures for the team, with their source and license. `src/engine/faces.ts` gives them out.
 - `src/data/goals.json`: what students come for, how long they have and how it is tested.
+- `src/data/jobs.json`: kinds of workplace a teacher can have. `src/data/calendar.json`: school holidays and Ramadan. `src/engine/job.ts` is life at work, `src/engine/path.ts` the road from a job to a chain and the forecast before you leave.
 - `tests`: money, time, contract rules, saves, world updates and long automatic careers.
 
 ```
@@ -32,3 +33,9 @@ This repository is public. Never commit personal figures or exported careers (`*
    - Your team decides the routine things without asking (`src/engine/auto.ts`)
 5. Taxes, legal, supplies, money trouble, exercise-book look **(done)**
 6. Animation and polish, opening groups on purpose **(done)**
+
+From 1 January 2027 a career starts as a hired teacher, in three parts:
+
+1. The hired year: a boss, a timetable, other workplaces, lessons at home, self-employed status, and a forecast before you leave **(done)**
+2. On your own: groups at home and in rented rooms, prepaid fees, the first summer
+3. A centre, then a chain

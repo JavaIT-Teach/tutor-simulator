@@ -2,6 +2,14 @@
  "note": "Kinds of teaching space. Prices are in assumptions.json.",
  "spaces": [
   {
+   "id": "home",
+   "name": "Your home",
+   "short": "Free. Six students at most",
+   "max": 6,
+   "points": -1,
+   "why": "A table in your home"
+  },
+  {
    "id": "cowork",
    "name": "Coworking room",
    "short": "Pay by the hour",
@@ -11,11 +19,11 @@
   },
   {
    "id": "cafe",
-   "name": "Caf\u00e9 table",
+   "name": "Café table",
    "short": "Cheap and noisy. Three students at most",
    "max": 3,
    "points": -7,
-   "why": "A noisy caf\u00e9"
+   "why": "A noisy café"
   },
   {
    "id": "classroom",

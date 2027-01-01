@@ -1,6 +1,6 @@
 import supplies from '../data/supplies.json';
 import type { Card, CardView, Cause, Debt, Kit, Result, Staff, World } from './types';
-import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
+import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, isSelf, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week } from './core';
 import { addDays, addMonths, dayOf, daysBetween, monthOf, showDate, yearOf } from './dates';
 import { addCard, later, studentLeaves } from './sim';
 import { roll } from './effects';
@@ -71,13 +71,15 @@ export const signed = (w: World) => ({ none: 0, short: 0.06, strict: 0.12 })[w.l
 /** Fees that arrived this calendar year. */
 export const yearFees = (w: World, to = w.date) => totals(w, `${to.slice(0, 4)}-01-01`, to).by.fees ?? 0;
 export const taxRate = (w: World) => num(w, w.law.big ? 'tax.big' : 'tax.turnover');
+/** Self-employed people pay social tax once a year, before the end of December. Since 1 April 2027 they must. */
 export const taxBill = (w: World, turnover: number, month: number) => ({
-  turnover: Math.round(turnover * taxRate(w) / 100), social: Math.round(num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')),
+  turnover: Math.round(turnover * taxRate(w) / 100), social: isSelf(w) ? (month === 12 ? Math.round(num(w, 'tax.baseUnit') * num(w, 'tax.selfSocial')) : 0) : Math.round(num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')),
   // the yearly payment for staff goes out with the January bill
   staff: month === 1 ? Math.round(num(w, 'tax.baseUnit') * num(w, 'law.staffSocial')) * w.staff.filter((s) => s.papers !== 'none').length : 0,
 });
 export function taxDay(w: World, from: string, to: string, name: string) {
   const b = taxBill(w, totals(w, from, to).by.fees ?? 0, monthOf(w.date)), sum = b.turnover + b.social + b.staff;
+  if (!sum) return;
   if (papersBy(w) === 'me') {
     const tired = Math.max(0, 55 - w.me.energy) * 0.004, busy = week(w).rest < num(w, 'time.restNeed') ? 0.05 : 0;
     if (rand(w) < num(w, 'tax.forget') / 100 + tired + busy) {
@@ -89,7 +91,7 @@ export function taxDay(w: World, from: string, to: string, name: string) {
 }
 function payTax(w: World, b: ReturnType<typeof taxBill>, name: string) {
   if (b.turnover) post(w, 'tax', -b.turnover, `${w.law.big ? 'Business tax' : 'Turnover tax'} for ${name}`);
-  post(w, 'tax', -b.social, `Social tax for ${name}`);
+  if (b.social) post(w, 'tax', -b.social, isSelf(w) ? 'Social tax for the year' : `Social tax for ${name}`);
   if (b.staff) post(w, 'tax', -b.staff, 'Social tax for your team, a year');
 }
 
@@ -184,7 +186,7 @@ export const crisisCard = (w: World) => sinking(w) && (!w.seen.bottom || daysBet
 export const practiceValue = (w: World) => Math.round(activeStudents(w).reduce((n, s) => n + s.price * (0.35 + s.satisfaction / 200), 0) / 100_000) * 100_000;
 const drop = (w: World) => { // costs that stop when you start again
   for (const s of [...w.staff]) { const n = partingCost(w, s); if (n) addDebt(w, 'staff', `Last pay for ${s.name}`, n, 4, 0); goodbye(w, s, `You let ${s.name} go`, [{ label: 'You could not pay them' }]); }
-  if (w.business.lease) { addDebt(w, 'room', 'Rent you still owe', w.business.lease.monthly, 4, 0); delete w.business.lease; w.business.space = 'cowork'; }
+  if (w.business.lease) { addDebt(w, 'room', 'Rent you still owe', w.business.lease.monthly, 4, 0); delete w.business.lease; w.business.space = w.business.home === w.business.base ? 'home' : 'cowork'; }
   for (const x of [...sitesOf(w)]) { if (x.lease) { addDebt(w, 'room', `Rent you still owe, ${districtName(x.base)}`, x.lease.monthly, 4, 0); delete x.lease; } shutSite(w, x.id); }
   delete w.business.crew; delete w.business.rooms; delete w.agency; delete w.adBudget; delete w.fixes;
   w.law.files = w.law.big ? 'accountant' : 'me'; w.frugal = true;

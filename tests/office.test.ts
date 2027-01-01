@@ -24,8 +24,8 @@ describe('taxes', () => {
     const b = decide(w, c.id, 'help').world; expect(b.law.files).toBe('accountant'); const d = decide(w, c.id, 'wait').world; expect(cash(d)).toBe(before); expect(d.debts[0]!.left).toBe(1_380_000);
   });
   it('an accountant never forgets, and costs money each month', () => { let w = free(); w.overrides['tax.forget'] = 100; w = setFiles(w, 'accountant'); until(w, '2027-03-20'); expect(sum(w, 'office')).toBe(-1_600_000); expect(sum(w, 'tax')).toBe(-880_000); });
-  it('one billion a year ends the simple tax, once', () => {
-    const w = free(); post(w, 'fees', 1_000_000_001, 'x'); w.inbox = []; tick(w); expect(yearFees(w)).toBeGreaterThan(1e9); expect(w.inbox.filter((c) => c.def === 'outgrown')).toHaveLength(1); expect(taxBill(w, 100_000_000, 5).turnover).toBe(9_000_000);
+  it('the yearly limit ends the simple tax, once', () => {
+    const w = free(); post(w, 'fees', num(free(), 'tax.limit') + 1, 'x'); w.inbox = []; tick(w); expect(yearFees(w)).toBeGreaterThan(5e9); expect(w.inbox.filter((c) => c.def === 'outgrown')).toHaveLength(1); expect(taxBill(w, 100_000_000, 5).turnover).toBe(9_000_000);
     until(w, '2028-01-02'); expect(w.law.big).toBeTruthy(); until(w, '2029-01-02'); expect(w.law.big).toBeUndefined();
   });
   it('not enough money on tax day becomes a choice', () => { const w = free(1, 0); const c = addCard(w, 'taxShort', { sum: 600_000, name: 'May' }); for (const x of viewCard(w, c).choices) { const r = decide(w, c.id, x.id).world; expect(r.debts.length + (cash(r) < 0 ? 1 : 0)).toBe(1); } });

@@ -1,7 +1,7 @@
 import channelsJson from '../data/channels.json';
 import rivalsJson from '../data/rivals.json';
 import type { Campaign, Cause, ISODate, LedgerEntry, Rival, Staff, Student, World } from './types';
-import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, post, rand, sitesOf, spaceNow, steps, type SpaceId } from './core';
+import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, isTrader, post, rand, sitesOf, spaceNow, steps, type SpaceId } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 import { contactOf } from './people';
 import { endLease } from './sites';
@@ -136,6 +136,12 @@ export function placeBlock(w: World, space: SpaceId, d: string): string | undefi
     if (summer(w)) return 'Schools are closed until September';
   }
   if (space === 'cafe' && roomGroups(w).some((g) => membersOf(w, g.id).length > 3)) return 'A group is too big for a café table';
+  if (space === 'home') {
+    if (w.business.home && d !== w.business.home && w.students.some((s) => s.joinedOn)) return 'You do not live here';
+    if (roomGroups(w).some((g) => membersOf(w, g.id).length > 6)) return 'A group is too big for your home';
+    if (roomGroups(w).some((g, i, all) => all.some((x, k) => k < i && x.part === g.part && x.pattern === g.pattern && (x.slot ?? 0) === (g.slot ?? 0)))) return 'Two groups meet at the same time';
+  }
+  if (space === 'own' && !isTrader(w)) return 'Become a sole trader first';
   if (space === 'own' && cash(w) < moveCost(w, space, d)) return 'Not enough cash';
   return undefined;
 }
@@ -147,7 +153,7 @@ export function setPlace(w: World, space: SpaceId, d: string) {
   if (b.lease) endLease(w, b.lease, 'your room');
   const rent = ownRent(w, d), setup = Math.round(moveCost(w, space, d) - rent * 2);
   delete b.lease; delete b.rooms; if (space !== 'own') delete b.crew;
-  b.base = d; b.space = space;
+  b.base = d; b.space = space; if (space === 'home') b.home = d;
   if (space === 'own') {
     post(w, 'room', -rent, 'Deposit for your room'); post(w, 'room', -rent, 'First month of your room'); post(w, 'setup', -setup, 'Desks, board and lamps');
     b.lease = { monthly: rent, deposit: rent, until: addDays(w.date, 182) };
