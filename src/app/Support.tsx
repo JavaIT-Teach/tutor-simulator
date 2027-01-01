@@ -1,8 +1,8 @@
-import type { Student, World } from '../engine/types';
-import { endSupport, helpedBy, refer, supportFree, supportOf, supportPlaces, supports, unhelped } from '../engine/support';
+import type { Result, Student, World } from '../engine/types';
+import { endSupport, helpedBy, promote, refer, riseBlock, risePay, supportFree, supportOf, supportPlaces, supports, unhelped } from '../engine/support';
 import { num } from '../engine/core';
 import { onTrack, testName } from '../engine/results';
-import { Section } from './ui';
+import { Money, Section } from './ui';
 import { away } from './Results';
 
 type Apply = (w: World) => void;
@@ -20,9 +20,10 @@ export function BehindNow({ w, apply, go }: { w: World; apply: Apply; go?: (t: s
   </Section>;
 }
 /** On the page of a support teacher: who they help now. */
-export function Helps({ w, id, apply }: { w: World; id: number; apply: Apply }) {
-  const list = helpedBy(w, id);
-  return <><h3>Helps {list.length} of {num(w, 'support.most')}</h3>
+export function Helps({ w, id, apply, report }: { w: World; id: number; apply: Apply; report: (r: { world: World; result: Result }) => void }) {
+  const list = helpedBy(w, id), x = w.staff.find((s) => s.id === id)!, wait = riseBlock(w, x);
+  return <><h3>Their own groups</h3>{wait ? <p className="muted">{wait}.</p> : <><div className="actions"><button className="primary" onClick={() => report(promote(w, id))}>Make them a teacher</button></div><p className="muted small"><Money n={risePay(w, x)} /> a lesson in place of monthly pay.</p></>}
+    <h3>Helps {list.length} of {num(w, 'support.most')}</h3>
     {list.length ? <ul className="list">{list.map((s) => <li key={s.id} className="row">{row(w, s)}<button className="quiet" onClick={() => apply(endSupport(w, s.id))}>Stop</button></li>)}</ul> : <p className="muted">Nobody yet. Send students who are behind.</p>}
     <p className="muted small">Places open again when somebody catches up. Standing in for a teacher takes hours from this help.</p></>;
 }

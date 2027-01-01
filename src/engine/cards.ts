@@ -22,6 +22,7 @@ import { choiceHint, choiceLock, fill, findEvent, resolveEvent, roll, staffOf, s
 import { DECK } from './deck';
 import { delegate, helper } from './team';
 import { STUDY_CARDS } from './study';
+import { SUPPORT_CARDS } from './support';
 import { PRO_CARDS } from './pros';
 import { JOB_CARDS, noticeEnd } from './job';
 import { SOLO_CARDS, settle } from './solo';
@@ -341,7 +342,7 @@ const CARDS: Record<string, Handler> = {
   ...LEADER_CARDS,
   ...CHAIN_CARDS,
   ...SITE_CARDS,
-  ...STUDY_CARDS,
+  ...STUDY_CARDS, ...SUPPORT_CARDS,
   ...PRO_CARDS,
   ...QUEST_CARDS,
   ...MEETING_CARDS,

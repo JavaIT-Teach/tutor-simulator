@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays } from '../src/engine/dates';
+import { addDays, daysBetween } from '../src/engine/dates';
 import { activeStudents, behind, num, openGroups, ROLES } from '../src/engine/core';
 import { hireAdvice } from '../src/engine/advice';
 import { decide, setLeave, viewCard } from '../src/engine/cards';
@@ -7,7 +7,7 @@ import { RESULT_CARDS, forecast, makeAim, onTrack } from '../src/engine/results'
 import { applicants, goodbye, lookFor, offers } from '../src/engine/staff';
 import { exportSave, importSave } from '../src/engine/save';
 import { joinGroup, newCard, newLead, nextDay } from '../src/engine/sim';
-import { endSupport, helpedBy, refer, supportFree, supportPlaces, unhelped } from '../src/engine/support';
+import { endSupport, helpedBy, promote, readyOn, riseBlock, refer, supportFree, supportPlaces, unhelped } from '../src/engine/support';
 import type { Staff, World } from '../src/engine/types';
 import { world } from './helpers';
 
@@ -78,4 +78,25 @@ describe('standing in for a teacher', () => {
     expect(run(true)).toBeLessThan(run(false));
   });
   it('still on track counts', () => { const w = school(1); expect(activeStudents(w).every((s) => !onTrack(w, s))).toBe(true); });
+});
+
+describe('from support teacher to teacher', () => {
+  const ago = (w: World, months: number) => addDays(w.date, -Math.round(months * 30.4) - 1);
+  it('strong people are ready sooner', () => {
+    const w = school(1), a = team(w, 'support', { skill: 85 }), b = team(w, 'support', { skill: 30 });
+    expect(daysBetween(a.from, readyOn(w, a))).toBe(182); expect(daysBetween(b.from, readyOn(w, b))).toBe(426); expect(riseBlock(w, a)).toMatch(/months/); expect(promote(w, a.id).world).toBe(w);
+  });
+  it('changes the job, the pay and who helps their students', () => {
+    let w = school(1); const x = team(w, 'support', { from: ago(w, 12), skill: 80 }); w = refer(w, w.students.map((s) => s.id));
+    const n = promote(w, x.id).world, y = n.staff.find((s) => s.id === x.id)!;
+    expect(y.role).toBe('teacher'); expect(y.wage).toBeLessThan(500_000); expect(y.owed).toBeGreaterThan(0); expect(y.owed).toBeLessThan(x.wage); expect(n.students.some((s) => s.support)).toBe(false); expect(n.inbox[0]!.def).toBe('firstDay'); expect(w.staff[0]!.role).toBe('support');
+  });
+  it('a second support teacher takes their students over', () => { let w = school(1); const x = team(w, 'support', { from: ago(w, 12), skill: 80 }); w = refer(w, w.students.map((s) => s.id)); const y = team(w, 'support'); expect(helpedBy(promote(w, x.id).world, y.id)).toHaveLength(5); });
+  it('they ask you themselves, and waiting costs goodwill', () => {
+    let w = school(1); const x = team(w, 'support', { from: ago(w, 12), skill: 80 }); for (let i = 0; i < 8 && !w.inbox.some((c) => c.def === 'rise'); i++) { w.inbox = []; w = nextDay(w); }
+    const c = w.inbox.find((k) => k.def === 'rise')!; expect(viewCard(w, c).choices).toHaveLength(2);
+    const no = decide(w, c.id, 'no').world, mood = (q: World) => q.staff.find((s) => s.id === x.id)!.mood; expect(mood(no)).toBeLessThan(mood(w));
+    let later = no; for (let i = 0; i < 30; i++) { later = nextDay(later); expect(later.inbox.some((k) => k.def === 'rise')).toBe(false); later.inbox = []; }
+    expect(decide(w, c.id, 'yes').world.staff.find((s) => s.id === x.id)!.role).toBe('teacher');
+  });
 });

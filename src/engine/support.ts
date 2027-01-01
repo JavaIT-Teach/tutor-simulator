@@ -2,10 +2,12 @@
  * Support teachers. They help students who fall behind, outside their usual lessons, and stand in when a teacher is away.
  * Both use the same hours: a week full of other people's lessons leaves less help.
  */
-import type { Group, Staff, Student, World } from './types';
-import { activeStudents, clamp, clone, groupName, inOffice, log, membersOf, num, addToFactor } from './core';
-import { daysBetween } from './dates';
-import { handled } from './auto';
+import type { Card, CardView, Group, Result, Staff, Student, World } from './types';
+import { addCard } from './sim';
+import { offers, worth } from './staff';
+import { activeStudents, clamp, money, openGroups, clone, groupName, inOffice, log, membersOf, num, addToFactor } from './core';
+import { addDays, dayOf, daysBetween, daysInMonth, monthOf, yearOf } from './dates';
+import { handled, mayPlace } from './auto';
 import { onTrack } from './results';
 
 const first = (s: Staff) => s.name.split(' ')[0]!;
@@ -48,10 +50,53 @@ export function standIn(w: World, g: Group, taken: Set<string>): Staff | undefin
 export function supportWeek(w: World, study: (s: Student, quality: number, lessons: number) => void) {
   for (const s of w.students) if (s.support && (s.status === 'left' || !supportOf(w, s))) delete s.support;
   for (const x of supports(w)) {
-    const list = helpedBy(w, x.id), share = clamp(1 - x.minutes / (num(w, 'support.hours') * 60), 0, 1); if (!list.length) continue;
+    x.skill = clamp(x.skill + Math.max(0, 80 - x.skill) * 0.01); const list = helpedBy(w, x.id), share = clamp(1 - x.minutes / (num(w, 'support.hours') * 60), 0, 1); if (!list.length) continue;
     if (atWork(w, x) && share > 0) for (const s of list) if (s.aim) { study(s, supportQuality(x), num(w, 'support.lessons') * share); addToFactor(s, 'Extra help with a support teacher', 0.15); }
-    x.skill = clamp(x.skill + 0.05, 0, 90);
     for (const s of list) if (s.aim && onTrack(w, s, false, false)) { delete s.support; const text = `${s.name} caught up`; log(w, 'teaching', text, { detail: `${first(x)} has a free place again.`, tone: 'good' }); handled(w, 'caught', false, text); }
   }
+  for (const x of supports(w)) if (riseBlock(w, x) === undefined && atWork(w, x) && !w.inbox.some((c) => c.def === 'rise') && (!w.seen[`rise:${x.id}`] || daysBetween(w.seen[`rise:${x.id}`]!, w.date) > 90)) { w.seen[`rise:${x.id}`] = w.date; addCard(w, 'rise', { wid: x.id }); }
   const head = inOffice(w, 'head'); if (head && w.leave?.support !== false) for (const s of unhelped(w)) { if (!giveSupport(w, s, first(head))) break; handled(w, 'support'); }
 }
+
+// ---------------- from support teacher to teacher ----------------
+/** The day they are ready for their own groups. Strong people need less time. */
+export const readyOn = (w: World, x: Staff) => { const a = num(w, 'support.from'), b = Math.max(a, num(w, 'support.to')); return addDays(x.from, Math.round((b - (b - a) * clamp((x.skill - 40) / 35, 0, 1)) * 30.4)); };
+/** Why not yet, in a few words. */
+export function riseBlock(w: World, x: Staff): string | undefined {
+  const left = daysBetween(w.date, readyOn(w, x)); if (left <= 0) return undefined;
+  const m = Math.ceil(left / 30.4); return `Ready in about ${m} ${m === 1 ? 'month' : 'months'}`;
+}
+/** What they would ask for one lesson. */
+export const risePay = (w: World, x: Staff) => Math.round(worth(w, { ...x, role: 'teacher' }) / 5_000) * 5_000 || offers(w, 'teacher')[1]!;
+function rise(w: World, x: Staff): Result {
+  const list = helpedBy(w, x.id), pay = risePay(w, x);
+  // the month so far is paid at the old rate, on the next payday
+  x.owed += Math.round(x.wage * Math.min(dayOf(w.date), daysBetween(x.from, w.date)) / daysInMonth(yearOf(w.date), monthOf(w.date)));
+  x.role = 'teacher'; x.wage = pay; x.mood = clamp(x.mood + 15); x.loyal = clamp(x.loyal + 10);
+  for (const s of w.students) if (s.support === x.id) delete s.support;
+  let moved = 0; for (const s of list) if (giveSupport(w, s)) moved++;
+  w.inbox = w.inbox.filter((c) => !(c.def === 'rise' && c.ctx.wid === x.id));
+  if (!mayPlace(w)) addCard(w, 'firstDay', { wid: x.id });
+  log(w, 'team', `${x.name} is a teacher now`, { detail: `${money(pay)} a lesson, after ${Math.max(1, Math.round(daysBetween(x.from, w.date) / 30.4))} months as a support teacher.`, major: true, tone: 'good' });
+  const rest = list.length - moved;
+  return { title: `${first(x)} is a teacher now`, text: rest ? `${rest} ${rest === 1 ? 'student has' : 'students have'} no extra help now.` : 'Give them a group in People.', causes: [], tone: 'good' };
+}
+export function promote(w0: World, id: number): { world: World; result: Result } {
+  const w = clone(w0), x = supports(w).find((s) => s.id === id);
+  return x && !riseBlock(w, x) ? { world: w, result: rise(w, x) } : { world: w0, result: { title: 'Not yet', text: x ? `${riseBlock(w0, x)}.` : '', causes: [] } };
+}
+export const SUPPORT_CARDS: Record<string, { view(w: World, c: Card): CardView; resolve(w: World, c: Card, id: string): Result }> = {
+  rise: {
+    view(w, c) {
+      const x = supports(w).find((s) => s.id === c.ctx.wid); if (!x) return { dept: 'team', title: 'This is settled', body: '', choices: [{ id: 'ok', label: 'Carry on' }] };
+      const free = openGroups(w).filter((g) => !g.teacher || g.teacher === -1).length, n = helpedBy(w, x.id).length;
+      return { dept: 'team', title: `${first(x)} wants to teach`, body: 'They are ready for their own groups.', stats: [['Groups to give', String(free)], ['Helps now', String(n)]], choices: [
+        { id: 'yes', label: 'Make them a teacher', hint: `${money(risePay(w, x))} a lesson, no monthly pay` }, { id: 'no', label: 'Ask them to wait', hint: 'They may lose interest' }] };
+    },
+    resolve(w, c, id) {
+      const x = supports(w).find((s) => s.id === c.ctx.wid); if (!x || id === 'ok') return { title: '', text: '', causes: [] };
+      if (id === 'yes') return rise(w, x);
+      x.mood = clamp(x.mood - 10); return { title: 'Not yet', text: `${first(x)} nods. They will ask again in three months.`, causes: [] };
+    },
+  },
+};

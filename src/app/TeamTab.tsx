@@ -91,7 +91,7 @@ export function TeamTab({ w, apply, home, go, report }: { w: World; apply: (w: W
         <p>{roleName(p.role)} since {showDate(p.from, true)}. {p.about}. {p.mood >= 58 ? 'Seems happy here.' : p.mood >= 42 ? 'Has been quiet lately.' : 'Looks at the clock a lot.'}{p.offUntil && p.offUntil >= w.date && ` Away until ${showDate(p.offUntil)}.`}</p>
         {(p.seen || daysBetween(p.from, w.date) > 30) && <dl className="stats"><div><dt>With people</dt><dd>{trait(p.warm)}</dd></div>{(p.role === 'teacher' || p.role === 'support') && <div><dt>Teaching</dt><dd>{trait(p.skill)}</dd></div>}{!['teacher', 'assistant', 'support'].includes(p.role) && <div><dt>At the job</dt><dd>{trait(p.skill)}</dd></div>}{p.role === 'teacher' && <div><dt>This week</dt><dd className="num">{Math.round(p.minutes / 6) / 10} h</dd></div>}</dl>}
         {p.role === 'assistant' && <RepBranch w={w} p={p} apply={apply} />}
-        {p.role === 'support' && <Helps w={w} id={p.id} apply={apply} />}
+        {p.role === 'support' && <Helps w={w} id={p.id} apply={apply} report={(r) => { setWho(undefined); report(r); }} />}
         {p.role === 'marketing' && <Director w={w} apply={apply} />}
         {p.role === 'hr' && <Wanted w={w} />}
         {p.role === 'finance' && <Books w={w} go={(t) => { setWho(undefined); go(t); }} report={(r) => { setWho(undefined); report(r); }} />}
