@@ -1,7 +1,7 @@
 /** "Is this a good idea?" answered before the money is spent. Sums only, from numbers the player can see. No random draws, no hidden traits. */
 import type { Group, Role, Staff, Student, World } from './types';
 import { repNeed } from './sales';
-import { once, still, startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week, ownSetup } from './core';
+import { once, still, startHours, allSites, freeSpot, teachers, branches, canAdvertise, inOffice, managerOf, siteOf, activeStudents, adminHours, cash, enquiriesLately, groupMax, groupName, isRegistered, canTeach, districtName, lessonsAMonth, membersOf, money, monthlyPicture, myGroups, num, openGroups, ownRent, prepNeeded, roomCostAt, roomCostPerMonth, sitesOf, waiting, week, ownSetup, livingNow } from './core';
 import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
 import { roomAdvice, roomBlock, siteMoney } from './sites';
@@ -157,7 +157,7 @@ function notes(w: World): Note[] {
       if (!inOffice(w, 'hr') && good('finance')) out.push({ tone: 'good', go: 'team', text: 'A finance manager could check where your money goes' });
       if (!inOffice(w, 'hr') && good('marketing')) out.push({ tone: 'good', go: 'team', text: 'A marketing director could find students for you' });
     }
-    const spare = week(w).rest - num(w, 'time.restNeed'); if (spare >= 8 && net < w.setup.monthlyExpenses) out.push({ tone: 'mid', go: 'you', text: `You have ${h1(Math.floor(spare))} free each week` });
+    const spare = week(w).rest - num(w, 'time.restNeed'); if (spare >= 8 && net < livingNow(w)) out.push({ tone: 'mid', go: 'you', text: `You have ${h1(Math.floor(spare))} free each week` });
   }
   return out;
 }

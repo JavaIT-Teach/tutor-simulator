@@ -8,6 +8,7 @@ import { spareHours } from '../engine/advice';
 import { enquiryRate } from '../engine/sim';
 import { Ring } from './art';
 import { Path, Work } from './Work';
+import { Life } from './Life';
 import { Section, Sheet, Stepper, T } from './ui';
 
 const tone = (v: number) => (v >= 55 ? 'good' : v >= 35 ? 'mid' : 'bad');
@@ -30,7 +31,7 @@ function Endings({ w, report }: { w: World; report: (r: { world: World; result: 
 export function You({ w, apply, go, report }: { report: (r: { world: World; result: Result }) => void; w: World; apply: (w: World) => void; go: (t: string) => void }) {
   const k = week(w), p = w.plan, restNeed = num(w, 'time.restNeed'), prep = prepNeeded(w);
   const room = (v: number) => v + Math.max(0, Math.floor(k.rest));
-  const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Extra work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Messages and team', k.admin, 'b8'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['Training your team', k.coach, 'b2'], ['Rest', Math.max(0, k.rest), 'b7']];
+  const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Extra work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Messages and team', k.admin, 'b8'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['For yourself', k.own, 'b9'], ['Training your team', k.coach, 'b2'], ['Rest', Math.max(0, k.rest), 'b7']];
   const spare = spareHours(w), rate = (o: number) => enquiryRate({ ...w, plan: { ...p, outreach: o } }).rate, more = Math.max(0.05, (rate(p.outreach + 3) - rate(p.outreach)) * 30);
   return (
     <main>
@@ -38,6 +39,7 @@ export function You({ w, apply, go, report }: { report: (r: { world: World; resu
       <section className="gauges"><Ring label="Energy" value={w.me.energy} tone={tone(w.me.energy)} /><Ring label="Health" value={w.me.health} tone={tone(w.me.health)} /><Ring label="Home" value={w.me.family} tone={tone(w.me.family)} /></section>
       {w.small ? <Section title="Small, on purpose"><p>Since {showDate(w.small, true)}. A second branch would end it.</p></Section> : <Path w={w} />}
       {working(w) && <Work w={w} apply={apply} go={go} />}
+      <Life w={w} apply={apply} />
       <Section title="Your week">
         <div className="weekbar" role="img" aria-label={bars.filter(([, v]) => v > 0).map(([t, v]) => `${t} ${Math.round(v)} hours`).join(', ')}>{bars.map(([t, v, c]) => v > 0 && <i key={t} className={c} style={{ flexGrow: v }} />)}</div>
         <ul className="legend">{bars.filter(([, v]) => v > 0).map(([t, v, c]) => <li key={t}><i className={c} />{t} <b className="num">{Math.round(v * 10) / 10}</b></li>)}</ul>

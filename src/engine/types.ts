@@ -201,6 +201,10 @@ export interface Twist { knob: Knob; times: number; until: ISODate; label: strin
 export interface Project { id: number; title: string; about: string; dept: Dept; choice: EventChoice; who: number; on: ISODate; next: ISODate; ctx: Card['ctx']; mods: { label: string; add: number }[]; trouble?: boolean }
 export interface Quest { id: string; title: string; kind: Measure; how: 'grow' | 'keep'; base: number; goal: number; from: ISODate; until: ISODate; prize: number }
 
+/** What something in your own life is good for. */
+export type Good = 'health' | 'energy' | 'family' | 'none';
+/** Something you pay for every month, such as a gym. `inside` means the living costs already hold the money. */
+export interface LifeItem { id: number; name: string; cost: number; hours: number; good: Good; day: number; inside?: boolean }
 export interface World {
   schema: 6;
   seed: number; rng: number; nextId: number;
@@ -280,6 +284,8 @@ export interface World {
   red?: Record<string, number>;
   /** Your name at the start of this month. It can only rise a little from there. */
   nameWas?: number;
+  life?: LifeItem[];
+  bought?: { id: number; name: string; cost: number; good: Good; on: ISODate; gain: number }[];
   /** Since when you chose to stay small. */
   small?: ISODate;
   /** Parts of the career you finished. It always goes on. */

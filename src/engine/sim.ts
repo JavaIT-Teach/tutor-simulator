@@ -4,7 +4,8 @@ import type { Campaign, Card, Cause, ISODate, Part, Scheduled, Setup, Student, W
 import {
   clone,  PARTS, PERIODS, period, payIn, activeStudents, addToFactor, canAdvertise, canTeach, cash, chance, clamp, daysIn, factorCauses, holiday, isOff, isRegistered,
   dist, districtName, lessonDays, log, membersOf, money, newId, num, openGroups, owe, pick, post, prepNeeded, rand, randInt, roomCostPerLesson,
-  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on, livingNow } from './core';
+  ROLES, branches, knob, crewOf, inOffice, managerOf, outreachNow, farFrom, siteOf, sitesOf, spaceNow, totals, waiting, week, working, on, everyday } from './core';
+import { lift, lifeDay } from './life';
 import { once } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent, stageOf } from './effects';
@@ -313,7 +314,8 @@ export function salaryFor(w: World, monthStart: ISODate): number {
 const onDay = (w: World, day: number) => dayOf(w.date) === Math.min(day, daysInMonth(yearOf(w.date), monthOf(w.date)));
 
 function monthlyMoney(w: World) {
-  const living = livingCharge(livingNow(w), dayOf(w.date));
+  const living = livingCharge(everyday(w), dayOf(w.date));
+  lifeDay(w);
   if (living) post(w, 'living', -living, 'Living costs');
   if (dayOf(w.date) === 1) { crewDay(w); if (w.agency) post(w, 'office', -num(w, 'office.agency'), 'Consulting agency'); }
   if (w.business.lease && dayOf(w.date) === 1) post(w, 'room', -Math.round(w.business.lease.monthly * knob(w, 'rent')), 'Rent for your room');
@@ -353,11 +355,11 @@ function fees(w: World) {
 
 function wellbeing(w: World) {
   const rest = week(w).rest, me = w.me;
-  const target = clamp(70 + (rest - num(w, 'time.restNeed')) * 1.8 + (me.health - 60) * 0.2, 5, 95);
+  const target = clamp(70 + (rest - num(w, 'time.restNeed')) * 1.8 + (me.health - 60) * 0.2 + lift(w, 'energy'), 5, 95);
   me.energy = clamp(me.energy + (target - me.energy) * 0.08 + (isOff(w) ? 2 : 0));
-  me.health = clamp(me.health + (35 + me.energy * 0.6 - me.health) * 0.015);
+  me.health = clamp(me.health + (35 + me.energy * 0.6 + lift(w, 'health') * 2 - me.health) * 0.015);
   const guests = w.business.space === 'home' ? openGroups(w).filter((g) => g.place === 'room' && !g.at).length : 0;
-  const home = clamp(60 - guests * 3 + (w.small ? 9 : 0) + (w.plan.family - num(w, 'time.familyNeed')) * 4 - (w.frugal ? 8 : 0), 5, 95);
+  const home = clamp(60 - guests * 3 + (w.small ? 9 : 0) + lift(w, 'family') + (w.plan.family - num(w, 'time.familyNeed')) * 4 - (w.frugal ? 8 : 0), 5, 95);
   me.family = clamp(me.family + (home - me.family) * 0.03);
 }
 
@@ -517,7 +519,8 @@ function plan(w: World, days: number): Upcoming[] {
     const h = holiday(d);
     if (h) add(d, h, 'life');
     const day = dayOf(d), last = daysInMonth(yearOf(d), monthOf(d));
-    const living = livingCharge(livingNow(w), day);
+    const living = livingCharge(everyday(w), day);
+    for (const x of w.life ?? []) if (!x.inside && x.cost && x.day === day) add(d, `${x.name} ${money(x.cost)}`, 'cost');
     if (day === 1 && w.staff.length) add(d, 'Pay your team', 'cost');
     if (day === DEBT_DAY && w.debts.length) add(d, `Debts ${money(w.debts.reduce((n, x) => n + Math.min(x.left, x.monthly), 0))}`, 'cost');
     if (day === 1 && w.business.lease) add(d, `Rent for your room ${money(w.business.lease.monthly)}`, 'cost');

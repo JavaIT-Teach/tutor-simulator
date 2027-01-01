@@ -294,9 +294,9 @@ export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
   const extra = w.commitments.reduce((h, c) => h + c.hours, 0) + (w.writing ? 4 : 0);
   const lessons = lessonHours(w);
-  const { prep, outreach, family } = w.plan, coach = w.staff.length ? w.plan.coach ?? 0 : 0, admin = adminHours(w);
-  const rest = num(w, 'time.available') - job - extra - lessons - admin - prep - outreach - family - coach;
-  return { job, extra, lessons, admin, prep, outreach, family, coach, rest };
+  const { prep, outreach, family } = w.plan, coach = w.staff.length ? w.plan.coach ?? 0 : 0, admin = adminHours(w), own = lifeHours(w);
+  const rest = num(w, 'time.available') - job - extra - lessons - admin - prep - outreach - family - coach - own;
+  return { job, extra, lessons, admin, prep, outreach, family, coach, own, rest };
 }
 export function prepNeeded(w: World): number {
   return myGroups(w).length * num(w, 'time.prepPerGroup') * (1 - w.business.curriculum / 200);
@@ -308,8 +308,13 @@ export function nextWeekday(d: ISODate, wd: number): ISODate {
 }
 
 // ---- outlook ----
-/** Living costs in a month, in today's prices. */
-export const livingNow = (w: World) => Math.round(w.setup.monthlyExpenses * growth(w).prices * (w.frugal ? 0.8 : 1));
+/** Everyday living costs in a month, in today's prices. */
+export const everyday = (w: World) => Math.round(w.setup.monthlyExpenses * growth(w).prices * (w.frugal ? 0.8 : 1));
+/** Your own monthly list, such as a gym, without what the living costs already hold. */
+export const lifeCost = (w: World) => (w.life ?? []).reduce((n, x) => n + (x.inside ? 0 : x.cost), 0);
+export const lifeHours = (w: World) => (w.life ?? []).reduce((n, x) => n + x.hours, 0);
+/** Everything you need to live for a month. */
+export const livingNow = (w: World) => everyday(w) + lifeCost(w);
 const leases = (w: World) => (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0);
 export const monthlyPicture = (w: World) => ({ ...still(w, () => once(w, 'month', () => picture(w))) });
 function picture(w: World) {

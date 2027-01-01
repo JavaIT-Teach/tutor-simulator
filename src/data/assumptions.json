@@ -61,6 +61,8 @@
   {"id":"job.center","group":"Job","name":"Pay: ordinary center","value":10500000,"unit":"sum a month","label":"estimate","source":"https://cloz.uz/ru/blog/zarplaty-v-uzbekistane","note":"Advert averages run from about 8 to 13 million."},
   {"id":"job.chain","group":"Job","name":"Pay: big chain","value":24000000,"unit":"sum a month","label":"estimate","source":"https://ishka.uz/vacancy/hh-68534399","note":"One advert: 24 to 29 million for eight afternoon groups, six days a week."},
   {"id":"job.groupHours","group":"Job","name":"Hours one more group at work takes","value":4.5,"unit":"hours a week","label":"guess","note":"Three lessons of 90 minutes. Change it if yours is different. It pays the same an hour as your other groups."},
+  {"id":"life.monthly","group":"Time and energy","name":"What a good habit, such as a gym, gives you","value":6,"unit":"points out of 100","label":"guess","note":"Health counts double, but it changes slowly. A second habit of the same kind adds less."},
+  {"id":"life.once","group":"Time and energy","name":"What one good purchase gives you, for a while","value":7,"unit":"points out of 100","label":"guess","note":"Another one within two months gives less."},
   {"id":"job.summerCut","group":"Job","name":"Pay lost in summer, when you are paid by group","value":25,"unit":"%","label":"guess","note":"Centers close groups from June to August."},
   {"id":"job.course","group":"Job","name":"Teaching course for yourself","value":2800000,"unit":"sum","label":"guess"},
   {"id":"job.partTimePay","group":"Job","name":"Pay for part-time work","value":550000,"unit":"sum a week","label":"guess","note":"About 14 hours a week."},

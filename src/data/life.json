@@ -1,0 +1,15 @@
+{
+  "note": "Ideas for the list of personal spending. Every price and hour is a GUESS, only there to save typing. The player's own figures always win. No shop or club was checked.",
+  "label": "guess",
+  "ideas": [
+    { "name": "Gym membership", "cost": 400000, "hours": 4, "good": "health", "monthly": true },
+    { "name": "Swimming pool", "cost": 500000, "hours": 3, "good": "health", "monthly": true },
+    { "name": "Eating out", "cost": 600000, "hours": 3, "good": "family", "monthly": true },
+    { "name": "Hobby", "cost": 300000, "hours": 3, "good": "energy", "monthly": true },
+    { "name": "Subscriptions", "cost": 100000, "hours": 0, "good": "none", "monthly": true },
+    { "name": "New phone", "cost": 5000000, "hours": 0, "good": "none", "monthly": false },
+    { "name": "Clothes", "cost": 1000000, "hours": 0, "good": "none", "monthly": false },
+    { "name": "Weekend trip", "cost": 1500000, "hours": 0, "good": "energy", "monthly": false },
+    { "name": "Gift for family", "cost": 700000, "hours": 0, "good": "family", "monthly": false }
+  ]
+}
