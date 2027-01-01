@@ -4,6 +4,7 @@ import { activeStudents, behind, num, openGroups, ROLES } from '../src/engine/co
 import { hireAdvice } from '../src/engine/advice';
 import { decide, setLeave, viewCard } from '../src/engine/cards';
 import { RESULT_CARDS, forecast, makeAim, onTrack } from '../src/engine/results';
+import { nextPros } from '../src/engine/pros';
 import { applicants, goodbye, lookFor, offers } from '../src/engine/staff';
 import { exportSave, importSave } from '../src/engine/save';
 import { joinGroup, newCard, newLead, nextDay } from '../src/engine/sim';
@@ -98,5 +99,23 @@ describe('from support teacher to teacher', () => {
     const no = decide(w, c.id, 'no').world, mood = (q: World) => q.staff.find((s) => s.id === x.id)!.mood; expect(mood(no)).toBeLessThan(mood(w));
     let later = no; for (let i = 0; i < 30; i++) { later = nextDay(later); expect(later.inbox.some((k) => k.def === 'rise')).toBe(false); later.inbox = []; }
     expect(decide(w, c.id, 'yes').world.staff.find((s) => s.id === x.id)!.role).toBe('teacher');
+  });
+});
+
+describe('teachers send their own students', () => {
+  const run = (o: { teacher?: boolean; may?: boolean; ill?: boolean }) => {
+    let w = school(1); const x = team(w, 'support'); if (o.teacher) w.groups[0]!.teacher = team(w, 'teacher', o.ill ? { offUntil: addDays(w.date, 30) } : {}).id;
+    if (o.may === false) w = setLeave(w, { support: false }); w = play(w, 8); return { w, n: helpedBy(w, x.id).length };
+  };
+  it('a hired teacher does it, and it is written down', () => { const { w, n } = run({ teacher: true }); expect(n).toBeGreaterThan(0); expect(w.log.some((l) => l.detail?.startsWith('teacher arranged'))).toBe(true); });
+  it('not for your own groups, not when they are ill, not when you said no', () => { expect(run({}).n).toBe(0); expect(run({ teacher: true, ill: true }).n).toBe(0); expect(run({ teacher: true, may: false }).n).toBe(0); });
+  it('those who can still make it go first', () => {
+    const w = school(1), t = team(w, 'teacher'); w.groups[0]!.teacher = t.id; w.overrides = { ...w.overrides, 'support.most': 1 }; const x = team(w, 'support');
+    for (const s of w.students) { s.aim!.want = forecast(w, s) + 3; s.aim!.by = addDays(w.date, 60); } const s = w.students[4]!; s.aim!.by = addDays(w.date, 120); s.aim!.want = forecast(w, s) + 0.15;
+    expect(helpedBy(play(w, 8), x.id).map((k) => k.id)).toEqual([s.id]);
+  });
+  it('you hear it when one support teacher is not enough', () => {
+    let w = school(5); team(w, 'support'); const note = (q: World) => nextPros(q).find((p) => p.id === 'support'); expect(note(w)).toBeUndefined();
+    w = refer(w, w.students.map((s) => s.id)); expect(unhelped(w)).toHaveLength(10); expect(note(w)).toBeTruthy();
   });
 });

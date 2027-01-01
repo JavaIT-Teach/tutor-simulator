@@ -5,6 +5,7 @@
  * A branch manager looks after one branch: its cleaner, its guard, its teachers and what breaks.
  */
 import type { Card, CardView, Cause, Result, Role, Staff, World } from './types';
+import { supportShort } from './support';
 import { adValue, freeSeats, hireAdvice, teacherNeed } from './advice';
 import { handled } from './auto';
 import { startHours, ROLES, allSites, activeStudents, addToFactor, branches, canAdvertise, cash, clamp, clone, crewCost, crewOf, crewPay, districtName, inOffice, log, managerOf, membersOf, money, monthlyPicture, num, openGroups, per, post, rand, randInt, siteOf, teachers, waiting, DISTRICTS } from './core';
@@ -70,7 +71,7 @@ export function needs(w: World): Need[] {
   if (helpers.length >= 2 && !w.staff.some((s) => s.role === 'sales') && hireAdvice(w, 'sales', wage('sales')).tone === 'good') out.push({ role: 'sales', why: `${helpers.length} account reps have no head` });
   for (const at of branches(w)) if (!managerOf(w, at) && hireAdvice(w, 'manager', wage('manager'), undefined, at).tone === 'good') out.push({ role: 'manager', at, why: `Nobody runs your branch in ${districtName(siteOf(w, at).base)}` });
   if (!w.staff.some((s) => s.role === 'marketing') && hireAdvice(w, 'marketing', wage('marketing')).tone === 'good') out.push({ role: 'marketing', why: 'You still do the marketing yourself' });
-  for (const [role, why] of [['support', 'Students are behind and nobody helps them'], ['head', 'Too many students miss their goals'], ['finance', 'Nobody checks where your money goes']] as const) if (!w.staff.some((s) => s.role === role) && hireAdvice(w, role, wage(role)).tone === 'good') out.push({ role, why });
+  for (const [role, why] of [['support', 'Students are behind and nobody helps them'], ['head', 'Too many students miss their goals'], ['finance', 'Nobody checks where your money goes']] as const) if ((!w.staff.some((s) => s.role === role) || (role === 'support' && supportShort(w))) && hireAdvice(w, role, wage(role)).tone === 'good') out.push({ role, why });
   return out;
 }
 /** The first one starts with few hours. Later ones are needed because there is a lot to do. */

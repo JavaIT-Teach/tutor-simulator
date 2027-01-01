@@ -21,6 +21,16 @@ export const supportFree = (w: World) => supports(w).filter((x) => room(w, x) > 
 export const supportPlaces = (w: World) => supports(w).reduce((n, x) => n + Math.max(0, room(w, x)), 0);
 /** Students who will miss their goal and have no extra help yet, the nearest test first. */
 export const unhelped = (w: World) => activeStudents(w).filter((s) => s.aim && !supportOf(w, s) && !onTrack(w, s)).sort((a, b) => (a.aim!.by < b.aim!.by ? -1 : 1));
+/** Who sends this student without you: their own teacher, or else the head of teaching. Students in your own groups are yours to send. */
+export function sender(w: World, s: Student): Staff | undefined {
+  if (w.leave?.support === false) return undefined;
+  const id = w.groups.find((g) => g.id === s.groupId)?.teacher, t = w.staff.find((x) => x.id === id && x.role === 'teacher');
+  return t && atWork(w, t) ? t : inOffice(w, 'head');
+}
+/** Would extra help be enough? Places go to these students first. */
+function canSave(w: World, s: Student): boolean { const x = supportFree(w); if (!x) return false; const was = s.support; s.support = x.id; const ok = onTrack(w, s); if (was) s.support = was; else delete s.support; return ok; }
+/** So many students without a place that one more support teacher would be busy. */
+export const supportShort = (w: World) => supports(w).length > 0 && !supportPlaces(w) && unhelped(w).length >= 8;
 /** How good one hour with them is, on the same scale as a lesson. */
 export const supportQuality = (x: Staff) => clamp(50 + x.skill * 0.35);
 
@@ -55,7 +65,9 @@ export function supportWeek(w: World, study: (s: Student, quality: number, lesso
     for (const s of list) if (s.aim && onTrack(w, s, false, false)) { delete s.support; const text = `${s.name} caught up`; log(w, 'teaching', text, { detail: `${first(x)} has a free place again.`, tone: 'good' }); handled(w, 'caught', false, text); }
   }
   for (const x of supports(w)) if (riseBlock(w, x) === undefined && atWork(w, x) && !w.inbox.some((c) => c.def === 'rise') && (!w.seen[`rise:${x.id}`] || daysBetween(w.seen[`rise:${x.id}`]!, w.date) > 90)) { w.seen[`rise:${x.id}`] = w.date; addCard(w, 'rise', { wid: x.id }); }
-  const head = inOffice(w, 'head'); if (head && w.leave?.support !== false) for (const s of unhelped(w)) { if (!giveSupport(w, s, first(head))) break; handled(w, 'support'); }
+  if (!supportFree(w)) return;
+  const list = unhelped(w).filter((s) => sender(w, s)), saved = new Map(list.map((s) => [s.id, canSave(w, s)]));
+  for (const s of list.sort((a, b) => Number(saved.get(b.id)) - Number(saved.get(a.id)))) { if (!giveSupport(w, s, first(sender(w, s)!))) break; handled(w, 'support'); }
 }
 
 // ---------------- from support teacher to teacher ----------------

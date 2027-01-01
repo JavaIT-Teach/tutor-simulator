@@ -6,7 +6,7 @@ import { adResults, studentWorth } from './market';
 import { hireBlock, hiring, offers, usual } from './staff';
 import { roomAdvice, roomBlock, siteMoney } from './sites';
 import { idleManager } from './leaders';
-import { supportFree, supportPlaces, unhelped } from './support';
+import { sender, supportFree, supportPlaces, unhelped } from './support';
 import { record } from './results';
 import { couldFind } from './finance';
 import { daysBetween, showDate, addDays } from './dates';
@@ -145,7 +145,7 @@ function notes(w: World): Note[] {
   const idle = w.staff.find((s) => s.role === 'assistant' && !w.staff.some((x) => x !== s && x.role === 'assistant') && activeStudents(w).length * num(w, 'time.adminPerStudent') < num(w, 'time.perStaff'));
   if (idle) out.push({ tone: 'bad', go: 'team', text: `${idle.name.split(' ')[0]} has too little to do` });
   if (net < 0 && (lasts(w, net) ?? 99) < 4) { const m = monthlyPicture(w), top = ([['rooms', m.room], ['your team', m.wages], ['living costs', m.living]] as [string, number][]).sort((a, b) => b[1] - a[1])[0]!; out.push({ tone: 'bad', go: 'business', text: `You lose ${money(-net)} a month, mostly on ${top[0]}` }); }
-  const late = unhelped(w).length; if (late && supportFree(w)) out.push({ tone: 'good', go: 'team', text: `${late} ${late === 1 ? 'student is' : 'students are'} behind. Your support teacher has room` });
+  const late = unhelped(w).length, mine = supportFree(w) ? unhelped(w).filter((s) => !sender(w, s)).length : 0; if (mine) out.push({ tone: 'good', go: 'team', text: `${mine} ${mine === 1 ? 'student is' : 'students are'} behind. Your support teacher has room` });
   const helped = w.leave?.place !== false && w.staff.some((s) => s.role === 'assistant');
   if (canTeach(w) && isRegistered(w)) {
     const need = groupMoney(w, { place: 'room' }).need, part = (['morning', 'afternoon', 'evening'] as const).map((p) => ({ p, n: waiting(w).filter((s) => s.part === p).length })).sort((a, b) => b.n - a.n)[0]!;
