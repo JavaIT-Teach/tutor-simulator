@@ -1,5 +1,6 @@
 import { centerHere } from '../engine/economy';
 import { centerPrice } from '../engine/solo';
+import { books } from '../engine/grow';
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
 import { DISTRICTS, SPACES, activeStudents, allSites, managerOf, roomsAt, usedShare, siteOf, sitesOf, canAdvertise, dist, districtName, num, ownRent, roomCostPerMonth, spaceNow, steps, type SpaceId } from '../engine/core';
@@ -101,11 +102,11 @@ function NewPlace({ w, from, go, close, report, advertise }: { w: World; from: s
   </Sheet>;
 }
 function OnePlace({ w, at, close, apply }: { w: World; at?: number; close: () => void; apply: (w: World) => void }) {
-  const [sure, setSure] = useState(false), [more, setMore] = useState(false), x = siteOf(w, at), m = siteMoney(w, at), early = x.lease && x.lease.until > w.date;
+  const [sure, setSure] = useState(false), [more, setMore] = useState(false), x = siteOf(w, at), m = siteMoney(w, at), left = (w.real && books(w).find((b) => !b.online && b.at === at)?.left) || m.left, early = x.lease && x.lease.until > w.date;
   return <Sheet title="Location" onClose={close}>
     <h2>{districtName(x.base)}</h2>
     <p>{spaceNow(w, at).name}{at ? '' : ', your first location'}.{x.lease && <> Rent <Money n={x.lease.monthly} /> a month.</>}</p>
-    <dl className="stats"><div><dt>Groups</dt><dd className="num">{m.groups}</dd></div><div><dt>Students</dt><dd className="num">{m.students}</dd></div><div><dt>Left a month</dt><dd className={m.left < 0 ? 'bad' : 'good'}><Money n={m.left} /></dd></div></dl>
+    <dl className="stats"><div><dt>Groups</dt><dd className="num">{m.groups}</dd></div><div><dt>Students</dt><dd className="num">{m.students}</dd></div><div><dt>Left a month</dt><dd className={left < 0 ? 'bad' : 'good'}><Money n={left} /></dd></div></dl>
     {x.space === 'own' && <><h3>Who works here</h3><p className="row"><span>Manager</span><b>{managerOf(w, at)?.name ?? 'You'}</b></p><CrewBox w={w} at={at} apply={apply} /></>}
     {x.space === 'own' && <><h3>{roomsAt(w, at) === 1 ? 'One room' : `${roomsAt(w, at)} rooms`}, {Math.min(100, Math.round(usedShare(w, at) * 100))}% full</h3>{!more ? <div className="actions"><button onClick={() => setMore(true)}>Rent one more room</button>{roomsAt(w, at) > 1 && <button className="quiet" onClick={() => apply(dropRoom(w, at))}>Give one back</button>}</div> : <><Verdict a={roomAdvice(w, at)} /><div className="actions"><button className="primary" disabled={!!roomBlock(w, at)} onClick={() => { apply(addRoom(w, at)); setMore(false); }}>{roomBlock(w, at) ?? <>Rent it for <Money n={roomPrice(w, at).today} /></>}</button><button className="quiet" onClick={() => setMore(false)}>Cancel</button></div></>}</>}
     {at && !sure && <div className="actions"><button className="quiet" onClick={() => setSure(true)}>Close this location</button></div>}

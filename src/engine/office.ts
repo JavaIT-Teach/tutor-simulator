@@ -1,6 +1,6 @@
 import supplies from '../data/supplies.json';
 import type { Card, CardView, Cause, Debt, Kit, Result, Staff, World } from './types';
-import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, isSelf, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week, livingNow } from './core';
+import { activeStudents, addToFactor, canTeach, cash, clamp, clone, districtName, inOffice, isRegistered, isSelf, log, membersOf, money, newId, num, openGroups, papersBy, post, rand, sitesOf, lessonsAMonth, totals, week, livingNow, feeTax } from './core';
 import { addDays, addMonths, dayOf, daysBetween, monthOf, showDate, yearOf } from './dates';
 import { isAhead } from './solo';
 import { addCard, later, studentLeaves } from './sim';
@@ -71,15 +71,17 @@ export const signed = (w: World) => ({ none: 0, short: 0.06, strict: 0.12 })[w.l
 
 /** Fees that arrived this calendar year. */
 export const yearFees = (w: World, to = w.date) => totals(w, `${to.slice(0, 4)}-01-01`, to).by.fees ?? 0;
-export const taxRate = (w: World) => num(w, w.law.big ? 'tax.big' : 'tax.turnover');
+export const taxRate = (w: World) => feeTax(w);
 /** Self-employed people pay social tax once a year, before the end of December. Since 1 April 2027 they must. */
-export const taxBill = (w: World, turnover: number, month: number) => ({
+export const taxBill = (w: World, turnover: number, month: number, /** What you paid your team that month. */ pay = 0) => ({
   turnover: Math.round(turnover * taxRate(w) / 100), social: isSelf(w) ? (month === 12 ? Math.round(num(w, 'tax.baseUnit') * num(w, 'tax.selfSocial')) : 0) : Math.round(num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')),
   // the yearly payment for staff goes out with the January bill
-  staff: month === 1 ? Math.round(num(w, 'tax.baseUnit') * num(w, 'law.staffSocial')) * w.staff.filter((s) => s.papers !== 'none').length : 0,
+  staff: w.real ? Math.round(pay * num(w, 'tax.pay') / 100) : month === 1 ? Math.round(num(w, 'tax.baseUnit') * num(w, 'law.staffSocial')) * w.staff.filter((s) => s.papers !== 'none').length : 0,
 });
+/** Pay that the state knows about. */
+export const paid = (w: World, from: string, to: string) => { const all = w.staff.length, known = w.staff.filter((s) => s.papers !== 'none').length; return Math.max(0, -(totals(w, from, to).by.wages ?? 0)) * (all ? known / all : 1); };
 export function taxDay(w: World, from: string, to: string, name: string) {
-  const b = taxBill(w, Math.max(0, totals(w, from, to).by.fees ?? 0), monthOf(w.date)), sum = b.turnover + b.social + b.staff;
+  const b = taxBill(w, Math.max(0, totals(w, from, to).by.fees ?? 0), monthOf(w.date), paid(w, from, to)), sum = b.turnover + b.social + b.staff;
   if (!sum) return;
   if (papersBy(w) === 'me') {
     const tired = Math.max(0, 55 - w.me.energy) * 0.004, busy = week(w).rest < num(w, 'time.restNeed') ? 0.05 : 0;
@@ -93,7 +95,7 @@ export function taxDay(w: World, from: string, to: string, name: string) {
 function payTax(w: World, b: ReturnType<typeof taxBill>, name: string) {
   if (b.turnover) post(w, 'tax', -b.turnover, `${w.law.big ? 'Business tax' : 'Turnover tax'} for ${name}`);
   if (b.social) post(w, 'tax', -b.social, isSelf(w) ? 'Social tax for the year' : `Social tax for ${name}`);
-  if (b.staff) post(w, 'tax', -b.staff, 'Social tax for your team, a year');
+  if (b.staff) post(w, 'tax', -b.staff, w.real ? `Social tax for your team, ${name}` : 'Social tax for your team, a year');
 }
 
 const hasRoom = (w: World) => w.business.space === 'own' || sitesOf(w).some((x) => x.space === 'own');

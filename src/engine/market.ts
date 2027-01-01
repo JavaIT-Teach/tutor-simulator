@@ -1,7 +1,7 @@
 import channelsJson from '../data/channels.json';
 import rivalsJson from '../data/rivals.json';
 import type { Campaign, Cause, ISODate, LedgerEntry, Rival, Staff, Student, World } from './types';
-import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, isTrader, post, rand, sitesOf, spaceNow, steps, type SpaceId } from './core';
+import { DISTRICTS, activeStudents, addToFactor, canAdvertise, cash, chance, clamp, dist, districtName, log, membersOf, money, newId, num, openGroups, ownRent, isTrader, post, rand, sitesOf, spaceNow, steps, type SpaceId, ownSetup } from './core';
 import { addDays, daysBetween, monthOf } from './dates';
 import { contactOf } from './people';
 import { endLease } from './sites';
@@ -149,7 +149,7 @@ export function placeBlock(w: World, space: SpaceId, d: string): string | undefi
   return undefined;
 }
 /** Money needed on the day you move. */
-export const moveCost = (w: World, space: SpaceId, d: string) => (space === 'own' ? ownRent(w, d) * 2 + num(w, 'space.ownSetup') * (w.business.lease ? 0.3 : 1) : 0);
+export const moveCost = (w: World, space: SpaceId, d: string) => (space === 'own' ? ownRent(w, d) * 2 + ownSetup(w) * (w.business.lease ? 0.3 : 1) : 0);
 export function setPlace(w: World, space: SpaceId, d: string) {
   if (placeBlock(w, space, d)) return;
   const b = w.business, old = b.base, was = spaceNow(w);

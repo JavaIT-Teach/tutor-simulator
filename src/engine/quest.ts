@@ -75,6 +75,7 @@ export function canCarry(w: World): boolean {
 }
 /** Every day: watch the goal, offer a new one, and send something serious to those who can carry it. */
 export function questDay(w: World) {
+  if (w.small && !w.quest) return;
   if (w.twists?.some((t) => t.until < w.date)) w.twists = w.twists.filter((t) => t.until >= w.date);
   const q = w.quest, day = dayOf(w.date);
   if (q) {

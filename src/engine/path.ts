@@ -1,9 +1,10 @@
 /** The road from a hired teacher to a chain, and what leaving the job would really mean. */
 import type { World } from './types';
-import { activeStudents, branches, canTeach, cash, clamp, groupMax, isRegistered, isTrader, livingNow as living, managerOf, monthlyPicture, num, payIn, period, roomCostPerMonth, teachers, totals, usedShare, waiting, working } from './core';
+import { activeStudents, branches, canTeach, cash, clamp, groupMax, isRegistered, isTrader, livingNow as living, managerOf, monthlyPicture, num, payIn, period, roomCostPerMonth, teachers, totals, usedShare, waiting, working, ownSetup } from './core';
 import { addDays, monthOf } from './dates';
 import { enquiryRate } from './sim';
 import { freeCash } from './solo';
+import { METHOD_READY, methodOf } from './grow';
 
 export const STEPS = ['Hired', 'Job and own students', 'On your own', 'Own room or first teacher', 'Center', 'Second branch', 'Chain'] as const;
 export function stepNow(w: World): number {
@@ -28,11 +29,11 @@ export function needs(w: World, step = stepNow(w)): Need[] {
   switch (step) {
     case 0: return [yes('Private lessons allowed', canTeach(w)), yes('Registered', isRegistered(w)), need('First student', n + waiting(w).length, 1)];
     case 1: return [need('Own income pays for your life', ownIncome(w), living(w), `${Math.round(clamp(ownIncome(w) / living(w), 0, 9.99) * 100)}%`), saved(3)];
-    case 2: return [need('Students', n, 25), yes('Sole trader', isTrader(w)), need('Savings for a room', cash(w), num(w, 'space.ownMonth') * 2 + num(w, 'space.ownSetup') + living(w) * 2, `${Math.round(clamp(cash(w) / (num(w, 'space.ownMonth') * 2 + num(w, 'space.ownSetup') + living(w) * 2), 0, 1) * 100)}%`)];
+    case 2: return [need('Students', n, 25), yes('Sole trader', isTrader(w)), need('Savings for a room', cash(w), num(w, 'space.ownMonth') * 2 + ownSetup(w) + living(w) * 2, `${Math.round(clamp(cash(w) / (num(w, 'space.ownMonth') * 2 + ownSetup(w) + living(w) * 2), 0, 1) * 100)}%`)];
     case 3: return [need('Students', n, 40), need('Teachers', teachers(w).length, 2), yes('Your own room', branches(w).length > 0)];
     default: {
       const full = Math.round(Math.max(0, ...branches(w).map((at) => usedShare(w, at))) * 100), bosses = branches(w).filter((at) => managerOf(w, at)).length, cost = monthlyPicture(w), month = cost.room + cost.wages + cost.office + cost.tax + living(w);
-      return step === 6 ? [] : [need('Fullest branch in use', full, 70, `${full}% of 70%`), need('Branches with a manager', bosses, branches(w).length), need('Savings for 4 months of costs', months(w, month), 4, `${Math.min(99, Math.round(months(w, month) * 10) / 10)} of 4`)];
+      return step === 6 ? [] : [...(w.real ? [need('Written method', methodOf(w), METHOD_READY)] : []), need('Fullest branch in use', full, 70, `${full}% of 70%`), need('Branches with a manager', bosses, branches(w).length), need('Savings for 4 months of costs', months(w, month), 4, `${Math.min(99, Math.round(months(w, month) * 10) / 10)} of 4`)];
     }
   }
 }

@@ -237,6 +237,10 @@ export const underYou = (w: World) => { const hr = inOffice(w, 'hr'), boss = inO
 export const outreachNow = (w: World) => { const x = inOffice(w, 'marketing'); return w.plan.outreach + (x ? num(w, 'staff.marketHours') * (0.5 + x.skill / 120) : 0); };
 export const teachers = (w: World) => w.staff.filter((s) => s.role === 'teacher');
 export const myGroups = (w: World) => openGroups(w).filter((g) => !g.teacher);
+/** What it costs to furnish one teaching room. Careers from January 2027 use shop prices. */
+export const ownSetup = (w: World) => num(w, w.real ? 'space.setupReal' : 'space.ownSetup');
+/** Tax on fees: a company pays more than a sole trader. */
+export const feeTax = (w: World) => num(w, w.law.big ? 'tax.big' : w.business.form === 'company' ? 'tax.company' : 'tax.turnover');
 export const lessonsAMonth = (w: World) => w.setup.lessonsPerWeek * 52 / 12;
 
 export const dist = (w: Pick<World, 'overrides' | 'feed'>, id: string, key: DistrictKey) => num(w, `dist.${id}.${key}`);
@@ -288,7 +292,7 @@ export const adminHours = (w: World) =>
   activeStudents(w).length * num(w, 'time.adminPerStudent') * (1 - OFFICE.filter((t) => onTask(w, t)).length / OFFICE.length) + underYou(w) * num(w, 'time.perStaff') + branches(w).filter((at) => !managerOf(w, at)).length * num(w, 'time.perBranch') + (isRegistered(w) && papersBy(w) === 'me' ? num(w, 'time.papers') : 0);
 export function week(w: World) {
   const job = working(w) ? w.setup.jobHours : 0;
-  const extra = w.commitments.reduce((h, c) => h + c.hours, 0);
+  const extra = w.commitments.reduce((h, c) => h + c.hours, 0) + (w.writing ? 4 : 0);
   const lessons = lessonHours(w);
   const { prep, outreach, family } = w.plan, coach = w.staff.length ? w.plan.coach ?? 0 : 0, admin = adminHours(w);
   const rest = num(w, 'time.available') - job - extra - lessons - admin - prep - outreach - family - coach;
@@ -311,11 +315,13 @@ export const monthlyPicture = (w: World) => ({ ...still(w, () => once(w, 'month'
 function picture(w: World) {
   const fees = activeStudents(w).reduce((s, x) => s + x.price, 0);
   const room = openGroups(w).filter((g) => g.place === 'room').reduce((s, g) => s + roomCostAt(w, g.at), 0) + (w.business.lease?.monthly ?? 0) + sitesOf(w).reduce((s, x) => s + (x.lease?.monthly ?? 0), 0) + (knob(w, 'rent') - 1) * leases(w);
-  const tax = isRegistered(w) ? fees * num(w, w.law.big ? 'tax.big' : 'tax.turnover') / 100 + num(w, 'tax.baseUnit') * (isSelf(w) ? num(w, 'tax.selfSocial') / 12 : num(w, 'tax.socialUnits')) : 0;
+  const base = isRegistered(w) ? fees * feeTax(w) / 100 + num(w, 'tax.baseUnit') * (isSelf(w) ? num(w, 'tax.selfSocial') / 12 : num(w, 'tax.socialUnits')) : 0;
   const wages = w.staff.reduce((s: number, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) * knob(w, 'wages') + branches(w).reduce((s: number, at) => s + crewCost(w, at), 0) + (inOffice(w, 'head') ? measureCost(w) : 0);
+  const payTax = w.real ? w.staff.filter((x) => x.papers !== 'none').reduce((s, x) => s + (x.role !== 'teacher' ? x.wage : x.wage * lessonsAMonth(w) * openGroups(w).filter((g) => g.teacher === x.id).length), 0) * num(w, 'tax.pay') / 100 : 0;
   const side = w.commitments.reduce((s, c) => s + c.weeklyPay * 52 / 12, 0);
   const salary = working(w) ? payIn(w, monthOf(w.date)) : 0;
   const living = livingNow(w), debts = w.debts.reduce((s, d) => s + Math.min(d.left, d.monthly), 0);
+  const tax = base + payTax + (w.business.form === 'company' ? living * num(w, 'tax.dividend') / 100 : 0);
   const office = (isRegistered(w) && papersBy(w) === 'accountant' ? num(w, 'office.accountant') : 0) + paperCost(w) + (w.agency ? num(w, 'office.agency') : 0);
   return { fees, room, tax, wages, office, debts, side, salary, living, business: Math.round(fees - room - tax - wages - office), net: Math.round(fees + side + salary - room - tax - wages - office - debts - living) };
 }

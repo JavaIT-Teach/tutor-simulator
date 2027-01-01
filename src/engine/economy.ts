@@ -43,7 +43,7 @@ export function lineOf(id: string): Line | undefined {
   if (id === 'price.market') return 'fees';
   if (['room.hourly', 'space.cafeLesson', 'space.classroomHour', 'space.ownMonth'].includes(id)) return 'rent';
   if (/^staff\..*Month$/.test(id) || ['staff.teacherLesson', 'job.school', 'job.small', 'job.center', 'job.chain', 'office.accountant', 'job.partTimePay', 'job.backPay'].includes(id)) return 'pay';
-  if (['space.ownSetup', 'job.course', 'teach.course', 'supplies.page', 'events.costScale', 'summer.course'].includes(id)) return 'prices';
+  if (['space.ownSetup', 'space.setupReal', 'job.course', 'teach.course', 'supplies.page', 'events.costScale', 'summer.course'].includes(id)) return 'prices';
   return undefined;
 }
 export const hardTimes = (w: Seen) => (w.real ? economy.moods[moodOf(w)] : { late: 0, leave: 1 });

@@ -12,7 +12,7 @@ import { RESULT_CARDS, aimText, askShare, gotText, makeAim, nextGoal, publish, s
 import { meetingBlock, openTalk, playTalk, viewTalk } from './talk';
 import { gather, noNewGroup, openPlace, placeOdds, placesFor, recommended, setGroupPlace } from './places';
 import { OFFICE_CARDS, aheadBlock, bankBlock, bankSum, findMoney } from './office';
-import { goodbye, hire, trait, usual } from './staff';
+import { goodbye, hire, trait, worth } from './staff';
 import { SITE_CARDS } from './sites';
 import { CHAIN_CARDS } from './chain';
 import { LEADER_CARDS, films } from './leaders';
@@ -25,6 +25,7 @@ import { STUDY_CARDS } from './study';
 import { PRO_CARDS } from './pros';
 import { JOB_CARDS, noticeEnd } from './job';
 import { SOLO_CARDS, settle } from './solo';
+import { GROW_CARDS, handCost, handOver, mayFollow } from './grow';
 import { MEETING_CARDS, isMeeting, meet, meetingView } from './meeting';
 import { QUEST_CARDS } from './quest';
 import { books } from './finance';
@@ -58,6 +59,7 @@ const CARDS: Record<string, Handler> = {
   ...OFFICE_CARDS,
   ...JOB_CARDS,
   ...SOLO_CARDS,
+  ...GROW_CARDS,
   enquiry: {
     view(w, c) {
       const s = subjectOf(w, c)!;
@@ -480,12 +482,14 @@ const CARDS: Record<string, Handler> = {
     view(w, c) {
       const x = w.staff.find((k) => k.id === c.ctx.wid);
       if (!x) return { dept: 'team', title: 'A quiet morning', body: 'The person who wanted to talk has already gone.', choices: [{ id: 'ok', label: 'Carry on' }] };
-      const groups = openGroups(w).filter((g) => g.teacher === x.id).length;
+      const groups = openGroups(w).filter((g) => g.teacher === x.id).length, lose = mayFollow(w, x);
       return {
-        dept: 'team', title: `${x.name} wants to leave`, body: `“I have learned a lot here. I think it is time.”${groups ? ` They teach ${groups} of your groups.` : ''}`,
+        ...(w.real && groups > 0 && { stats: [['Their groups', String(groups)], ['Students who may follow', lose ? `about ${lose}` : 'nobody']] as [string, string][] }),
+        dept: 'team', title: `${x.name} wants to leave`, body: `“I have learned a lot here. I think it is time.”${groups && !w.real ? ` They teach ${groups} of your groups.` : ''}`,
         choices: [
           { id: 'pay', label: `Offer ${money(Math.round(x.wage * 1.15 / 5000) * 5000)} ${per(x.role)}`, hint: `${money(x.wage)} today · Not certain` },
           { id: 'talk', label: 'Ask what would make them stay', hint: 'Takes time and energy · Not certain' },
+          ...(w.real && groups ? [{ id: 'hand', label: 'Ask for one month to hand over', hint: `Costs ${money(handCost(w, x))} · Fewer students follow · Not certain` }] : []),
           { id: 'bye', label: 'Thank them and say goodbye' },
         ],
       };
@@ -493,9 +497,10 @@ const CARDS: Record<string, Handler> = {
     resolve(w, c, id) {
       const x = w.staff.find((k) => k.id === c.ctx.wid);
       if (!x) return NOTHING;
+      if (id === 'hand') return handOver(w, x);
       if (id !== 'bye') {
         if (id === 'talk') w.me.energy = clamp(w.me.energy - 4);
-        const under = 1 - x.wage / usual(w, x.role, x.hours);
+        const under = 1 - x.wage / worth(w, x);
         const r = roll(w, id === 'pay' ? 0.6 : 0.42, [{ label: 'How loyal they are', add: (x.loyal - 55) * 0.006 }, { label: under > 0.03 ? 'Others pay more' : 'Your pay is fair', add: id === 'pay' ? 0.05 : clamp(-under, -0.25, 0.12) }]);
         if (r.ok) {
           if (id === 'pay') x.wage = Math.round(x.wage * 1.15 / 5000) * 5000;

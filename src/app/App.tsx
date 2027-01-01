@@ -131,7 +131,7 @@ export function App() {
         {tab === 'team' && <TeamTab w={w} apply={apply} home={() => go('home')} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'city' && <CityTab start={deep === 'growth' ? 'chain' : undefined} w={w} go={go} apply={apply} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'business' && <Business w={w} apply={apply} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
-        {tab === 'you' && <You w={w} apply={apply} go={go} />}
+        {tab === 'you' && <You w={w} apply={apply} go={go} report={(r) => { apply(r.world); setResult(r.result); }} />}
         {tab === 'more' && <More w={w} data={data} fresh={prefs.seenNews < newest} page={page} go={goPage} apply={apply} load={async (x) => { await keepNow(w).catch(() => {}); open(x); }} restart={async () => { await keepNow(w).catch(() => {}); now.current = undefined; setW(undefined); }} />}
       </div>
       <footer className="dock">

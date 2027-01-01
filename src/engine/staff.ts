@@ -7,9 +7,12 @@ import { giveFaces } from './faces';
 import { hoursOf, strain, weekOf } from './sales';
 import { partingCost } from './office';
 import { addCard, later } from './sim';
+import { follow } from './grow';
 
 /** A shorter contract costs its share of a full one. */
 export const usual = (w: World, role: Role, hours?: number) => (role === 'assistant' ? num(w, 'staff.assistantMonth') * (hours ?? num(w, 'staff.assistantHours')) / num(w, 'staff.assistantHours') : num(w, ROLES[role].pay));
+/** What others would pay this person. Good teachers cost more. */
+export const worth = (w: World, s: Staff) => usual(w, s.role, s.hours) * (w.real && s.role === 'teacher' ? clamp(0.7 + s.skill * 0.006, 0.85, 1.25) : 1);
 const round = (n: number, role: Role) => (role !== 'teacher' ? Math.round(n / 50_000) * 50_000 : Math.round(n / 5_000) * 5_000);
 export const offers = (w: World, role: Role, hours?: number) => [0.85, 1, 1.25].map((k) => round(usual(w, role, hours) * k, role));
 export const roleName = (r: Role) => ROLES[r].name;
@@ -27,8 +30,8 @@ const ABOUT: Record<Role, string[]> = {
 };
 export const hiring = (w: World) => w.scheduled.find((s) => s.def === 'applicants') ?? w.inbox.find((c) => c.def === 'applicants');
 /** Alone you can look after eight people. With an HR director only money, rooms and students set the limit. */
-export const mostStaff = (w: World) => (inOffice(w, 'hr') ? Infinity : 8);
-export const hireBlock = (w: World, role?: Role, at?: number): string | undefined => (!isTrader(w) ? 'Become a sole trader first' : hiring(w) ? 'You are already looking' : w.staff.length >= mostStaff(w) + (role === 'hr' ? 1 : 0) ? 'Eight people is all you can look after. An HR director can take more' : (role === 'hr' || role === 'marketing' || role === 'finance' || role === 'head' || role === 'sales') && w.staff.some((s) => s.role === role) ? 'You have one already' : role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at)) ? (managerOf(w, at) ? 'This branch has a manager' : 'You need your own room first') : undefined);
+export const mostStaff = (w: World) => (w.real && w.business.form !== 'company' ? num(w, 'law.staffMax') : inOffice(w, 'hr') ? Infinity : 8);
+export const hireBlock = (w: World, role?: Role, at?: number): string | undefined => (!isTrader(w) ? 'Become a sole trader first' : hiring(w) ? 'You are already looking' : w.real && w.business.form !== 'company' && w.staff.length >= num(w, 'law.staffMax') ? 'Sole traders may hire five people. Open a company in Money' : w.staff.length >= mostStaff(w) + (role === 'hr' ? 1 : 0) ? 'Eight people is all you can look after. An HR director can take more' : (role === 'hr' || role === 'marketing' || role === 'finance' || role === 'head' || role === 'sales') && w.staff.some((s) => s.role === role) ? 'You have one already' : role === 'manager' && (siteOf(w, at).space !== 'own' || managerOf(w, at)) ? (managerOf(w, at) ? 'This branch has a manager' : 'You need your own room first') : undefined);
 export const lookFor = (w0: World, role: Role, wage: number, hours?: number, at?: number): World => {
   if (hireBlock(w0, role, at)) return w0;
   const w = clone(w0), k = wage / usual(w, role, hours);
@@ -63,9 +66,10 @@ export function hire(w: World, s: Staff, causes: Cause[] = [], byHr = false) {
   log(w, 'team', `${s.name} works for you now`, { detail: `${roleName(s.role)}, ${money(s.wage)} ${per(s.role)}.`, causes, major: true, tone: 'good' });
 }
 /** Pay what is owed, then hand their groups to somebody who is free. */
-export function goodbye(w: World, s: Staff, title: string, causes: Cause[] = [], extra = 0) {
+export function goodbye(w: World, s: Staff, title: string, causes: Cause[] = [], extra = 0, /** How many of their students may follow them. */ share = extra ? 0.5 : 1) {
   if (s.role !== 'teacher') s.owed += Math.round(s.wage * Math.min(dayOf(w.date), daysBetween(s.from, w.date)) / daysInMonth(yearOf(w.date), monthOf(w.date)));
   if (s.owed + extra) post(w, 'wages', -(s.owed + extra), `Last pay for ${s.name}`);
+  if (share) follow(w, s, share);
   w.staff = w.staff.filter((x) => x !== s);
   const mine = openGroups(w).filter((g) => g.teacher === s.id), left: string[] = [];
   for (const g of mine) {
@@ -111,11 +115,12 @@ export function teamMonth(w: World): { quits?: Staff; causes: Cause[] } {
   payday(w);
   const hr = inOffice(w, 'hr'), care = hr && hr.mood > 40 ? clamp((hr.warm - 35) * 0.06, 0, 4) : 0;
   for (const s of w.staff) {
-    const pay = (s.wage / usual(w, s.role, s.hours) - 1) * 22, groups = openGroups(w).filter((g) => g.teacher === s.id).length;
+    if (s.going) continue;
+    const pay = (s.wage / worth(w, s) - 1) * 22, groups = openGroups(w).filter((g) => g.teacher === s.id).length;
     const load = s.role === 'teacher' ? (groups > 4 ? -(groups - 4) * 3 : groups ? 0 : -8) : s.role === 'assistant' ? -Math.min(7, Math.max(overworked(w, s) ? 4 : 0, (strain(w, s) - 1) * 14)) : 0;
     s.mood = clamp(s.mood + clamp(pay, -5, 4) + load + (s.loyal - 55) * 0.05 + (60 - s.mood) * 0.12 + (s === hr ? 0 : care));
     if (s.mood < 42 && rand(w) < (42 - s.mood) / 40 + 0.1)
-      return { quits: s, causes: [...(pay < -1 ? [{ label: 'Others pay more for this work' }] : []), ...(load < 0 ? [{ label: s.role === 'teacher' && !groups ? 'No groups to teach' : 'Too much work' }] : []), { label: 'How they feel about the job' }] };
+      return { quits: s, causes: [...(pay < -1 ? [{ label: w.real && s.skill > 60 ? 'Good teachers are paid more elsewhere' : 'Others pay more for this work' }] : []), ...(load < 0 ? [{ label: s.role === 'teacher' && !groups ? 'No groups to teach' : 'Too much work' }] : []), { label: 'How they feel about the job' }] };
   }
   return { causes: [] };
 }

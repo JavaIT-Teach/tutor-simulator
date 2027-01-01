@@ -1,7 +1,8 @@
+import { companyBlock, openCompany } from '../engine/grow';
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
-import { cash, isSelf, num, papersBy, totals } from '../engine/core';
-import { DEBT_DAY, KINDS, PAPER, aheadBlock, bankBlock, bankSum, buyKit, findMoney, findings, gradeOf, have, kindOf, kitValue, paperCost, payOff, priceOf, sendNotice, setAgreement, setFiles, setPaper, setReceipts, taxBill } from '../engine/office';
+import { cash, isSelf, num, papersBy, totals, feeTax } from '../engine/core';
+import { DEBT_DAY, KINDS, PAPER, aheadBlock, bankBlock, bankSum, buyKit, findMoney, findings, paid, gradeOf, have, kindOf, kitValue, paperCost, payOff, priceOf, sendNotice, setAgreement, setFiles, setPaper, setReceipts, taxBill } from '../engine/office';
 import { register, upgrade } from '../engine/cards';
 import { showDate } from '../engine/dates';
 import { Icon } from './art';
@@ -21,17 +22,18 @@ export function Papers({ w, apply }: Props) {
           <li><div className="row"><span><b>Sole trader</b><small>You may hire people and rent a place.</small></span><b className="small"><Money n={num(w, 'reg.fee')} /></b></div><p className="muted small">{num(w, 'tax.turnover')}% of fees, and <Money n={num(w, 'tax.baseUnit') * num(w, 'tax.socialUnits')} /> every month.</p><button disabled={cash(w) < num(w, 'reg.fee')} onClick={() => apply(register(w, 'sole'))}>Register</button></li></ul></>}
     </Section>
   );
-  const start = `${w.date.slice(0, 8)}01`, next = taxBill(w, totals(w, start, w.date).by.fees ?? 0, 0), bare = w.staff.filter((s) => s.papers === 'none').length;
+  const start = `${w.date.slice(0, 8)}01`, next = taxBill(w, totals(w, start, w.date).by.fees ?? 0, 0, paid(w, start, w.date)), bare = w.staff.filter((s) => s.papers === 'none').length;
   return (
     <Fold title="Papers" aside={<i className={`tag ${findings(w).length ? '' : 'verified'}`}>{findings(w).length ? `${findings(w).length} not in order` : 'in order'}</i>}>
       <ul className="list papers">
-        <Line ok>{isSelf(w) ? 'Self-employed' : 'Sole trader'} since {showDate(b.registeredOn, true)}<small>{isSelf(w) ? `${num(w, 'tax.turnover')}% of fees, and social tax once a year` : l.big ? `About ${num(w, 'tax.big')}% of fees, because you are over the limit` : `${num(w, 'tax.turnover')}% of fees, and a fixed social tax`}</small>{isSelf(w) && (b.upgradeOn ? <small>Sole trader from {showDate(b.upgradeOn)}</small> : <button className="link" disabled={cash(w) < num(w, 'reg.fee')} onClick={() => apply(upgrade(w))}>Become a sole trader, <Money n={num(w, 'reg.fee')} /></button>)}</Line>
+        <Line ok>{isSelf(w) ? 'Self-employed' : b.form === 'company' ? 'Company, registered' : 'Sole trader'} since {showDate(b.registeredOn, true)}<small>{isSelf(w) ? `${num(w, 'tax.turnover')}% of fees, and social tax once a year` : l.big ? `About ${num(w, 'tax.big')}% of fees, because you are over the limit` : `${feeTax(w)}% of fees, and a fixed social tax`}{w.real && !isSelf(w) && `. ${num(w, 'tax.pay')}% on your team’s pay`}</small>{isSelf(w) && (b.upgradeOn ? <small>Sole trader from {showDate(b.upgradeOn)}</small> : <button className="link" disabled={cash(w) < num(w, 'reg.fee')} onClick={() => apply(upgrade(w))}>Become a sole trader, <Money n={num(w, 'reg.fee')} /></button>)}</Line>
+        {w.real && b.form === 'sole' && <Line ok={w.staff.length < num(w, 'law.staffMax')}>{w.staff.length} of {num(w, 'law.staffMax')} people<small>A company may hire more. It pays {num(w, 'tax.company')}% of fees, and {num(w, 'tax.dividend')}% on money you take out.</small><button className="link" disabled={!!companyBlock(w)} onClick={() => apply(openCompany(w))}>{companyBlock(w) ?? <>Open a company for <Money n={num(w, 'reg.company')} /></>}</button></Line>}
         <Line ok={!!l.receipts}>{l.receipts ? 'Every payment has a receipt' : <>Payments have no receipts<small>The fine is <Money n={num(w, 'tax.receiptFine')} /></small><button className="link" onClick={() => apply(setReceipts(w))}>Set up a payment code</button></>}</Line>
         <Line ok={!!l.notice}>{l.notice ? 'The ministry knows about your courses' : <>The ministry does not know about your courses<small>Language courses must send a free notice. Whether one tutor working alone must do it is not clear in the law.</small><button className="link" onClick={() => apply(sendNotice(w))}>Send the notice</button></>}</Line>
         {w.staff.length > 0 && <Line ok={!bare}>{bare ? `${bare} of your team ${bare === 1 ? 'works' : 'work'} without papers` : 'Your team has contracts'}</Line>}
       </ul>
       <h3>Tax reports</h3>
-      <p className="small muted">Due on day {num(w, 'tax.dueDay')}. For this month so far: <Money n={next.turnover + next.social} />.</p>
+      <p className="small muted">Due on day {num(w, 'tax.dueDay')}. For this month so far: <Money n={next.turnover + next.social + (w.real ? next.staff : 0)} />.</p>
       {papersBy(w) === 'finance' ? <p>Your finance manager does them.</p> : <div className="picks">
         <button aria-pressed={l.files === 'me'} disabled={!!l.big} onClick={() => apply(setFiles(w, 'me'))}>Do them myself, {num(w, 'time.papers')} h a week</button>
         <button aria-pressed={l.files === 'accountant'} onClick={() => apply(setFiles(w, 'accountant'))}>Accountant, <Money n={num(w, 'office.accountant')} /> a month</button>

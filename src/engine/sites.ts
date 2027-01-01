@@ -1,17 +1,18 @@
 /** More than one place to teach. The first place lives in `business`; every other one is a Site with its own district, room and rent. */
 import type { Card, CardView, Lease, Result, World } from './types';
-import { DISTRICTS, activeStudents, crewCost, managerOf, canTeach, cash, clone, districtName, groupMax, isRegistered, isTrader, log, membersOf, money, monthlyPicture, newId, num, openGroups, ownRent, post, inOffice, week, roomBusy, roomsAt, clashes, usedShare, allSites, roomCostPerMonth, siteOf, sitesOf, steps, waiting, type SpaceId } from './core';
+import { DISTRICTS, activeStudents, crewCost, managerOf, canTeach, cash, clone, districtName, groupMax, isRegistered, isTrader, log, membersOf, money, monthlyPicture, newId, num, openGroups, ownRent, post, inOffice, week, roomBusy, roomsAt, clashes, usedShare, allSites, roomCostPerMonth, siteOf, sitesOf, steps, waiting, type SpaceId, ownSetup } from './core';
 import { groupMoney, type Advice } from './advice';
 import { addDays } from './dates';
 import { setGroupPlace } from './places';
 import { goodbye } from './staff';
 import { addCard } from './sim';
 import { partingCost } from './office';
+import { METHOD_READY, methodOf } from './grow';
 
 /** What you must have before you can open one more place. */
 export const siteNeeds = (w: World) => ({ student: activeStudents(w).length > 0, assistant: w.staff.some((s) => s.role === 'assistant') });
 /** What you pay on the day you open. */
-export const siteCost = (w: World, space: SpaceId, d: string) => (space === 'own' ? ownRent(w, d) * 2 + num(w, 'space.ownSetup') : 0);
+export const siteCost = (w: World, space: SpaceId, d: string) => (space === 'own' ? ownRent(w, d) * 2 + ownSetup(w) : 0);
 export const hereAlready = (w: World, d: string) => w.business.base === d || sitesOf(w).some((x) => x.base === d);
 export function siteBlock(w: World, space: SpaceId, d: string): string | undefined {
   if (!canTeach(w)) return 'Your contract does not allow it yet';
@@ -27,7 +28,7 @@ export function siteBlock(w: World, space: SpaceId, d: string): string | undefin
 }
 export function openSite(w0: World, space: SpaceId, d: string): { world: World; result: Result } {
   const no = siteBlock(w0, space, d); if (no) return { world: w0, result: { title: 'Not possible now', text: `${no}.`, causes: [] } };
-  const w = clone(w0), rent = ownRent(w, d), name = districtName(d), paid = siteCost(w, space, d);
+  const w = clone(w0), rent = ownRent(w, d), name = districtName(d); delete w.small; const paid = siteCost(w, space, d);
   if (space === 'own') { post(w, 'room', -rent, `Deposit, ${name}`); post(w, 'room', -rent, `First month, ${name}`); post(w, 'setup', -(paid - rent * 2), `Desks, board and lamps, ${name}`); }
   (w.sites ??= []).push({ id: newId(w), base: d, space, openedOn: w.date, ...(space === 'own' && { lease: { monthly: rent, deposit: rent, until: addDays(w.date, 182) } }) });
   log(w, 'space', `You opened a place in ${name}`, { detail: paid ? `It cost ${money(paid)} to open.` : 'You pay for each lesson there.', major: true, tone: 'good' });
@@ -59,11 +60,11 @@ export const closeSite = (w0: World, id: number) => { const w = clone(w0); shutS
 // ---------------- more rooms ----------------
 export const MOST_ROOMS = 6;
 const oneMore = (w: World, at?: number) => Math.round(ownRent(w, siteOf(w, at).base) * num(w, 'space.moreRoom') / 100 / 10_000) * 10_000;
-export const roomPrice = (w: World, at?: number) => ({ month: oneMore(w, at), today: oneMore(w, at) * 2 + num(w, 'space.ownSetup') });
+export const roomPrice = (w: World, at?: number) => ({ month: oneMore(w, at), today: oneMore(w, at) * 2 + ownSetup(w) });
 export const roomBlock = (w: World, at?: number) => (siteOf(w, at).space !== 'own' || !siteOf(w, at).lease ? 'Only in a place you rent yourself' : roomsAt(w, at) >= MOST_ROOMS ? 'The building has no more rooms' : cash(w) < roomPrice(w, at).today ? 'Not enough cash' : undefined);
 export function moreRoom(w: World, at?: number) {
   if (roomBlock(w, at)) return; const p = roomPrice(w, at), x = at ? sitesOf(w).find((k) => k.id === at)! : w.business, name = districtName(x.base);
-  post(w, 'room', -p.month, `Deposit for one more room, ${name}`); post(w, 'room', -p.month, `First month of one more room, ${name}`); post(w, 'setup', -num(w, 'space.ownSetup'), `Desks, board and lamps, ${name}`);
+  post(w, 'room', -p.month, `Deposit for one more room, ${name}`); post(w, 'room', -p.month, `First month of one more room, ${name}`); post(w, 'setup', -ownSetup(w), `Desks, board and lamps, ${name}`);
   x.rooms = roomsAt(w, at) + 1; x.lease!.monthly += p.month; x.lease!.deposit += p.month; log(w, 'space', `${name} has ${x.rooms} rooms now`, { major: true, tone: 'good' });
 }
 export const addRoom = (w0: World, at?: number): World => { const w = clone(w0); moreRoom(w, at); return w; };
@@ -113,6 +114,8 @@ export function siteAdvice(w: World, space: SpaceId, d: string): Advice {
   const wait = waiting(w), near = [...activeStudents(w), ...wait].filter(nearer).length, used = usedShare(w), full = w.business.space === 'own' && used >= 0.7;
   const nums: Advice['nums'] = [['Today', money(today)], ['A month', money(rent)], ['Needs', `${need} ${need === 1 ? 'student' : 'students'}`]];
   const lines = [`${near} of your people live nearer to it. ${wait.length} wait for a group.`, fixed ? 'You pay the rent even when it is empty.' : 'You pay only for the lessons you give there.'];
+  if (fixed && w.real && w.business.space === 'own' && methodOf(w) < METHOD_READY) return { tone: 'bad', word: 'Write your method first', nums, key: 'Nobody else knows how you teach.', lines: ['Without it, a second branch teaches in its own way and people leave.', ...lines] };
+  if (fixed && w.real && w.business.space === 'own' && !managerOf(w)) return { tone: 'mid', word: 'Hire a manager first', nums, key: 'Your first branch still needs you every day.', lines };
   if (fixed && cash(w) - today < Math.max(rent, rent - monthlyPicture(w).net) * 2) return { tone: 'bad', word: 'Too risky', nums, key: 'Too little cash would be left.', lines };
   if (!fixed) return near + wait.length ? { tone: 'good', word: 'Little risk', nums, key: `${near} of your people live nearer to it.`, lines } : { tone: 'mid', word: 'Not needed yet', nums, key: 'Nobody lives nearer to it yet.', lines };
   if (wait.length >= need || (full && wait.length > 0)) return { tone: 'good', word: 'Good idea', nums, key: `${wait.length} people wait for a group.`, lines };

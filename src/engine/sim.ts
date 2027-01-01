@@ -9,6 +9,7 @@ import { once } from './core';
 import { addDays, addMonths, dayOf, daysBetween, daysInMonth, monthOf, prevMonthStart, showDate, showMonth, weekday, yearOf } from './dates';
 import { drawEvent, stageOf } from './effects';
 import { adultShare, channel, drawDistrict, newRivals, pull, rivalsMove, running, spread, standing, summer, viaOf } from './market';
+import { branchDay, branchMonth, handedOver, methodParts, methodWeek } from './grow';
 import { delegate, missed, monthlyReports, teacherParts } from './team';
 import { crisisCard, DEBT_DAY, inspect, kitParts, leavingFee, officeDay, signed, taxDay } from './office';
 import { goalsFor, learn, makeAim, record, resultsDay, testName } from './results';
@@ -141,6 +142,7 @@ export function lessonParts(w: World, groupId: number, sub = false): Cause[] {
   if (group?.place === 'room') { const boss = managerOf(w, group.at); if (boss) parts.push({ label: 'How the branch is run', points: (boss.skill - 40) * 0.06 }); if (crewOf(w, group.at).cleaner) parts.push({ label: 'A clean room', points: 2 }); }
   if (group) parts.push(...kitParts(w, group.place));
   if (group?.place === 'online') parts.push({ label: 'Lessons are online', points: -4 });
+  if (group) parts.push(...methodParts(w, group));
   return parts;
 }
 export const lessonQuality = (w: World, gid: number) => clamp(60 + lessonParts(w, gid).reduce((s, p) => s + p.points!, 0));
@@ -216,6 +218,7 @@ function fire(w: World, d: Scheduled) {
   if (d.def === 'jobAnswer') { if (w.job.status !== 'notice') addCard(w, 'jobAnswer', answerArrives(w, d.ctx), d.causes); return; }
   if (d.def === 'courseDone') courseGain(w);
   if (d.def === 'enquiry') { enquiry(w, String(d.ctx.source ?? 'Word of mouth'), Number(d.ctx.trust ?? 0), d.causes); return; }
+  if (d.def === 'sys:handover') { handedOver(w, Number(d.ctx.wid)); return; }
   if (d.def === 'sys:return') {
     if (s?.status !== 'left') return;
     s.status = 'lead'; s.progress = Math.min(s.progress, 60); s.source = 'Came back to you'; s.price = w.business.price; s.satisfaction = Math.max(60, s.satisfaction); s.factors = {}; delete s.groupId;
@@ -272,6 +275,7 @@ function weekly(w: World) {
   salesWeek(w);
   leadersWeek(w);
   studyWeek(w);
+  methodWeek(w);
   prosWeek(w);
   for (const s of w.staff) s.minutes = 0;
   const coach = w.plan.coach ?? 0; if (coach && w.staff.length) for (const s of w.staff) { const up = coach / w.staff.length * num(w, 'staff.coach') / 100; s.skill = clamp(s.skill + (100 - s.skill) * up, 0, 95); s.warm = clamp(s.warm + (100 - s.warm) * up, 0, 95); s.mood = clamp(s.mood + Math.min(1, coach / w.staff.length * 0.4)); }
@@ -313,6 +317,7 @@ function monthlyMoney(w: World) {
   if (w.business.lease && dayOf(w.date) === 1) post(w, 'room', -Math.round(w.business.lease.monthly * knob(w, 'rent')), 'Rent for your room');
   if (dayOf(w.date) === 1) for (const x of sitesOf(w)) if (x.lease) post(w, 'room', -Math.round(x.lease.monthly * knob(w, 'rent')), `Rent, ${districtName(x.base)}`);
   const prev = prevMonthStart(w.date), prevEnd = addDays(w.date.slice(0, 8) + '01', -1);
+  if (living && w.business.form === 'company') post(w, 'tax', -Math.round(living * num(w, 'tax.dividend') / 100), 'Tax on money you took out');
   if (onDay(w, num(w, 'job.payDay'))) {
     const pay = salaryFor(w, prev);
     if (pay) post(w, 'salary', pay, `Salary for ${showMonth(prev)}`);
@@ -350,7 +355,7 @@ function wellbeing(w: World) {
   me.energy = clamp(me.energy + (target - me.energy) * 0.08 + (isOff(w) ? 2 : 0));
   me.health = clamp(me.health + (35 + me.energy * 0.6 - me.health) * 0.015);
   const guests = w.business.space === 'home' ? openGroups(w).filter((g) => g.place === 'room' && !g.at).length : 0;
-  const home = clamp(60 - guests * 3 + (w.plan.family - num(w, 'time.familyNeed')) * 4 - (w.frugal ? 8 : 0), 5, 95);
+  const home = clamp(60 - guests * 3 + (w.small ? 9 : 0) + (w.plan.family - num(w, 'time.familyNeed')) * 4 - (w.frugal ? 8 : 0), 5, 95);
   me.family = clamp(me.family + (home - me.family) * 0.03);
 }
 
@@ -381,6 +386,7 @@ function monthReview(w: World) {
   const t = teamMonth(w);
   if (t.quits && !keep(w, t.quits, t.causes)) addCard(w, 'staffQuits', { wid: t.quits.id }, t.causes);
   brandMonth(w);
+  branchMonth(w);
   const m = rivalsMove(w);
   if (m && (!w.seen.rivalMove || daysBetween(w.seen.rivalMove, w.date) > 75)) addCard(w, 'rivalMove', { rival: m.rival.id }, m.causes);
   // a big school gets its report four times a year
@@ -436,6 +442,7 @@ export function tick(w: World) {
   if (dayOf(w.date) === 1) { monthReview(w); tidy(w); }
   if (w.business.space === 'classroom' && w.date.slice(5) === '06-01') { if (openGroups(w).some((g) => g.place === 'room' && !g.at)) addCard(w, 'classroomClosed', {}, [{ label: 'The school year is over' }]); else w.business.space = 'cowork'; }
   soloDay(w);
+  branchDay(w);
   campaignDay(w);
   if (chance(w, Math.min(0.6, enquiryRate(w).rate))) {
     const { parts } = enquiryRate(w);

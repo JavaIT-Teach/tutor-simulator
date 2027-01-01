@@ -1,13 +1,23 @@
 import { useState } from 'react';
 import type { Result, World } from '../engine/types';
-import { activeStudents, cash, monthlyPicture, num, roomCostPerMonth, unpaid } from '../engine/core';
+import { activeStudents, cash, monthlyPicture, num, roomCostPerMonth, sitesOf, unpaid } from '../engine/core';
 import { correctCash, repay, setFrugal, setPrice } from '../engine/cards';
 import { showDate } from '../engine/dates';
 import { owedLessons } from '../engine/solo';
+import { books, type Book } from '../engine/grow';
 import { Books } from './Pros';
 import { Debts, Papers, Things } from './Office';
 import { Money, NumField, Section, Sheet } from './ui';
 
+/** Each place on its own, so a full branch cannot hide an empty one. */
+function Branches({ list }: { list: Book[] }) {
+  const [open, setOpen] = useState<string>(), top = Math.max(1, ...list.map((b) => Math.abs(b.left))), you = list.reduce((n, b) => n + b.you, 0), sum = list.reduce((n, b) => n + b.left, 0);
+  return <Section title="Each place on its own">
+    <ul className="list flow">{list.map((b) => <li key={b.name}><button className="rowbtn" aria-expanded={open === b.name} onClick={() => setOpen(open === b.name ? undefined : b.name)}><span>{b.name}<small>{b.students} {b.students === 1 ? 'student' : 'students'}</small></span><b className={b.left < 0 ? 'bad' : 'good'}><Money n={b.left} /></b></button><i className={b.left < 0 ? 'out' : 'in'} style={{ transform: `scaleX(${Math.abs(b.left) / top})` }} />
+      {open === b.name && <dl className="lines">{([['Fees', b.fees], ['Teachers', -b.teachers], ['Rent', -b.rent], ['Manager and staff', -b.people], ['Its part of office and tax', -b.office]] as const).filter(([, v]) => v).map(([t, v]) => <div key={t} className="row small"><dt>{t}</dt><dd><Money n={v} /></dd></div>)}</dl>}</li>)}</ul>
+    {you > 0 && <p className="muted small">You teach lessons worth <Money n={you} /> a month yourself. With a hired teacher, <b className={sum - you < 0 ? 'bad' : ''}><Money n={sum - you} /></b> would be left.</p>}
+  </Section>;
+}
 export function Business({ w, apply, go, report }: { go: (t: string) => void; report: (r: { world: World; result: Result }) => void; w: World; apply: (w: World) => void }) {
   const m = monthlyPicture(w), b = w.business, owed = unpaid(w);
   const [edit, setEdit] = useState<'price' | 'cash'>(), [n, setN] = useState<number>(), [show, setShow] = useState(5);
@@ -15,6 +25,7 @@ export function Business({ w, apply, go, report }: { go: (t: string) => void; re
   const most = Math.max(1, ...lines.map(([, v]) => Math.abs(v)));
   const roomCost = b.lease?.monthly ?? roomCostPerMonth(w), need = Math.max(1, Math.ceil(roomCost / Math.max(1, b.price)));
   const ledger = w.ledger.filter((e) => e.paidOn && !e.void).sort((a, c) => (a.paidOn! < c.paidOn! ? 1 : a.paidOn! > c.paidOn! ? -1 : c.id - a.id));
+  const places = w.real || sitesOf(w).length ? books(w) : [];
   const owe = owedLessons(w), mineShare = Math.max(0, Math.min(1, (cash(w) - owe) / Math.max(1, cash(w))));
   const open = (k: 'price' | 'cash') => { setN(k === 'price' ? b.price : Math.max(0, cash(w))); setEdit(k); };
   return (
@@ -37,6 +48,7 @@ export function Business({ w, apply, go, report }: { go: (t: string) => void; re
           <li className="row total"><span>Left over</span><b className={m.net < 0 ? 'bad' : 'good'}><Money n={m.net} /></b></li></ul>
         <label className="row check"><span>Live on a fifth less<small>Home life slowly suffers</small></span><input type="checkbox" checked={w.frugal} onChange={(e) => apply(setFrugal(w, e.target.checked))} /></label>
       </Section>
+      {places.length > 1 && <Branches list={places} />}
       <Things w={w} apply={apply} />
       <Debts w={w} apply={apply} />
       {w.loan > 0 && <Section title="Owed to family">

@@ -265,3 +265,4 @@ nav { display: grid; grid-template-columns: repeat(6, 1fr); } nav { margin-top: 
 .actions.stack { display: grid; gap: 10px; }
 .jobs .row { align-items: start; } .jobs .row > .num { display: grid; justify-items: end; } .jobs .row > .num > small { display: block; } .jobs .row + .row { align-items: center; } .jobline > span > small { display: block; } .jobline .num, .jobline b { white-space: nowrap; }
 .whose { height: 14px; border-radius: 7px; background: #e0a81f; overflow: hidden; margin: 10px 0; } .whose i { display: block; height: 100%; background: var(--teal); transform-origin: left; transition: transform .5s; }
+.lines { margin: 8px 0 12px; } .lines .row { padding: 5px 0; } .lines dt { color: var(--muted, inherit); } .lines dd { margin: 0; }

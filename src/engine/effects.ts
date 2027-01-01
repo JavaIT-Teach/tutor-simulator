@@ -4,6 +4,7 @@ import { liftDistrict, running, standing } from './market';
 import { meet, memoryOf, payerOf, remember } from './people';
 import { goodbye } from './staff';
 import { owedLessons } from './solo';
+import { methodOf } from './grow';
 import { moodOf } from './economy';
 import type { Card, Cause, Result, Staff, Student, World } from './types';
 import { branches, monthlyPicture, siteOf, usedShare, activeStudents, addToFactor, canAdvertise, canTeach, cash, clamp, daysIn, districtName, log, money, newId, num, openGroups, pick, post, rand, randInt, waiting, week, working } from './core';
@@ -66,6 +67,7 @@ export function metric(w: World, m: Metric, s?: Student): number {
     case 'pass': { const l = (w.results ?? []).filter((o) => daysBetween(o.date, w.date) <= 180); return l.length ? Math.round(l.filter((o) => o.met).length / l.length * 100) : 100; }
     case 'cashMonths': return Math.floor(cash(w) / Math.max(5_000_000, activeStudents(w).reduce((n, x) => n + x.price, 0)));
     case 'teamMood': return w.staff.length ? Math.round(w.staff.reduce((n, x) => n + x.mood, 0) / w.staff.length) : 100;
+    case 'method': return methodOf(w);
     case 'homeGroups': return openGroups(w).filter((g) => g.place === 'room' && siteOf(w, g.at).space === 'home').length;
     case 'hourGroups': return openGroups(w).filter((g) => g.place === 'room' && siteOf(w, g.at).space === 'cowork').length;
     case 'owed': return cash(w) > 0 && w.real ? Math.min(100, Math.round(owedLessons(w) / cash(w) * 100)) : 0;

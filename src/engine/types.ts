@@ -182,6 +182,8 @@ export interface Staff {
   /** How an account representative spent last week, in minutes: everyday contact, problems and new people, finding students. */
   week?: { care: number; tasks: number; find: number };
   seen?: boolean; minutes: number; offUntil?: ISODate; about: string;
+  /** They are leaving and hand over their groups this month. */
+  going?: boolean;
 }
 export interface Commitment { id: number; label: string; hours: number; until: ISODate; weeklyPay: number }
 
@@ -218,7 +220,7 @@ export interface World {
     price: number; reputation: number; audience: number; curriculum: number;
     registeredOn?: ISODate; registerDoneOn?: ISODate;
     /** Self-employed is free and simple, but without staff or your own rented room. Missing means sole trader. */
-    form?: 'self' | 'sole'; upgradeOn?: ISODate;
+    form?: 'self' | 'sole' | 'company'; upgradeOn?: ISODate;
     /** The district you live in, once you teach at home. */
     home?: string;
     /** Where your room lessons happen. */
@@ -272,6 +274,14 @@ export interface World {
   real?: boolean;
   /** What you decided for the summer of this year. */
   summer?: { year: number; plan: 'hold' | 'course' | 'keep' };
+  /** How much of your teaching is written down, out of 100, and whether you are writing now. */
+  method?: number; writing?: boolean;
+  /** Months in a row that a branch lost money, by branch. 0 is the first one. */
+  red?: Record<string, number>;
+  /** Since when you chose to stay small. */
+  small?: ISODate;
+  /** Parts of the career you finished. It always goes on. */
+  chapters?: { kind: 'small' | 'back' | 'sell' | 'chain'; on: ISODate; stats: [string, string][] }[];
   /** What you did about a half-price center, by district. */
   centers?: Record<string, 'proof' | 'cut' | 'run'>;
   /** People who left long ago. Never changed, only added to. */

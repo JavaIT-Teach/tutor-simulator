@@ -16,7 +16,7 @@ import { addCard, later } from './sim';
 import { siteMoney } from './sites';
 import { repNeed, repPlace } from './sales';
 import { partingCost } from './office';
-import { goodbye, hire, hireBlock, hiring, offers, usual } from './staff';
+import { goodbye, hire, hireBlock, hiring, offers, worth as worthOf } from './staff';
 
 const first = (s: Staff) => s.name.split(' ')[0]!;
 const since = (w: World, d?: string) => (d ? daysBetween(d, w.date) : 999);
@@ -122,7 +122,7 @@ export function choose(w: World, x: Staff, causes: Cause[] = [], old?: Staff) {
 /** Somebody wants to go. The HR director tries to keep them, and finds a new person if that fails. */
 export function keep(w: World, s: Staff, causes: Cause[]): boolean {
   const x = inOffice(w, 'hr'); if (!x || x === s || w.leave?.quits === false) return false;
-  const under = 1 - s.wage / usual(w, s.role, s.hours), r = roll(w, 0.5, [{ label: 'How loyal they are', add: (s.loyal - 55) * 0.006 }, { label: `How ${first(x)} talks to people`, add: (x.warm - 55) * 0.005 }]);
+  const under = 1 - s.wage / worthOf(w, s), r = roll(w, 0.5, [{ label: 'How loyal they are', add: (s.loyal - 55) * 0.006 }, { label: `How ${first(x)} talks to people`, add: (x.warm - 55) * 0.005 }]);
   if (r.ok) {
     if (under > 0.03) { const step = s.role === 'teacher' ? 5_000 : 50_000; s.wage = Math.round(s.wage * 1.1 / step) * step; }
     s.mood = clamp(s.mood + 24); log(w, 'team', `${s.name} decided to stay`, { detail: `${first(x)} spoke with them.${under > 0.03 ? ` They earn ${money(s.wage)} ${per(s.role)} now.` : ''}`, causes: [...causes, ...r.causes], tone: 'good' });

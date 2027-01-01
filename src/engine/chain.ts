@@ -5,16 +5,18 @@ import { DISTRICTS, activeStudents, allSites, branches, cash, clone, dist, distr
 import { addDays, dayOf } from './dates';
 import { liftDistrict, pull } from './market';
 import { addCard } from './sim';
+import { METHOD_READY, methodOf } from './grow';
 import { hereAlready, moreRoom, openSite, roomAdvice, roomBlock, roomPrice, siteAdvice, siteBlock, siteCost } from './sites';
 
 // ---------------- the road ----------------
-export interface Step { id: string; name: string; done: boolean; how: string; go: 'place' | 'team' | 'people' | 'brand' | 'new' }
+export interface Step { id: string; name: string; done: boolean; how: string; go: 'place' | 'team' | 'people' | 'brand' | 'new' | 'method' }
 export function road(w: World): Step[] {
   const n = branches(w).length, has = (r: string) => w.staff.some((s) => s.role === r);
   return [
     { id: 'own', name: 'Your own first branch', done: n > 0, how: 'Rent your own room', go: 'place' },
     { id: 'full', name: 'Fill it', done: branches(w).some((at) => usedShare(w, at) >= 0.5), how: 'Use half of the free hours in your room', go: 'people' },
     { id: 'boss', name: 'A manager runs it', done: branches(w).some((at) => !!managerOf(w, at)), how: 'Hire a branch manager', go: 'team' },
+    ...(w.real ? [{ id: 'method', name: 'A written method', done: methodOf(w) >= METHOD_READY, how: 'Write down how you teach', go: 'method' as const }] : []),
     { id: 'heads', name: 'Marketing and HR directors', done: has('marketing') && has('hr'), how: has('marketing') ? 'Hire an HR director' : 'Hire a marketing director', go: 'team' },
     { id: 'brand', name: 'One brand name', done: !!w.brand, how: 'Choose a name', go: 'brand' },
     ...[2, 3, 5, 10].map((k) => ({ id: `n${k}`, name: `${k} branches`, done: n >= k, how: `Open ${k - n} more`, go: 'new' as const })),
@@ -77,7 +79,7 @@ export const CHAIN_CARDS: Record<string, { view(w: World, c: Card): CardView; re
       return { dept: 'market', title: 'The agency’s report', body: k.text, ...(t && !k.room && { stats: [[k.open ? 'Best district' : 'Best district, for later', districtName(t.d)], ['Your people nearby', String(t.near)], ['Rent a month', money(ownRent(w, t.d))]] as [string, string][] }), choices: [
         ...(k.open ? [{ id: `open:${k.open.d}`, label: `Open in ${districtName(k.open.d)}`, hint: `Costs ${money(siteCost(w, 'own', k.open.d))}`, ...(no ? { locked: no } : k.open.a.tone === 'good' && { best: 'the figures fit' }) }] : []),
         ...(k.room ? [{ id: `room:${k.room.at ?? 0}`, label: 'Rent the room', hint: `Costs ${money(roomPrice(w, k.room.at).today)}`, ...(roomBlock(w, k.room.at) ? { locked: roomBlock(w, k.room.at) } : { best: 'you have people for it' }) }] : []),
-        ...(k.first ? [{ id: 'first', label: k.first.how, hint: 'Opens the right page', go: { place: 'city', team: 'team', people: 'people', brand: 'growth', new: 'growth' }[k.first.go] }] : []),
+        ...(k.first ? [{ id: 'first', label: k.first.how, hint: 'Opens the right page', go: { place: 'city', team: 'team', people: 'people', brand: 'growth', new: 'growth', method: 'growth' }[k.first.go] }] : []),
         ...(!w.brand ? [{ id: 'name', label: 'Choose a brand name', hint: 'One name for all your branches', go: 'growth' }] : []),
         { id: 'ok', label: k.open || k.room ? 'Not this month' : 'OK' }, { id: 'stop', label: 'End the contract', hint: `Saves ${money(num(w, 'office.agency'))} a month` }] };
     },

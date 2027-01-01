@@ -21,7 +21,7 @@ export interface WorldData {
   changelog: (Sourced & { title: string; body: string; effect: string })[];
 }
 
-const METRICS = ['homeGroups', 'hourGroups', 'owed', 'times', 'energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks', 'staff', 'teachers', 'assistants', 'receipts', 'debts', 'copied', 'registered', 'reached', 'missed', 'stage', 'branches', 'use', 'useLow', 'wageShare', 'pass', 'cashMonths', 'teamMood'];
+const METRICS = ['method', 'homeGroups', 'hourGroups', 'owed', 'times', 'energy', 'health', 'family', 'skill', 'goodwill', 'reputation', 'trust', 'satisfaction', 'students', 'waiting', 'roomGroups', 'onlineGroups', 'month', 'daysIn', 'canTeach', 'canAdvertise', 'onNotice', 'employed', 'familyPlan', 'spare', 'progress', 'memory', 'permit', 'campaigns', 'ownRoom', 'standing', 'thanks', 'staff', 'teachers', 'assistants', 'receipts', 'debts', 'copied', 'registered', 'reached', 'missed', 'stage', 'branches', 'use', 'useLow', 'wageShare', 'pass', 'cashMonths', 'teamMood'];
 const LEADERS = ['hr', 'marketing', 'manager', 'finance', 'head', 'sales'];
 const KNOBS = ['demand', 'leave', 'wages', 'rent'];
 const POINTS = ['pass', 'standing', 'mood', 'family', 'energy'], MEASURES = ['students', 'profit', 'branches', 'audience', ...POINTS];

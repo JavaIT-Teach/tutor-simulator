@@ -1,15 +1,33 @@
-import type { World } from '../engine/types';
-import { canAdvertise, num, prepNeeded, week, working } from '../engine/core';
+import { useState } from 'react';
+import type { Result, World } from '../engine/types';
+import { showDate } from '../engine/dates';
+import { ending, endings, sellPrice, settleDown, story, type EndKind } from '../engine/grow';
+import { canAdvertise, money, num, prepNeeded, week, working } from '../engine/core';
 import { setPlan } from '../engine/cards';
 import { spareHours } from '../engine/advice';
 import { enquiryRate } from '../engine/sim';
 import { Ring } from './art';
 import { Path, Work } from './Work';
-import { Section, Stepper, T } from './ui';
+import { Section, Sheet, Stepper, T } from './ui';
 
 const tone = (v: number) => (v >= 55 ? 'good' : v >= 35 ? 'mid' : 'bad');
 
-export function You({ w, apply, go }: { w: World; apply: (w: World) => void; go: (t: string) => void }) {
+const DONE = { small: 'You chose to stay small', back: 'You went back to a job', sell: 'You sold your business', chain: 'Your business ran without you' } as const;
+/** Good ways to settle. None of them ends the game. */
+function Endings({ w, report }: { w: World; report: (r: { world: World; result: Result }) => void }) {
+  const [kind, setKind] = useState<EndKind>(), e = kind && ending(w, kind), busy = w.inbox.length > 0;
+  return <Section title="Where this can lead">
+    <ul className="list">{endings(w).map((x) => <li key={x.kind}><button className="rowbtn" onClick={() => setKind(x.kind)}><span>{x.name}<small>{x.need ?? x.short}</small></span>{x.ready && <b className="small good">Ready</b>}</button></li>)}</ul>
+    {e && <Sheet title={e.name} onClose={() => setKind(undefined)}>
+      <h2>{e.name}</h2><p>{e.short}</p>
+      <dl className="lines">{[...story(w), ...(kind === 'sell' && e.ready ? [['A buyer would pay', money(sellPrice(w))] as [string, string]] : [])].map(([t, v]) => <div key={t} className="row"><dt>{t}</dt><dd><b><T>{v}</T></b></dd></div>)}</dl>
+      {e.ready && e.warn && <p className="bad">{e.warn}</p>}
+      <p className="muted small">{e.need ? <>Still missing: {e.need.charAt(0).toLowerCase() + e.need.slice(1)}.</> : busy ? 'Answer the open messages first.' : 'This closes a chapter. You can play on.'}</p>
+      <div className="actions"><button className={e.warn ? 'danger' : 'primary'} disabled={!e.ready || busy} onClick={() => { setKind(undefined); report(settleDown(w, e.kind)); }}>{e.name}</button></div>
+    </Sheet>}
+  </Section>;
+}
+export function You({ w, apply, go, report }: { report: (r: { world: World; result: Result }) => void; w: World; apply: (w: World) => void; go: (t: string) => void }) {
   const k = week(w), p = w.plan, restNeed = num(w, 'time.restNeed'), prep = prepNeeded(w);
   const room = (v: number) => v + Math.max(0, Math.floor(k.rest));
   const bars: [string, number, string][] = [['Job', k.job, 'b1'], ['Extra work', k.extra, 'b2'], ['Lessons', k.lessons, 'b3'], ['Messages and team', k.admin, 'b8'], ['Preparation', k.prep, 'b4'], ['Outreach', k.outreach, 'b5'], ['Family', k.family, 'b6'], ['Training your team', k.coach, 'b2'], ['Rest', Math.max(0, k.rest), 'b7']];
@@ -18,7 +36,7 @@ export function You({ w, apply, go }: { w: World; apply: (w: World) => void; go:
     <main>
       <h1>{w.setup.name || 'You'}</h1>
       <section className="gauges"><Ring label="Energy" value={w.me.energy} tone={tone(w.me.energy)} /><Ring label="Health" value={w.me.health} tone={tone(w.me.health)} /><Ring label="Home" value={w.me.family} tone={tone(w.me.family)} /></section>
-      <Path w={w} />
+      {w.small ? <Section title="Small, on purpose"><p>Since {showDate(w.small, true)}. A second branch would end it.</p></Section> : <Path w={w} />}
       {working(w) && <Work w={w} apply={apply} go={go} />}
       <Section title="Your week">
         <div className="weekbar" role="img" aria-label={bars.filter(([, v]) => v > 0).map(([t, v]) => `${t} ${Math.round(v)} hours`).join(', ')}>{bars.map(([t, v, c]) => v > 0 && <i key={t} className={c} style={{ flexGrow: v }} />)}</div>
@@ -38,6 +56,8 @@ export function You({ w, apply, go }: { w: World; apply: (w: World) => void; go:
         <ul className="list">{w.quests.slice(-8).reverse().map((q, i) => <li key={i} className="row"><span>{q.title}<small><T>{q.goal}</T></small></span><b className={q.won ? 'good' : 'bad'}>{q.won ? 'Won' : 'Lost'}</b></li>)}</ul>
       </Section>}
       {!working(w) && <Work w={w} apply={apply} go={go} />}
+      {w.real && !working(w) && <Endings w={w} report={report} />}
+      {!!w.chapters?.length && <Section title="Finished chapters"><ul className="list">{w.chapters.slice().reverse().map((c, i) => <li key={i} className="row"><span>{DONE[c.kind]}<small>{showDate(c.on, true)}</small></span></li>)}</ul></Section>}
     </main>
   );
 }
